@@ -81,6 +81,7 @@ pub enum OauthAuthMethod {
 #[derive(Copy, PartialEq, Eq, strum::EnumString, strum::Display)]
 #[serde(rename_all = "snake_case")]
 pub enum OauthCodeChallengeMethod {
+    #[serde(rename = "S256", alias = "s256")]
     #[strum(serialize = "S256")]
     S256,
 

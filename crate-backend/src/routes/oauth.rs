@@ -1390,4 +1390,96 @@ mod tests {
         request.policy_uri = Some("javascript:alert(1)".to_string());
         assert!(normalize_registration(request).is_err());
     }
+
+    fn test_app(oauth_confidential: bool) -> Application {
+        Application {
+            id: ApplicationId::new(),
+            owner_id: UserId::new(),
+            name: "Test App".to_string(),
+            description: None,
+            bridge: None,
+            public: true,
+            oauth_secret: oauth_confidential.then(|| "secret".to_string()),
+            oauth_redirect_uris: vec!["https://example.com/callback".to_string()],
+            oauth_confidential,
+            url_homepage: None,
+            url_terms_of_service: None,
+            url_privacy_policy: None,
+        }
+    }
+
+    fn authorize_params(
+        client_id: ApplicationId,
+        code_challenge: Option<&str>,
+        code_challenge_method: Option<&str>,
+    ) -> OauthAuthorizeParams {
+        OauthAuthorizeParams {
+            response_type: OauthResponseType::Code,
+            client_id,
+            scope: "openid".to_string(),
+            state: None,
+            redirect_uri: None,
+            prompt: None,
+            code_challenge: code_challenge.map(ToString::to_string),
+            code_challenge_method: code_challenge_method.map(ToString::to_string),
+            nonce: None,
+            max_age: None,
+        }
+    }
+
+    #[test]
+    fn pkce_public_client_requires_uppercase_s256() {
+        let app = test_app(false);
+        assert!(
+            validate_pkce(
+                &app,
+                &authorize_params(app.id, Some("challenge"), Some("S256"))
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_pkce(
+                &app,
+                &authorize_params(app.id, Some("challenge"), Some("s256"))
+            )
+            .is_err()
+        );
+        assert!(
+            validate_pkce(
+                &app,
+                &authorize_params(app.id, Some("challenge"), Some("plain"))
+            )
+            .is_err()
+        );
+        assert!(validate_pkce(&app, &authorize_params(app.id, Some("challenge"), None)).is_err());
+        assert!(validate_pkce(&app, &authorize_params(app.id, None, None)).is_err());
+    }
+
+    #[test]
+    fn pkce_confidential_client_accepts_s256_and_plain_only() {
+        let app = test_app(true);
+        assert!(validate_pkce(&app, &authorize_params(app.id, None, None)).is_ok());
+        assert!(
+            validate_pkce(
+                &app,
+                &authorize_params(app.id, Some("challenge"), Some("S256"))
+            )
+            .is_ok()
+        );
+        assert!(
+            validate_pkce(
+                &app,
+                &authorize_params(app.id, Some("challenge"), Some("plain"))
+            )
+            .is_ok()
+        );
+        assert!(validate_pkce(&app, &authorize_params(app.id, Some("challenge"), None)).is_ok());
+        assert!(
+            validate_pkce(
+                &app,
+                &authorize_params(app.id, Some("challenge"), Some("s256"))
+            )
+            .is_err()
+        );
+    }
 }
