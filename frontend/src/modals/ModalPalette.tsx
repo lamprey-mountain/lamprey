@@ -1,3 +1,4 @@
+import fuzzysort from "fuzzysort";
 import type { Channel, Room } from "sdk";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { useChannels, useDms, useRooms } from "@/api";
@@ -52,23 +53,10 @@ const section = (name: string, items: PaletteItem[]): PaletteItem[] =>
 				...items,
 			];
 
-/** higher is better, 0 means no match */
-const matchScore = (name: string, query: string) => {
-	const n = name.toLowerCase();
-	if (!query) return 1;
-	if (n === query) return 4;
-	if (n.startsWith(query)) return 3;
-	if (n.includes(` ${query}`)) return 2;
-	if (n.includes(query)) return 1;
-	return 0;
-};
-
 const rank = (items: PaletteItem[], query: string) =>
-	items
-		.map((item) => ({ item, score: matchScore(item.name, query) }))
-		.filter((entry) => entry.score > 0)
-		.sort((a, b) => b.score - a.score)
-		.map((entry) => entry.item);
+	query
+		? fuzzysort.go(query, items, { key: "name" }).map((result) => result.obj)
+		: items;
 
 export const ModalPalette = () => {
 	const channels2 = useChannels();
@@ -337,7 +325,9 @@ export const ModalPalette = () => {
 			text &&
 			!prefix &&
 			(navigable.length < 10 ||
-				items.every((item) => matchScore(item.name, text) < 2))
+				items.every(
+					(item) => (fuzzysort.single(text, item.name)?.score ?? 0) < 0.5,
+				))
 				? [
 						{
 							type: "link",
