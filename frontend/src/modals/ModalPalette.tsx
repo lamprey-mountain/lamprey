@@ -1,6 +1,13 @@
 import fuzzysort from "fuzzysort";
 import type { Channel, Room } from "sdk";
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	type JSX,
+	Show,
+} from "solid-js";
 import { useChannels, useDms, useRooms } from "@/api";
 import { useCtx } from "@/app/context";
 import icHome from "@/assets/home.png";
@@ -23,6 +30,10 @@ type PaletteItem = {
 	type: "room" | "thread" | "link" | "section";
 	id: string;
 	name: string;
+	/** matched character indexes from fuzzysort */
+	matches?: readonly number[];
+	/** match score from fuzzysort (0..1) */
+	score?: number;
 	/** shown when the item has no channel or room attached */
 	icon?: string;
 	/** where the channel lives */
@@ -53,10 +64,42 @@ const section = (name: string, items: PaletteItem[]): PaletteItem[] =>
 				...items,
 			];
 
-const rank = (items: PaletteItem[], query: string) =>
+const rank = (items: PaletteItem[], query: string): PaletteItem[] =>
 	query
-		? fuzzysort.go(query, items, { key: "name" }).map((result) => result.obj)
+		? fuzzysort.go(query, items, { key: "name" }).map((result) => ({
+				...result.obj,
+				matches: result.indexes,
+				score: result.score,
+			}))
 		: items;
+
+const highlight = (name: string, indexes?: readonly number[]): JSX.Element => {
+	if (!indexes || indexes.length === 0) return name;
+
+	const parts: JSX.Element[] = [];
+	let last = 0;
+	let i = 0;
+
+	while (i < indexes.length) {
+		const start = indexes[i];
+		if (start < last) {
+			i++;
+			continue;
+		}
+		let end = start + 1;
+		while (i + 1 < indexes.length && indexes[i + 1] === end) {
+			i++;
+			end++;
+		}
+		if (start > last) parts.push(name.slice(last, start));
+		parts.push(<b>{name.slice(start, end)}</b>);
+		last = end;
+		i++;
+	}
+
+	if (last < name.length) parts.push(name.slice(last));
+	return parts;
+};
 
 export const ModalPalette = () => {
 	const channels2 = useChannels();
@@ -324,10 +367,7 @@ export const ModalPalette = () => {
 		const searchItem: PaletteItem[] =
 			text &&
 			!prefix &&
-			(navigable.length < 10 ||
-				items.every(
-					(item) => (fuzzysort.single(text, item.name)?.score ?? 0) < 0.5,
-				))
+			(navigable.length < 10 || items.every((item) => (item.score ?? 0) < 0.5))
 				? [
 						{
 							type: "link",
@@ -477,7 +517,7 @@ export const ModalPalette = () => {
 													<img src={item.icon} class="icon" />
 												</div>
 											</Show>
-											<span>{item.name}</span>
+											<span>{highlight(item.name, item.matches)}</span>
 											<Show when={item.meta}>
 												{(meta) => (
 													<span class="meta">
