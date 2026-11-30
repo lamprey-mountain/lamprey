@@ -29,16 +29,21 @@ export const viewCategoryIndex = (key: string | null) => {
 export const updateRoomNavView = (
 	config: RoomNavItem[] | undefined,
 	viewId: string,
-	update: (view: RoomNavView) => RoomNavView,
-) => {
+	update: (view: RoomNavView) => RoomNavView | null,
+): RoomNavItem[] | null => {
 	if (!config) return null;
 
 	let changed = false;
-	const next = config.map((item) => {
-		if (item.type !== "view" || item.id !== viewId) return item;
+	const next: RoomNavItem[] = [];
+	for (const item of config) {
+		if (item.type !== "view" || item.id !== viewId) {
+			next.push(item);
+			continue;
+		}
 		changed = true;
-		return update(item);
-	});
+		const updated = update(item);
+		if (updated) next.push(updated);
+	}
 
 	return changed ? next : null;
 };

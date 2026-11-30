@@ -3,6 +3,7 @@ import { useChannels } from "@/api";
 import { useCtx } from "@/app/context";
 import { useModals } from "@/contexts/modal";
 import { useReadTracking } from "@/contexts/read-tracking";
+import { useNavigate, useRouter } from "@/contexts/router";
 import { getViewChannels, updateRoomNavView } from "@/lib/room-nav";
 import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
 import { Item, Menu, Separator } from "./Parts.tsx";
@@ -16,6 +17,8 @@ export function ViewMenu(props: ViewMenuProps) {
 	const channels2 = useChannels();
 	const [, modalctl] = useModals();
 	const readTracking = useReadTracking();
+	const nav = useNavigate();
+	const router = useRouter();
 
 	const getConfig = () =>
 		(ctx.preferences().frontend.roomNav ?? []) as RoomNavItem[];
@@ -28,7 +31,7 @@ export function ViewMenu(props: ViewMenuProps) {
 			) ?? null,
 	);
 
-	const updateView = (update: (view: RoomNavView) => RoomNavView) => {
+	const updateView = (update: (view: RoomNavView) => RoomNavView | null) => {
 		const prefs = ctx.preferences();
 		const roomNav = updateRoomNavView(getConfig(), props.view_id, update);
 		if (!roomNav) return;
@@ -62,6 +65,27 @@ export function ViewMenu(props: ViewMenuProps) {
 		});
 	};
 
+	const deleteView = () => {
+		const view = getView();
+		if (!view) return;
+
+		modalctl.confirm(
+			`are you sure you want to delete "${view.name}"?`,
+			(confirmed) => {
+				if (!confirmed) return;
+
+				updateView(() => null);
+
+				const viewPrefix = `/view/${view.id}`;
+				if (router.main === viewPrefix) {
+					nav("/");
+				} else if (router.main.startsWith(`${viewPrefix}/`)) {
+					nav(`${router.main.slice(viewPrefix.length) || "/"}${router.search}`);
+				}
+			},
+		);
+	};
+
 	const logToConsole = () => {
 		console.log(JSON.parse(JSON.stringify(getView())));
 	};
@@ -70,6 +94,9 @@ export function ViewMenu(props: ViewMenuProps) {
 		<Menu>
 			<Item onClick={markAsRead}>mark as read</Item>
 			<Item onClick={renameView}>rename</Item>
+			<Item onClick={deleteView} color="danger">
+				delete
+			</Item>
 			<Separator />
 			<Item onClick={logToConsole}>log to console</Item>
 		</Menu>
