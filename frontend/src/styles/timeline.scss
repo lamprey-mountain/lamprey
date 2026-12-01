@@ -643,12 +643,15 @@
 
 .root[data-message-style="compact"] .message:not(.oneline) {
 	& > .content {
-		display: inline;
-		text-indent: -2em;
-		margin-left: 2em;
+		display: block;
+
+		&:has(> .header) {
+			margin-left: 2em;
+		}
 
 		& > .header {
 			display: inline;
+			margin-left: -2em;
 			margin-right: 4px;
 
 			& > .time {
