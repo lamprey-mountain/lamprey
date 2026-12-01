@@ -633,9 +633,7 @@ impl ServiceMediaOld {
             .state
             .services()
             .http
-            .client
-            .get(url.clone())
-            .send()
+            .execute(reqwest::Request::new(reqwest::Method::GET, url.clone()))
             .await?;
         if !res.status().is_success() {
             return Err(Error::BadStatic("failed to fetch remote media"));

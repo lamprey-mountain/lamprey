@@ -10,7 +10,7 @@ use http::HeaderValue;
 use ipnet::IpNet;
 use serde::{Deserialize, Serialize};
 use strum::EnumIter;
-use url::Url;
+use url::{Host, Url};
 
 use crate::prelude::*;
 use crate::{
@@ -332,6 +332,43 @@ pub struct ConfigHttp {
     pub max_parallel_jobs: usize,
 }
 
+impl ConfigHttp {
+    /// check whether an ip address falls in the deny list
+    ///
+    /// ipv4-mapped ipv6 addresses (e.g. `::ffff:127.0.0.1`) are also checked
+    /// against ipv4 entries in `deny`.
+    pub fn is_ip_denied(&self, ip: IpAddr) -> bool {
+        if self.deny.iter().any(|net| net.contains(&ip)) {
+            return true;
+        }
+        if let IpAddr::V6(v6) = ip {
+            if let Some(v4) = v6.to_ipv4_mapped() {
+                let mapped = IpAddr::V4(v4);
+                return self.deny.iter().any(|net| net.contains(&mapped));
+            }
+        }
+        false
+    }
+
+    /// check whether a url's literal ip host falls in the deny list
+    pub fn is_url_host_denied(&self, url: &Url) -> bool {
+        match url.host() {
+            Some(Host::Ipv4(ip)) => self.is_ip_denied(IpAddr::V4(ip)),
+            Some(Host::Ipv6(ip)) => self.is_ip_denied(IpAddr::V6(ip)),
+            Some(Host::Domain(host)) => {
+                let stripped = host
+                    .strip_prefix('[')
+                    .and_then(|h| h.strip_suffix(']'))
+                    .unwrap_or(host);
+                stripped
+                    .parse::<IpAddr>()
+                    .is_ok_and(|ip| self.is_ip_denied(ip))
+            }
+            None => false,
+        }
+    }
+}
+
 impl Default for ConfigHttp {
     fn default() -> Self {
         Self {
@@ -345,6 +382,9 @@ impl Default for ConfigHttp {
 
 fn default_deny_list() -> Vec<IpNet> {
     vec![
+        "0.0.0.0/8"
+            .parse()
+            .expect("Invalid default IPv4 unspecified range"),
         "127.0.0.1/8"
             .parse()
             .expect("Invalid default IPv4 loopback"),
@@ -361,8 +401,9 @@ fn default_deny_list() -> Vec<IpNet> {
         "169.254.0.0/16"
             .parse()
             .expect("Invalid default link-local range"),
+        "::/128".parse().expect("Invalid default IPv6 unspecified"),
         "::1/128".parse().expect("Invalid default IPv6 loopback"),
-        "fe80::/64"
+        "fe80::/10"
             .parse()
             .expect("Invalid default IPv6 link-local"),
         "fc00::/7".parse().expect("Invalid default IPv6 ULA range"),
@@ -870,5 +911,88 @@ impl Config {
         // TODO: more validation
 
         issues
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn http_deny_blocks_private_loopback_unspecified_link_local_and_v4_mapped() {
+        let cfg = ConfigHttp::default();
+
+        for denied in [
+            "0.0.0.0",
+            "0.1.2.3",
+            "127.0.0.1",
+            "127.255.255.254",
+            "10.0.0.1",
+            "172.16.0.1",
+            "192.168.1.1",
+            "100.64.0.1",
+            "169.254.169.254",
+            "::",
+            "::1",
+            "fe80::1",
+            "febf::1",
+            "fc00::1",
+            "fd00:ec2::254",
+            "::ffff:127.0.0.1",
+            "::ffff:169.254.169.254",
+            "::ffff:10.0.0.1",
+            "::ffff:0.0.0.0",
+        ] {
+            let ip: IpAddr = denied.parse().expect("valid ip");
+            assert!(cfg.is_ip_denied(ip), "expected {denied} to be denied");
+        }
+
+        for allowed in [
+            "1.1.1.1",
+            "8.8.8.8",
+            "93.184.216.34",
+            "2606:2800:220:1:248:1893:25c8:1946",
+            "::ffff:93.184.216.34",
+        ] {
+            let ip: IpAddr = allowed.parse().expect("valid ip");
+            assert!(!cfg.is_ip_denied(ip), "expected {allowed} to be allowed");
+        }
+    }
+
+    #[test]
+    fn http_deny_url_host_catches_ip_literal_encodings() {
+        let cfg = ConfigHttp::default();
+
+        for denied in [
+            "https://127.0.0.1/",
+            "https://127.1/",
+            "https://2130706433/",
+            "https://0x7f000001/",
+            "https://0177.0.0.1/",
+            "https://127.0.0.1./",
+            "https://0.0.0.0/",
+            "https://169.254.169.254/latest/meta-data/",
+            "https://[::1]/",
+            "https://[::]/",
+            "https://[::ffff:127.0.0.1]/",
+            "https://[::ffff:7f00:1]/",
+            "https://[0:0:0:0:0:ffff:169.254.169.254]/",
+            "https://[fe80::1]/",
+            "https://[fd00:ec2::254]/",
+        ] {
+            let url = Url::parse(denied).expect("valid url");
+            assert!(
+                cfg.is_url_host_denied(&url),
+                "expected {denied} to be denied"
+            );
+        }
+
+        for allowed in ["https://93.184.216.34/", "https://example.com/"] {
+            let url = Url::parse(allowed).expect("valid url");
+            assert!(
+                !cfg.is_url_host_denied(&url),
+                "expected {allowed} to be allowed"
+            );
+        }
     }
 }

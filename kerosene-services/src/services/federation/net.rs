@@ -41,15 +41,10 @@ impl ServiceFederation {
             body: &[],
         };
 
-        let res = self
-            .globals
-            .services()
-            .http
-            .client
-            .post(ping_url.clone())
-            .headers(req.sign(&key)?)
-            .send()
-            .await?;
+        let headers = req.sign(&key)?;
+        let mut http_req = reqwest::Request::new(reqwest::Method::POST, ping_url);
+        *http_req.headers_mut() = headers;
+        let res = self.globals.services().http.execute(http_req).await?;
 
         if !res.status().is_success() {
             return Err(Error::BadStatic("ping failed"));
@@ -91,15 +86,10 @@ impl ServiceFederation {
             body: &[],
         };
 
-        let res = self
-            .globals
-            .services()
-            .http
-            .client
-            .post(connect_url.clone())
-            .headers(req.sign(&key)?)
-            .send()
-            .await?;
+        let headers = req.sign(&key)?;
+        let mut http_req = reqwest::Request::new(reqwest::Method::POST, connect_url);
+        *http_req.headers_mut() = headers;
+        let res = self.globals.services().http.execute(http_req).await?;
 
         if !res.status().is_success() {
             return Err(Error::BadStatic("connection request failed"));
@@ -129,9 +119,7 @@ impl ServiceFederation {
             .globals
             .services()
             .http
-            .client
-            .get(well_known_url)
-            .send()
+            .execute(reqwest::Request::new(reqwest::Method::GET, well_known_url))
             .await?;
         if !res.status().is_success() {
             return Err(Error::BadStatic("failed to fetch well-known"));
@@ -148,9 +136,7 @@ impl ServiceFederation {
             .globals
             .services()
             .http
-            .client
-            .get(keys_url)
-            .send()
+            .execute(reqwest::Request::new(reqwest::Method::GET, keys_url))
             .await?;
         if !res.status().is_success() {
             return Err(Error::BadStatic("failed to fetch server keys"));

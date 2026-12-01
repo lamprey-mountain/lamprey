@@ -38,11 +38,9 @@ impl ServiceFederation {
             .next()
             .ok_or_else(|| Error::BadStatic("no local signing keys"))?;
         let globals = self.globals.clone();
-        let http = globals.services().http.client.clone();
         Ok(Importer {
             globals,
             hostname,
-            http,
             info,
             key,
             puppet_id: None,
@@ -56,7 +54,12 @@ impl ServiceFederation {
             .api_url
             .join(&format!("/api/v1/user/{}", origin_user_id))?;
 
-        let res = self.globals.services().http.client.get(url).send().await?;
+        let res = self
+            .globals
+            .services()
+            .http
+            .execute(reqwest::Request::new(reqwest::Method::GET, url))
+            .await?;
         if !res.status().is_success() {
             return Err(Error::BadStatic("failed to fetch remote user"));
         }
@@ -193,7 +196,10 @@ impl ServiceFederation {
         let url = info
             .api_url
             .join(&format!("/api/v1/media/{}", remote.origin_id))?;
-        let res = srv.http.client.get(url).send().await?;
+        let res = srv
+            .http
+            .execute(reqwest::Request::new(reqwest::Method::GET, url))
+            .await?;
         if !res.status().is_success() {
             return Err(Error::BadStatic("failed to fetch remote media"));
         }
@@ -669,15 +675,10 @@ impl ServiceFederation {
             body: &[],
         };
 
-        let res = self
-            .globals
-            .services()
-            .http
-            .client
-            .get(url.clone())
-            .headers(req.sign(&key)?)
-            .send()
-            .await?;
+        let headers = req.sign(&key)?;
+        let mut http_req = reqwest::Request::new(reqwest::Method::GET, url);
+        *http_req.headers_mut() = headers;
+        let res = self.globals.services().http.execute(http_req).await?;
 
         if !res.status().is_success() {
             return Err(Error::BadStatic("failed to fetch remote channel"));
@@ -800,7 +801,6 @@ use common::util::routes::{Endpoint, Request, Response};
 
 pub struct Importer {
     globals: Globals,
-    http: reqwest::Client,
     hostname: Hostname,
     info: ServerInfo,
     key: ServerKeySecret,
@@ -848,8 +848,10 @@ impl Importer {
 
         // send request
         let reqwest_req = http::Request::from_parts(parts, reqwest::Body::from(bytes));
-        let client = self.globals.services().http.client.clone();
-        let res = client
+        let res = self
+            .globals
+            .services()
+            .http
             .execute(reqwest_req.try_into()?)
             .await?
             .error_for_status()?;
