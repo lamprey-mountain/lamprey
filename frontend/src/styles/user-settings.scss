@@ -906,18 +906,14 @@
 		}
 	}
 
-	.sessions-list .session {
-		background: $bg-200;
-		margin: 4px 0;
-		padding: 4px 8px;
-		line-height: 1;
+	.sessions-view {
+		--session-bg: #{$bg-200};
+		--session-edit-bg: #{$bg-150};
+		--session-token-bg: #{$bg-150};
+		--session-code-bg: #{$bg-100};
 
-		& > .info {
-			padding-bottom: 0;
-		}
-
-		& > .meta {
-			color: $fg-600;
+		.session > .info .badge.oauth {
+			background: $bg-150;
 		}
 	}
 
@@ -931,54 +927,321 @@
 	}
 }
 
-.user-settings-sessions,
-.application-edit {
-	.session {
+.sessions-view {
+	--session-bg: #{$bg-150};
+	--session-edit-bg: #{$bg-100};
+	--session-token-bg: #{$bg-100};
+	--session-code-bg: #{$bg-150};
+
+	.sessions-header {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+		margin-bottom: 10px;
+
+		& > .button {
+			flex-shrink: 0;
+			padding: 4px 10px;
+			border-radius: 3px;
+			font-size: 0.875rem;
+
+			&.primary {
+				color: $fg-100;
+			}
+		}
+	}
+
+	.sessions-empty {
+		padding: 8px 0;
+	}
+
+	.sessions-list {
 		display: flex;
 		flex-direction: column;
-		margin: 4px 0;
-		padding: 8px;
-		/* border-radius: 4px; */
-		background: $bg-150;
+		gap: 6px;
+	}
+
+	.sessions-more {
+		margin-top: 8px;
+	}
+
+	.session {
+		--session-pad-left: 10px;
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 8px 10px 8px var(--session-pad-left);
+		background: var(--session-bg);
 		border: solid $sep-300 1px;
+		border-radius: 4px;
+		transition: border-color 120ms;
 
-		.info {
-			display: flex;
-			justify-content: space-between;
-			align-items: center;
-
-			menu {
-				display: flex;
-				gap: 4px;
-			}
+		&:hover,
+		&:focus-within {
+			z-index: 2;
 		}
 
-		.meta {
-			display: flex;
-			align-items: center;
-			gap: 8px;
-			margin: 4px 0;
-
-			.bullet {
-				display: inline-block;
-				width: 4px;
-				height: 4px;
-				border-radius: 50%;
-				background: $fg-500;
-			}
-
-			.unknown {
-				color: $fg-500;
-				font-style: italic;
-			}
+		&:hover {
+			border-color: $sep-400;
 		}
 
-		&.current {
-			border: solid $link-500 1px;
+		&.current,
+		&.has-token {
+			--session-pad-left: 8px;
+			border-left: solid $link-500 3px;
 		}
 
 		&.sudo {
-			border: solid $color-red 1px;
+			--session-pad-left: 8px;
+			border-left: solid $color-red 3px;
+		}
+
+		& > .info {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 8px;
+			min-height: 24px;
+
+			& > .title {
+				display: flex;
+				align-items: center;
+				gap: 6px;
+				min-width: 0;
+				flex: 1;
+			}
+
+			& .name {
+				padding: 1px 4px;
+				margin: -1px -4px;
+				border: solid 1px transparent;
+				border-radius: 2px;
+				transition: border-color 120ms, background-color 120ms, color 120ms;
+				min-width: 0;
+				max-width: 100%;
+
+				& > .name-text {
+					display: block;
+					font-size: 0.95rem;
+					font-weight: 600;
+					color: $fg-100;
+					@include truncate;
+
+					&.local {
+						color: $fg-600;
+					}
+
+					&.name-automatic {
+						font-weight: 500;
+						color: $fg-200;
+					}
+
+					&.unnamed {
+						font-weight: 400;
+						color: $fg-500;
+						font-style: italic;
+					}
+				}
+
+				&.editable {
+					cursor: text;
+
+					&:hover,
+					&:focus-visible {
+						color: $fg-100;
+						background-color: var(--session-edit-bg);
+						border-color: $sep-500;
+					}
+				}
+
+				&.editing:focus-within {
+					background-color: var(--session-edit-bg);
+					border-color: $link-500;
+				}
+
+				& > .name-input {
+					display: block;
+					font-size: 0.95rem;
+					font-weight: 500;
+					color: $fg-100;
+					field-sizing: content;
+					min-width: 128px;
+					max-width: 100%;
+					background: none;
+					border: none;
+					padding: 0;
+					outline: none;
+
+					&::placeholder {
+						color: $fg-600;
+						font-weight: 400;
+					}
+
+					&:focus {
+						border: none;
+						background: none;
+					}
+				}
+			}
+
+			& .badge {
+				flex-shrink: 0;
+				font-size: 0.7rem;
+				font-weight: 500;
+				line-height: 1.2;
+				padding: 1px 5px;
+				border-radius: 3px;
+				border: solid 1px transparent;
+
+				&.current {
+					color: $link-500;
+					border-color: oklch(from $link-500 l c h / .35);
+					background: oklch(from $link-500 l c h / .1);
+				}
+
+				&.sudo {
+					color: $color-red;
+					border-color: oklch(from $color-red l c h / .35);
+					background: oklch(from $color-red l c h / .1);
+				}
+
+				&.oauth {
+					color: $fg-400;
+					border-color: $sep-400;
+					background: $bg-200;
+				}
+			}
+		}
+
+		& > .message-toolbar {
+			position: absolute;
+			top: -6px;
+			right: 6px;
+			opacity: 0;
+			pointer-events: none;
+			transition: opacity 100ms;
+
+			& > button.button {
+				&:hover > .icon2,
+				&:focus-visible > .icon2 {
+					background-color: $fg-100;
+				}
+
+				&.copy.copied > .icon2 {
+					background-color: $color-green;
+				}
+
+				&.revoke:hover > .icon2,
+				&.revoke:focus-visible > .icon2 {
+					background-color: $color-red;
+				}
+			}
+		}
+
+		&:hover > .message-toolbar,
+		& > .message-toolbar:focus-within,
+		& > .message-toolbar.visible {
+			opacity: 1;
+			pointer-events: auto;
+		}
+
+		@media (hover: none) {
+			& > .message-toolbar {
+				opacity: 1;
+				pointer-events: auto;
+			}
+		}
+
+		& > .meta {
+			display: flex;
+			flex-wrap: wrap;
+			align-items: baseline;
+			column-gap: 12px;
+			row-gap: 2px;
+			font-size: 0.8rem;
+			color: $fg-500;
+
+			& > .meta-item {
+				white-space: nowrap;
+
+				& > time {
+					color: $fg-300;
+				}
+
+				&.value {
+					color: $fg-400;
+				}
+
+				&.ip {
+					font-family: var(--font-mono);
+					font-size: 0.78rem;
+					color: $fg-400;
+				}
+
+				&.expired > time {
+					color: $fg-500;
+				}
+			}
+		}
+
+		& > .token {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			margin: 6px -10px -8px calc(var(--session-pad-left) * -1);
+			padding: 8px 10px 8px var(--session-pad-left);
+			border-top: solid $sep-300 1px;
+			border-radius: 0 0 3px 3px;
+			background: var(--session-token-bg);
+
+			& > .top {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 8px;
+
+				& > .token-label {
+					font-size: 0.78rem;
+					color: $fg-300;
+
+					& > .hint {
+						color: $fg-500;
+						margin-left: 4px;
+					}
+				}
+
+				& > .icon-button {
+					width: 20px;
+					height: 20px;
+					margin: -2px -2px -2px 0;
+					flex-shrink: 0;
+
+					& > .icon2 {
+						width: 14px;
+						height: 14px;
+					}
+				}
+			}
+
+			& > .copyable2 {
+				font-family: var(--font-mono);
+				font-size: 0.8rem;
+				color: $fg-200;
+				word-break: break-all;
+				cursor: pointer;
+				padding: 5px 8px;
+				background: var(--session-code-bg);
+				border: solid $sep-300 1px;
+				border-radius: 3px;
+				transition: border-color 120ms, color 120ms;
+
+				&:hover {
+					border-color: $sep-500;
+					color: $fg-100;
+				}
+			}
 		}
 	}
 }
