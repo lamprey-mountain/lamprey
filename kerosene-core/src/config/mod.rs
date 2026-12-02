@@ -941,6 +941,15 @@ impl Config {
         }
 
         if self.federation.enabled {
+            issues.push(
+                HealthcheckIssue::warning(
+                    "config",
+                    "federation is in development and not usable in production",
+                )
+                .detail("Federation support is incomplete and should not be enabled on production servers.")
+                .suggestion("Set `federation.enabled = false` unless you are testing federation development."),
+            );
+
             match self.federation_hostname() {
                 None => {
                     issues.push(
@@ -1132,33 +1141,60 @@ mod tests {
         assert_eq!(both.federation_hostname(), Some("new.example.com"));
         assert_eq!(both.hostname2().unwrap().as_ref(), "new.example.com");
         let issues = both.lint();
-        assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].severity, HealthcheckSeverity::Warning);
+        assert_eq!(issues.len(), 2);
+        assert!(
+            issues
+                .iter()
+                .all(|i| i.severity == HealthcheckSeverity::Warning)
+        );
+        assert!(issues.iter().any(|i| i.message.contains("deprecated")));
+        assert!(issues.iter().any(|i| i.message.contains("in development")));
     }
 
     #[test]
-    fn federation_lint_validates_hostname_when_enabled() {
+    fn federation_lint_warns_in_development_and_validates_hostname_when_enabled() {
         use crate::types::health::HealthcheckSeverity;
+
+        let disabled = test_config_json(serde_json::json!({
+            "federation": { "enabled": false, "hostname": "chat.example.com" }
+        }));
+        assert!(disabled.lint().is_empty());
 
         let missing_host = test_config_json(serde_json::json!({
             "federation": { "enabled": true }
         }));
         let issues = missing_host.lint();
-        assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].severity, HealthcheckSeverity::Error);
-        assert!(issues[0].message.contains("federation.hostname"));
+        assert_eq!(issues.len(), 2);
+        assert!(issues.iter().any(|i| {
+            i.severity == HealthcheckSeverity::Warning
+                && i.message.contains("in development")
+                && i.message.contains("production")
+        }));
+        assert!(issues.iter().any(|i| {
+            i.severity == HealthcheckSeverity::Error && i.message.contains("federation.hostname")
+        }));
 
         let invalid_host = test_config_json(serde_json::json!({
             "federation": { "enabled": true, "hostname": "not a host!" }
         }));
         let issues = invalid_host.lint();
-        assert_eq!(issues.len(), 1);
-        assert_eq!(issues[0].severity, HealthcheckSeverity::Error);
-        assert!(issues[0].message.contains("not a valid hostname"));
+        assert_eq!(issues.len(), 2);
+        assert!(issues.iter().any(|i| {
+            i.severity == HealthcheckSeverity::Warning
+                && i.message.contains("in development")
+                && i.message.contains("production")
+        }));
+        assert!(issues.iter().any(|i| {
+            i.severity == HealthcheckSeverity::Error && i.message.contains("not a valid hostname")
+        }));
 
         let valid = test_config_json(serde_json::json!({
             "federation": { "enabled": true, "hostname": "chat.example.com" }
         }));
-        assert!(valid.lint().is_empty());
+        let issues = valid.lint();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].severity, HealthcheckSeverity::Warning);
+        assert!(issues[0].message.contains("in development"));
+        assert!(issues[0].message.contains("production"));
     }
 }
