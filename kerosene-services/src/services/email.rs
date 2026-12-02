@@ -1,6 +1,7 @@
 use std::time::Duration;
 
 use common::v1::types::email::EmailAddr;
+use lamprey_backend_data_postgres::DbEmailQueue;
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Message, Tokio1Executor,
     message::{Mailbox, MultiPart},
@@ -99,35 +100,27 @@ impl ServiceEmail {
         let email_item = data.email_queue_claim().await?;
 
         if let Some(item) = email_item {
-            tracing::Span::current().record("email.id", tracing::field::display(&item.id));
-            info!("Claimed email with ID: {}", item.id);
-            let body = MultiPart::alternative_plain_html(
-                item.plain_text_body.clone(),
-                item.html_body
-                    .unwrap_or_else(|| html_escape(item.plain_text_body)),
-            );
-            let email = Message::builder()
-                .from(Mailbox::new(
-                    Some("system".to_owned()),
-                    self.state.config().smtp.username.parse().unwrap(),
-                ))
-                .to(Mailbox::new(
-                    Some("user".to_owned()),
-                    item.to_addr.parse().unwrap(),
-                ))
-                .date_now()
-                .subject(item.subject)
-                .multipart(body)
-                .map_err(|e| Error::Internal(e.to_string()))?;
+            let item_id = item.id;
+            tracing::Span::current().record("email.id", tracing::field::display(&item_id));
+            info!("Claimed email with ID: {}", item_id);
+            let email = match build_email(item) {
+                Ok(email) => email,
+                Err(e) => {
+                    error!("Failed to build email with ID {}: {:?}", item_id, e);
+                    data.email_queue_fail(e.to_string(), item_id).await?;
+                    data.commit().await?;
+                    return Ok(true);
+                }
+            };
 
             match self.mailer.send(email).await {
                 Ok(_) => {
-                    info!("Successfully sent email with ID: {}", item.id);
-                    data.email_queue_finish(item.id).await?;
+                    info!("Successfully sent email with ID: {}", item_id);
+                    data.email_queue_finish(item_id).await?;
                 }
                 Err(e) => {
-                    error!("Failed to send email with ID {}: {:?}", item.id, e);
-                    data.email_queue_fail(e.to_string(), item.id).await?;
+                    error!("Failed to send email with ID {}: {:?}", item_id, e);
+                    data.email_queue_fail(e.to_string(), item_id).await?;
                 }
             }
             data.commit().await?;
@@ -142,6 +135,31 @@ impl ServiceEmail {
         self.mailer.test_connection().await.unwrap();
         Ok(())
     }
+}
+
+fn build_email(item: DbEmailQueue) -> Result<Message> {
+    let from: Mailbox = item
+        .from_addr
+        .parse()
+        .map_err(|e| Error::Internal(format!("invalid from address: {e}")))?;
+    let to: Mailbox = Mailbox::new(
+        Some("user".to_owned()),
+        item.to_addr
+            .parse()
+            .map_err(|e| Error::Internal(format!("invalid to address: {e}")))?,
+    );
+    let body = MultiPart::alternative_plain_html(
+        item.plain_text_body.clone(),
+        item.html_body
+            .unwrap_or_else(|| html_escape(item.plain_text_body)),
+    );
+    Message::builder()
+        .from(from)
+        .to(to)
+        .date_now()
+        .subject(item.subject)
+        .multipart(body)
+        .map_err(|e| Error::Internal(e.to_string()))
 }
 
 fn html_escape(s: String) -> String {
@@ -173,5 +191,78 @@ mod tests {
         );
         assert_eq!(html_escape("&lt;".to_owned()), "&amp;lt;");
         assert_eq!(html_escape("plain text 123".to_owned()), "plain text 123");
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::build_email;
+    use lamprey_backend_data_postgres::DbEmailQueue;
+    use uuid::Uuid;
+
+    fn sample_item(from_addr: &str) -> DbEmailQueue {
+        DbEmailQueue {
+            id: Uuid::nil(),
+            to_addr: "alice@example.com".to_owned(),
+            from_addr: from_addr.to_owned(),
+            subject: "hello".to_owned(),
+            plain_text_body: "hi".to_owned(),
+            html_body: Some("<p>hi</p>".to_owned()),
+        }
+    }
+
+    fn header_line(msg: &lettre::Message, prefix: &str) -> Option<String> {
+        let raw = String::from_utf8(msg.formatted()).expect("utf-8 email");
+        raw.lines()
+            .find(|line| line.starts_with(prefix))
+            .map(|line| line.trim_end_matches('\r').to_owned())
+    }
+
+    #[test]
+    fn build_email_uses_from_addr_bare_address() {
+        let msg = build_email(sample_item("noreply@localhost")).expect("valid bare addr");
+        assert_eq!(
+            header_line(&msg, "From:").as_deref(),
+            Some("From: noreply@localhost")
+        );
+
+        let msg = build_email(sample_item("noreply@example.com")).expect("valid domain addr");
+        assert_eq!(
+            header_line(&msg, "From:").as_deref(),
+            Some("From: noreply@example.com")
+        );
+    }
+
+    #[test]
+    fn build_email_uses_from_addr_named_mailbox() {
+        let msg = build_email(sample_item(r#""system" <system@example.com>"#))
+            .expect("valid documented mailbox");
+        assert_eq!(
+            header_line(&msg, "From:").as_deref(),
+            Some("From: system <system@example.com>")
+        );
+
+        let msg =
+            build_email(sample_item("Lamprey Mail <noreply@example.com>")).expect("valid mailbox");
+        assert_eq!(
+            header_line(&msg, "From:").as_deref(),
+            Some(r#"From: "Lamprey Mail" <noreply@example.com>"#)
+        );
+
+        let msg = build_email(sample_item("<noreply@example.com>")).expect("valid angle-addr");
+        assert_eq!(
+            header_line(&msg, "From:").as_deref(),
+            Some("From: noreply@example.com")
+        );
+    }
+
+    #[test]
+    fn build_email_rejects_invalid_addresses() {
+        assert!(build_email(sample_item("")).is_err());
+        assert!(build_email(sample_item("not-an-email")).is_err());
+
+        let mut bad_to = sample_item("noreply@example.com");
+        bad_to.to_addr = "not-an-email".to_owned();
+        assert!(build_email(bad_to).is_err());
     }
 }
