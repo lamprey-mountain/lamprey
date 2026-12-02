@@ -391,8 +391,9 @@ impl Auth4 {
         }
 
         // federation auth
-        if let Some(FederationIdentity(origin)) =
-            parts.extensions.get::<FederationIdentity>().cloned()
+        if state.config.federation.enabled
+            && let Some(FederationIdentity(origin)) =
+                parts.extensions.get::<FederationIdentity>().cloned()
         {
             let puppet = if let Some(puppet_id) = headers.puppet_id {
                 let user = srv.users.get(puppet_id, None).await?;

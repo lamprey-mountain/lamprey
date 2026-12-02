@@ -17,6 +17,8 @@ impl ServiceFederation {
         err,
     )]
     pub async fn ping(&self, hostname: Hostname) -> Result<bool> {
+        self.ensure_enabled()?;
+
         let info = self.fetch_server_info(&hostname).await?;
         let ping_url = info
             .api_url
@@ -62,6 +64,8 @@ impl ServiceFederation {
         err,
     )]
     pub async fn connect(&self, hostname: Hostname) -> Result<()> {
+        self.ensure_enabled()?;
+
         let info = self.fetch_server_info(&hostname).await?;
         let connect_url = info
             .api_url
@@ -106,6 +110,8 @@ impl ServiceFederation {
         err,
     )]
     pub async fn fetch_server_info(&self, hostname: &Hostname) -> Result<ServerInfo> {
+        self.ensure_enabled()?;
+
         if let Some(info) = self.cache.get(hostname).await {
             return Ok(info);
         }
@@ -184,6 +190,8 @@ impl ServiceFederation {
         err,
     )]
     pub async fn fetch_keys(&self, hostname: &Hostname) -> Result<Vec<ValidatedKey>> {
+        self.ensure_enabled()?;
+
         let info = self.fetch_server_info(hostname).await?;
         Ok(info.keys)
     }

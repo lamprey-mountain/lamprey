@@ -87,6 +87,8 @@ impl ValidatedKey {
 impl ServiceFederation {
     /// load local signing keys from config
     pub async fn load_local_keys(&self) -> Result<()> {
+        self.ensure_enabled()?;
+
         let mut txn = self.globals.begin_read().await?;
         let config = txn
             .config_get()
@@ -108,6 +110,8 @@ impl ServiceFederation {
     /// - delete keys expired for EXPIRED_KEY_RETENTION
     /// - create a new key if all keys are expired or the freshest key expires in KEY_ROTATION_WINDOW or less
     pub async fn regenerate_keys(&self) -> Result<()> {
+        self.ensure_enabled()?;
+
         let now = Time::now_utc();
         let cutoff = now - EXPIRED_KEY_RETENTION;
 

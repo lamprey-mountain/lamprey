@@ -44,8 +44,14 @@ pub struct Config {
     /// public url for the web ui
     pub html_url: Url,
 
-    /// public hostname for federation
+    /// deprecated: use `federation.hostname`
+    #[doc(hidden)]
+    #[serde(default)]
     pub hostname: Option<String>,
+
+    /// federation configuration
+    #[serde(default)]
+    pub federation: ConfigFederation,
 
     /// for media/file uploads
     #[serde(alias = "s3")]
@@ -258,6 +264,17 @@ impl ConfigOauthProviderKind {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 pub struct ConfigUrlPreview {
     // does this need anything?
+}
+
+/// federation configuration
+#[derive(Debug, Default, Clone, Serialize, Deserialize)]
+pub struct ConfigFederation {
+    /// whether to enable federation
+    #[serde(default)]
+    pub enabled: bool,
+
+    /// public hostname for federation
+    pub hostname: Option<String>,
 }
 
 /// open telemetry export configuration
@@ -824,11 +841,18 @@ const VERSION: &str = env!("CARGO_PKG_VERSION");
 pub struct HostnameNotConfigured;
 
 impl Config {
+    /// get the configured federation hostname, falling back to deprecated top-level `hostname`
+    pub fn federation_hostname(&self) -> Option<&str> {
+        self.federation
+            .hostname
+            .as_deref()
+            .or(self.hostname.as_deref())
+    }
+
     #[deprecated = "use hostname2"]
     pub fn hostname(&self) -> Result<&str> {
         let hostname = self
-            .hostname
-            .as_deref()
+            .federation_hostname()
             .ok_or_else(|| ServerError::internal(HostnameNotConfigured))?;
         Ok(hostname)
     }
@@ -836,8 +860,8 @@ impl Config {
     /// get the federation hostname
     pub fn hostname2(&self) -> Result<Hostname> {
         let name = self
-            .hostname
-            .clone()
+            .federation_hostname()
+            .map(ToOwned::to_owned)
             .ok_or_else(|| ServerError::internal(HostnameNotConfigured))?;
         Ok(Hostname::new(name)?)
     }
@@ -866,7 +890,7 @@ impl Config {
             return ua.to_string();
         }
 
-        let host = self.hostname.as_deref().unwrap_or("secluded");
+        let host = self.federation_hostname().unwrap_or("secluded");
         let contact = self.http.contact.as_deref().unwrap_or("anonymous");
 
         format!("Lamprey/v{VERSION} ({contact}; {host}")
@@ -905,6 +929,41 @@ impl Config {
                     ))
                     .suggestion("Add the scanner to `media.scanners` or fix the key in `moderation.automod_media`."),
                 );
+            }
+        }
+
+        if self.hostname.is_some() {
+            issues.push(
+                HealthcheckIssue::warning("config", "`hostname` is deprecated")
+                    .detail("Top-level `hostname` has moved to `federation.hostname`.")
+                    .suggestion("Move `hostname` under `[federation]` as `federation.hostname`."),
+            );
+        }
+
+        if self.federation.enabled {
+            match self.federation_hostname() {
+                None => {
+                    issues.push(
+                        HealthcheckIssue::error(
+                            "config",
+                            "`federation.enabled` is true but `federation.hostname` is not set",
+                        )
+                        .detail("Federation requires a public hostname to identify this server and sign outgoing requests.")
+                        .suggestion("Set `federation.hostname` or disable federation."),
+                    );
+                }
+                Some(hostname) => {
+                    if Hostname::new(hostname.to_owned()).is_err() {
+                        issues.push(
+                            HealthcheckIssue::error(
+                                "config",
+                                format!("`federation.hostname` (`{hostname}`) is not a valid hostname"),
+                            )
+                            .detail("Federation requires a valid public hostname.")
+                            .suggestion("Set `federation.hostname` to a valid hostname (for example `example.com`)."),
+                        );
+                    }
+                }
             }
         }
 
@@ -994,5 +1053,112 @@ mod tests {
                 "expected {allowed} to be allowed"
             );
         }
+    }
+
+    fn test_config_json(extra: serde_json::Value) -> Config {
+        let mut base = serde_json::json!({
+            "rust_log": "info",
+            "database_url": "postgres://user:pass@localhost:5432/chat",
+            "api_url": "https://example.com",
+            "cdn_url": "https://cdn.example.com",
+            "html_url": "https://example.com",
+            "blobs": { "type": "fs", "data_dir": "/tmp/blobs" },
+            "oauth_provider": {},
+            "http": { "contact": "admin@example.com" },
+            "smtp": {
+                "username": "system@example.com",
+                "password": "secret",
+                "host": "mail.example.com",
+                "from": "system@example.com"
+            }
+        });
+        if let (Some(base_obj), Some(extra_obj)) = (base.as_object_mut(), extra.as_object()) {
+            for (k, v) in extra_obj {
+                base_obj.insert(k.clone(), v.clone());
+            }
+        }
+        serde_json::from_value(base).expect("valid test config")
+    }
+
+    #[test]
+    fn federation_config_defaults_to_disabled() {
+        let cfg = test_config_json(serde_json::json!({}));
+        assert!(!cfg.federation.enabled);
+        assert_eq!(cfg.federation.hostname, None);
+        assert_eq!(cfg.federation_hostname(), None);
+        assert!(cfg.hostname2().is_err());
+        assert!(cfg.user_agent().contains("secluded"));
+        assert!(cfg.lint().is_empty());
+    }
+
+    #[test]
+    fn federation_config_hostname_without_enabled_stays_disabled() {
+        let cfg = test_config_json(serde_json::json!({
+            "federation": {
+                "hostname": "chat.example.com"
+            }
+        }));
+        assert!(!cfg.federation.enabled);
+        assert_eq!(cfg.federation_hostname(), Some("chat.example.com"));
+        assert_eq!(cfg.hostname2().unwrap().as_ref(), "chat.example.com");
+        assert!(cfg.user_agent().contains("chat.example.com"));
+        assert!(cfg.lint().is_empty());
+    }
+
+    #[test]
+    fn deprecated_top_level_hostname_fallback_and_precedence() {
+        use crate::types::health::HealthcheckSeverity;
+
+        let legacy = test_config_json(serde_json::json!({
+            "hostname": "legacy.example.com"
+        }));
+        assert!(!legacy.federation.enabled);
+        assert_eq!(legacy.federation_hostname(), Some("legacy.example.com"));
+        assert_eq!(legacy.hostname2().unwrap().as_ref(), "legacy.example.com");
+        assert!(legacy.user_agent().contains("legacy.example.com"));
+        let issues = legacy.lint();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].severity, HealthcheckSeverity::Warning);
+        assert!(issues[0].message.contains("deprecated"));
+
+        let both = test_config_json(serde_json::json!({
+            "hostname": "legacy.example.com",
+            "federation": {
+                "enabled": true,
+                "hostname": "new.example.com"
+            }
+        }));
+        assert!(both.federation.enabled);
+        assert_eq!(both.federation_hostname(), Some("new.example.com"));
+        assert_eq!(both.hostname2().unwrap().as_ref(), "new.example.com");
+        let issues = both.lint();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].severity, HealthcheckSeverity::Warning);
+    }
+
+    #[test]
+    fn federation_lint_validates_hostname_when_enabled() {
+        use crate::types::health::HealthcheckSeverity;
+
+        let missing_host = test_config_json(serde_json::json!({
+            "federation": { "enabled": true }
+        }));
+        let issues = missing_host.lint();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].severity, HealthcheckSeverity::Error);
+        assert!(issues[0].message.contains("federation.hostname"));
+
+        let invalid_host = test_config_json(serde_json::json!({
+            "federation": { "enabled": true, "hostname": "not a host!" }
+        }));
+        let issues = invalid_host.lint();
+        assert_eq!(issues.len(), 1);
+        assert_eq!(issues[0].severity, HealthcheckSeverity::Error);
+        assert!(issues[0].message.contains("not a valid hostname"));
+
+        let valid = test_config_json(serde_json::json!({
+            "federation": { "enabled": true, "hostname": "chat.example.com" }
+        }));
+        assert!(valid.lint().is_empty());
     }
 }

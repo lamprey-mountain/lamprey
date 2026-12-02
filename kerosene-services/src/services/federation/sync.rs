@@ -12,6 +12,8 @@ impl ServiceFederation {
     /// handle a sync from a remote server
     #[tracing::instrument(name = "federation.sync.handle", skip_all, err)]
     pub async fn handle_sync(&self, _req: ServerSyncRequest) -> Result<()> {
+        self.ensure_enabled()?;
+
         // TODO: update database
         // TODO: broadcast sync event
         Ok(())
@@ -35,6 +37,8 @@ impl ServiceFederation {
     /// push a sync event to any known remote servers
     #[tracing::instrument(name = "federation.sync.push", skip_all, err)]
     pub async fn push_sync(&self, _msg: MessageSync) -> Result<()> {
+        self.ensure_enabled()?;
+
         // PERF: aggregate n sync events and send as a batch instead of sending one at a time
         // TODO: filter visibility with ServerPerspective
         // TODO: subscribe to sushi belt and send it to push_sync

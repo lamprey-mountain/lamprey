@@ -24,6 +24,9 @@ async fn server_keys_get(
     State(globals): State<Globals>,
     req: routes::server_keys_get::Request,
 ) -> Result<impl IntoResponse> {
+    let srv = globals.services();
+    srv.federation.ensure_enabled()?;
+
     let local_hostname = globals
         .config()
         .hostname2()
@@ -43,7 +46,6 @@ async fn server_keys_get(
         return Err(Error::Unimplemented);
     }
 
-    let srv = globals.services();
     let local_keys = srv.federation.get_all_local_keys().await;
 
     let keys: Vec<ServerKey> = local_keys
@@ -64,6 +66,9 @@ async fn server_connect(
     req: routes::server_connect::Request,
     auth: Auth4,
 ) -> Result<impl IntoResponse> {
+    let srv = globals.services();
+    srv.federation.ensure_enabled()?;
+
     let origin = auth.ensure_origin()?;
 
     let local_hostname = globals
@@ -84,7 +89,6 @@ async fn server_connect(
     }
 
     // register server by connecting back to establish mutual sync
-    let srv = globals.services();
     srv.federation.connect(origin.clone()).await?;
 
     Ok(Json(ServerConnectResponse {}))
@@ -99,8 +103,10 @@ async fn server_sync_handle(
     req: routes::server_sync_handle::Request,
     auth: Auth4,
 ) -> Result<impl IntoResponse> {
-    let _origin = auth.ensure_origin()?;
     let srv = globals.services();
+    srv.federation.ensure_enabled()?;
+
+    let _origin = auth.ensure_origin()?;
     srv.federation.handle_sync(req.sync).await?;
     Ok(Json(ServerSyncResponse {
         // TODO: return actual epoch
@@ -117,6 +123,9 @@ async fn server_ping(
     req: routes::server_ping::Request,
     auth: Auth4,
 ) -> Result<impl IntoResponse> {
+    let srv = globals.services();
+    srv.federation.ensure_enabled()?;
+
     let origin = auth.origin();
     let is_federated = origin.is_some();
 
@@ -139,8 +148,6 @@ async fn server_ping(
         }
     };
 
-    let srv = globals.services();
-
     if target != local_hostname.as_ref() {
         // NOTE: federated should always be true since this is a server -> server ping (client -> server -> server)
         let federated = srv
@@ -155,6 +162,15 @@ async fn server_ping(
     }))
 }
 
+async fn require_federation_enabled(
+    State(s): State<Arc<ServerState>>,
+    req: axum::extract::Request,
+    next: axum::middleware::Next,
+) -> Result<axum::response::Response> {
+    s.services().federation.ensure_enabled()?;
+    Ok(next.run(req).await)
+}
+
 pub fn routes(s: Arc<ServerState>) -> OpenApiRouter<Arc<ServerState>> {
     OpenApiRouter::new()
         .routes(routes2!(server_keys_get))
@@ -162,7 +178,11 @@ pub fn routes(s: Arc<ServerState>) -> OpenApiRouter<Arc<ServerState>> {
         .routes(routes2!(server_sync_handle))
         .routes(routes2!(server_ping))
         .layer(axum::middleware::from_fn_with_state(
-            s,
+            Arc::clone(&s),
             crate::routes::util::federation_auth_middleware,
+        ))
+        .layer(axum::middleware::from_fn_with_state(
+            s,
+            require_federation_enabled,
         ))
 }

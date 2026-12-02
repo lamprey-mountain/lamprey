@@ -90,7 +90,7 @@ mod wt {
         let hosts = [
             config.api_url.host_str(),
             config.html_url.host_str(),
-            config.hostname.as_deref(),
+            config.federation_hostname(),
             wt_host,
         ];
 

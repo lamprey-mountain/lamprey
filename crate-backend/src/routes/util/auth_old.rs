@@ -271,29 +271,32 @@ impl FromRequestParts<Arc<ServerState>> for Auth3 {
         }
 
         // try federation auth
-        let federation_identity = parts.extensions.get::<FederationIdentity>().cloned();
-        if let Some(FederationIdentity(origin)) = federation_identity {
-            let HeaderPuppetId(puppet_id) = HeaderPuppetId::from_request_parts(parts, s).await?;
-            let user = if let Some(_puppet_id) = puppet_id {
-                // let user = s.services().users.get(puppet_id, None).await?;
-                // Some(user)
+        if s.config.federation.enabled {
+            let federation_identity = parts.extensions.get::<FederationIdentity>().cloned();
+            if let Some(FederationIdentity(origin)) = federation_identity {
+                let HeaderPuppetId(puppet_id) =
+                    HeaderPuppetId::from_request_parts(parts, s).await?;
+                let user = if let Some(_puppet_id) = puppet_id {
+                    // let user = s.services().users.get(puppet_id, None).await?;
+                    // Some(user)
 
-                // TODO: user puppetting
-                // verify puppet belongs to this server
-                return Err(Error::Unimplemented);
-            } else {
-                None
-            };
+                    // TODO: user puppetting
+                    // verify puppet belongs to this server
+                    return Err(Error::Unimplemented);
+                } else {
+                    None
+                };
 
-            return Ok(Auth3 {
-                identity: AuthIdentity3::Server {
-                    origin: origin.clone(),
-                    user,
-                },
-                reason: HeaderReason::from_request_parts(parts, s).await?.0,
-                audit_log_slot: parts.extensions.get::<AuditLogSlot>().cloned(),
-                s: Arc::clone(&s.inner),
-            });
+                return Ok(Auth3 {
+                    identity: AuthIdentity3::Server {
+                        origin: origin.clone(),
+                        user,
+                    },
+                    reason: HeaderReason::from_request_parts(parts, s).await?.0,
+                    audit_log_slot: parts.extensions.get::<AuditLogSlot>().cloned(),
+                    s: Arc::clone(&s.inner),
+                });
+            }
         }
 
         Ok(Auth3 {
@@ -404,26 +407,29 @@ impl FromRequestParts<Arc<ServerState>> for Auth2Relaxed {
         }
 
         // try federation auth
-        let federation_identity = parts.extensions.get::<FederationIdentity>().cloned();
-        if let Some(FederationIdentity(origin)) = federation_identity {
-            let HeaderPuppetId(puppet_id) = HeaderPuppetId::from_request_parts(parts, s).await?;
-            let user = if let Some(puppet_id) = puppet_id {
-                let user = s.services().users.get(puppet_id, None).await?;
-                // TODO: verify puppet belongs to this server
-                Some(user)
-            } else {
-                None
-            };
+        if s.config.federation.enabled {
+            let federation_identity = parts.extensions.get::<FederationIdentity>().cloned();
+            if let Some(FederationIdentity(origin)) = federation_identity {
+                let HeaderPuppetId(puppet_id) =
+                    HeaderPuppetId::from_request_parts(parts, s).await?;
+                let user = if let Some(puppet_id) = puppet_id {
+                    let user = s.services().users.get(puppet_id, None).await?;
+                    // TODO: verify puppet belongs to this server
+                    Some(user)
+                } else {
+                    None
+                };
 
-            return Ok(Auth2Relaxed {
-                identity: Some(AuthIdentity::Server {
-                    origin: origin.clone(),
-                    user,
-                }),
-                reason: HeaderReason::from_request_parts(parts, s).await?.0,
-                audit_log_slot: parts.extensions.get::<AuditLogSlot>().cloned(),
-                s: Arc::clone(&s.inner),
-            });
+                return Ok(Auth2Relaxed {
+                    identity: Some(AuthIdentity::Server {
+                        origin: origin.clone(),
+                        user,
+                    }),
+                    reason: HeaderReason::from_request_parts(parts, s).await?.0,
+                    audit_log_slot: parts.extensions.get::<AuditLogSlot>().cloned(),
+                    s: Arc::clone(&s.inner),
+                });
+            }
         }
 
         Ok(Auth2Relaxed {

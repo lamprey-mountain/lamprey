@@ -30,6 +30,8 @@ use lamprey_backend_data_postgres::{DbRoleCreate, PaginationQuery};
 
 impl ServiceFederation {
     pub(super) async fn importer(&self, hostname: Hostname) -> Result<Importer> {
+        self.ensure_enabled()?;
+
         let info = self.fetch_server_info(&hostname).await?;
         let key = self
             .get_local_keys()
@@ -49,6 +51,8 @@ impl ServiceFederation {
 
     /// Load a user from a remote server, fetching and caching it locally.
     pub async fn import_user(&self, origin_user_id: UserId, hostname: &Hostname) -> Result<User> {
+        self.ensure_enabled()?;
+
         let info = self.fetch_server_info(hostname).await?;
         let url = info
             .api_url
@@ -189,6 +193,8 @@ impl ServiceFederation {
 
     /// Import media from a remote server, saving a copy locally.
     pub async fn import_media(&self, remote: RemoteReq<MediaId>) -> Result<Arc<Media>> {
+        self.ensure_enabled()?;
+
         let srv = self.globals.services();
 
         // fetch remote media object
@@ -261,6 +267,8 @@ impl ServiceFederation {
 
     /// Load an invite from a remote server, fetching and caching it locally.
     pub async fn import_invite(&self, hostname: Hostname, code: &InviteCode) -> Result<Invite> {
+        self.ensure_enabled()?;
+
         let importer = self.importer(hostname.clone()).await?;
         let res = importer
             .http_signed(routes::invite_resolve::Request {
@@ -363,6 +371,8 @@ impl ServiceFederation {
         remote: RemoteReq<RoomId>,
         puppet_id: Option<UserId>,
     ) -> Result<Room> {
+        self.ensure_enabled()?;
+
         let importer = self
             .importer(remote.hostname.clone())
             .await?
@@ -544,6 +554,8 @@ impl ServiceFederation {
         remote: RemoteReq<RoomId>,
         puppet_id: Option<UserId>,
     ) -> Result<()> {
+        self.ensure_enabled()?;
+
         let importer = self
             .importer(remote.hostname.clone())
             .await?
@@ -581,6 +593,8 @@ impl ServiceFederation {
         remote: RemoteReq<RoomId>,
         puppet_id: Option<UserId>,
     ) -> Result<()> {
+        self.ensure_enabled()?;
+
         let importer = self
             .importer(remote.hostname.clone())
             .await?
@@ -651,6 +665,8 @@ impl ServiceFederation {
         remote: RemoteReq<ChannelId>,
         puppet_id: Option<UserId>,
     ) -> Result<Channel> {
+        self.ensure_enabled()?;
+
         let info = self.fetch_server_info(&remote.hostname).await?;
         let url = info
             .api_url
@@ -694,6 +710,8 @@ impl ServiceFederation {
         mut channel: Channel,
         _puppet_id: Option<UserId>,
     ) -> Result<Channel> {
+        self.ensure_enabled()?;
+
         let remote_info = Remote {
             origin_id: remote.origin_id,
             hostname: remote.hostname.clone(),
@@ -820,6 +838,8 @@ impl Importer {
         Req: Request<Endpoint = E>,
         Res: Response<Endpoint = E>,
     {
+        self.globals.services().federation.ensure_enabled()?;
+
         // TODO: don't panic, add better error handling
 
         // buffer request body

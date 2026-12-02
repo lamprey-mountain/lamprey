@@ -12,7 +12,6 @@ database_url = "postgres://user:pass@localhost:5432/chat"
 api_url = "https://example.com" # public api url
 html_url = "https://example.com" # public web ui url
 cdn_url = "https://example-cdn.com" # public media url
-# hostname = "example.com" # public hostname, required for federation
 
 # whether registration requires a server invite
 # require_server_invite = true
@@ -134,6 +133,11 @@ host_ipv6 = "2001:db8:0a0b:12f0:0000:0000" # same, for ipv6
 # address = "0.0.0.0"
 # port = 4433
 # url = "https://example.com:4433/api/v1/sync-webtransport" # defaults to `api_url`
+
+# federation (disabled by default)
+# [federation]
+# enabled = false
+# hostname = "example.com" # public hostname, required when federation is enabled
 
 # otlp exporters; unset endpoints fall back to OTEL_EXPORTER_OTLP_* env vars
 # [otel]

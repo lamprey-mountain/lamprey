@@ -69,6 +69,9 @@ pub async fn verify_server_request(
     parts: &http::request::Parts,
     bytes: &::axum::body::Bytes,
 ) -> Result<Hostname, Error> {
+    let srv = state.services();
+    srv.federation.ensure_enabled()?;
+
     let method = parts.method.as_str();
     let path = parts.uri.path();
     let host_str = parts
@@ -94,7 +97,6 @@ pub async fn verify_server_request(
         headers: &parts.headers,
     };
 
-    let srv = state.services();
     let keys = srv.federation.fetch_keys(&origin).await?;
 
     let mut verified = false;
@@ -121,7 +123,7 @@ pub async fn federation_auth_middleware(
     req: Request,
     next: axum::middleware::Next,
 ) -> Result<axum::response::Response, Error> {
-    if !req.headers().contains_key(signing::HEADER_SIGNATURE) {
+    if !state.config.federation.enabled || !req.headers().contains_key(signing::HEADER_SIGNATURE) {
         return Ok(next.run(req).await);
     }
 
@@ -146,6 +148,8 @@ where
     type Rejection = Error;
 
     async fn from_request(req: Request, state: &Arc<ServerState>) -> Result<Self, Self::Rejection> {
+        state.services().federation.ensure_enabled()?;
+
         if let Some(FederationBody(bytes)) = req.extensions().get::<FederationBody>() {
             let origin = req
                 .extensions()

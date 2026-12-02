@@ -242,4 +242,33 @@ impl Globals {
         });
         ServerState { inner, services }
     }
+
+    #[cfg(test)]
+    pub(crate) fn new_for_test(config: Config) -> GlobalsOwned {
+        let pool = PgPoolOptions::new()
+            .connect_lazy(&config.database_url)
+            .expect("valid lazy postgres pool");
+        let database = Box::new(PostgresPool::new(pool));
+        let blobs = opendal::Operator::new(opendal::services::Fs::default().root("/tmp"))
+            .expect("valid fs blobs operator");
+        let messaging = Messaging::new(Transport::memory());
+
+        let inner = Arc::new(GlobalsInner {
+            config: Box::new(config),
+            database: database.clone(),
+            database_compat: database,
+            blobs,
+            messaging,
+        });
+
+        let services = Arc::new_cyclic(|weak_services| {
+            let globals = Globals {
+                inner: Arc::clone(&inner),
+                services: weak_services.clone(),
+            };
+            Services::new(globals)
+        });
+
+        GlobalsOwned { inner, services }
+    }
 }

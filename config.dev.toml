@@ -31,3 +31,6 @@ thumb_sizes = [64, 320, 640]
 [otel]
 # endpoints default to OTEL_EXPORTER_OTLP_{LOGS,TRACES,METRICS}_ENDPOINT
 enabled = false
+
+[federation]
+enabled = false
