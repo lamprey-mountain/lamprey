@@ -145,8 +145,33 @@ impl ServiceEmail {
 }
 
 fn html_escape(s: String) -> String {
-    s.replace("&", "&amp;")
-        .replace(">", "&lt;")
-        .replace("<", "&gt;")
-        .replace("\"", "&quot;")
+    s.replace('&', "&amp;")
+        .replace('<', "&lt;")
+        .replace('>', "&gt;")
+        .replace('"', "&quot;")
+        .replace('\'', "&#39;")
+}
+
+#[cfg(test)]
+mod tests {
+    use super::html_escape;
+
+    #[test]
+    fn html_escape_individual_chars() {
+        assert_eq!(html_escape("&".to_owned()), "&amp;");
+        assert_eq!(html_escape("<".to_owned()), "&lt;");
+        assert_eq!(html_escape(">".to_owned()), "&gt;");
+        assert_eq!(html_escape("\"".to_owned()), "&quot;");
+        assert_eq!(html_escape("'".to_owned()), "&#39;");
+    }
+
+    #[test]
+    fn html_escape_mixed_html_and_entities() {
+        assert_eq!(
+            html_escape(r#"<a href="x">a & b's</a>"#.to_owned()),
+            "&lt;a href=&quot;x&quot;&gt;a &amp; b&#39;s&lt;/a&gt;"
+        );
+        assert_eq!(html_escape("&lt;".to_owned()), "&amp;lt;");
+        assert_eq!(html_escape("plain text 123".to_owned()), "plain text 123");
+    }
 }
