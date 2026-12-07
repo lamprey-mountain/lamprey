@@ -31,9 +31,7 @@ export const createScriptContext = (channel_id: string) => {
 
 	const scheduleSubscribe = debounce(() => {
 		const documents = Array.from(ctx.documents.entries()).map(([id, doc]) => ({
-			channel_id,
-			redex_id: id,
-			branch_id: id,
+			document_id: id,
 			state_vector: base64UrlEncode(Y.encodeStateVector(doc)),
 		}));
 
@@ -76,9 +74,7 @@ export const createScriptContext = (channel_id: string) => {
 
 				api.client.send({
 					type: "DocumentEdit",
-					channel_id: channel_id,
-					branch_id: id,
-					redex_id: id,
+					document_id: id,
 					update: base64UrlEncode(update),
 				});
 			});
