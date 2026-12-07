@@ -16,6 +16,9 @@ use tokio_util::compat::FuturesAsyncReadCompatExt;
 use crate::prelude::*;
 use crate::routes::util::multipart::MultipartFile;
 
+/// upload chunk size for streaming multipart uploads (5 MiB, S3 minimum part size)
+const UPLOAD_CHUNK_SIZE: usize = 5 * 1024 * 1024;
+
 pub fn get_s3_url(config: &Config, path: &str) -> Result<Url> {
     let mut u = Url::parse("s3://")?;
     match &config.blobs {
@@ -55,7 +58,6 @@ pub struct MediaItemInner {
     s: Globals,
     media: watch::Receiver<Arc<Media>>,
     state: watch::Receiver<MediaItemState>,
-    bytes: OnceCell<Bytes>,
     tempfile: OnceCell<Arc<TempFile>>,
 }
 
@@ -123,7 +125,6 @@ impl MediaItem {
         let inner = MediaItemInner {
             media: rm,
             state: rs,
-            bytes: OnceCell::new(),
             tempfile: OnceCell::new(),
             s,
         };
@@ -151,7 +152,6 @@ impl MediaItem {
         let inner = MediaItemInner {
             media: rm,
             state: rs,
-            bytes: OnceCell::new(),
             tempfile: OnceCell::new(),
             s,
         };
@@ -191,29 +191,23 @@ impl MediaItem {
         }
     }
 
-    /// download a file from the cdn to in memory bytes
+    /// download a file from the cdn to in-memory bytes without pinning it in the item cache
     pub async fn download_bytes(&self) -> Result<Bytes> {
-        self.inner
-            .bytes
-            .get_or_try_init(|| async move {
-                // if a tempfile was already downloaded, read from it instead of refetching
-                if let Some(tf) = self.inner.tempfile.get() {
-                    let mut buf = Vec::new();
-                    tokio::fs::File::open(tf.file_path())
-                        .await?
-                        .read_to_end(&mut buf)
-                        .await?;
-                    return Result::Ok(Bytes::from(buf));
-                }
+        // if a tempfile was already downloaded, read from it instead of refetching
+        if let Some(tf) = self.inner.tempfile.get() {
+            let mut buf = Vec::new();
+            tokio::fs::File::open(tf.file_path())
+                .await?
+                .read_to_end(&mut buf)
+                .await?;
+            return Ok(Bytes::from(buf));
+        }
 
-                // fetch from cdn
-                let media = self.media();
-                let url = get_s3_url(self.inner.s.config(), &format!("media/{}/file", media.id))?;
-                let data = self.inner.s.blobs().read(url.path()).await?;
-                Result::Ok(data.to_bytes())
-            })
-            .await
-            .cloned()
+        // fetch from cdn
+        let media = self.media();
+        let url = get_s3_url(self.inner.s.config(), &format!("media/{}/file", media.id))?;
+        let data = self.inner.s.blobs().read(url.path()).await?;
+        Ok(data.to_bytes())
     }
 
     /// download a file from the cdn to a tempfile
@@ -223,13 +217,6 @@ impl MediaItem {
             .get_or_try_init(|| async {
                 let file = TempFile::new().await?;
                 let mut writer = file.open_rw().await?;
-
-                // if bytes already cached, write them out instead of refetching
-                if let Some(bytes) = self.inner.bytes.get() {
-                    writer.write_all(bytes).await?;
-                    writer.flush().await?;
-                    return Result::Ok(Arc::new(file));
-                }
 
                 // fetch from cdn
                 let media = self.media();
@@ -290,11 +277,14 @@ impl MediaItem {
                     )
                     .await?;
 
-                // PERF: streaming upload, dont buffer entire thumbnail in memory
-                let mut thumb_data = Vec::new();
-                let mut reader = output_tempfile.open_ro().await?;
-                reader.read_to_end(&mut thumb_data).await?;
-                globals.blobs().write(&thumb_path, thumb_data).await?;
+                upload_tempfile_to_blobs(
+                    globals.blobs(),
+                    &thumb_path,
+                    &output_tempfile,
+                    None,
+                    None,
+                )
+                .await?;
 
                 Result::Ok(())
             })
@@ -329,18 +319,14 @@ impl MediaItem {
                     .transcode_to_webm(source_tempfile.file_path(), output_tempfile.file_path())
                     .await?;
 
-                let mut gifv_data = Vec::new();
-                let mut reader = output_tempfile.open_ro().await?;
-                reader.read_to_end(&mut gifv_data).await?;
-
-                let mut writer = globals
-                    .blobs()
-                    .writer_with(&gifv_path)
-                    .content_type("video/webm")
-                    .await?;
-
-                writer.write(gifv_data).await?;
-                writer.close().await?;
+                upload_tempfile_to_blobs(
+                    globals.blobs(),
+                    &gifv_path,
+                    &output_tempfile,
+                    Some("video/webm"),
+                    None,
+                )
+                .await?;
 
                 Result::Ok(())
             })
@@ -376,7 +362,7 @@ impl fmt::Debug for MediaItem {
         f.debug_struct("MediaItem")
             .field("id", &self.inner.media.borrow().id)
             .field("state", &self.inner.state)
-            .field("downloaded", &self.inner.bytes.initialized())
+            .field("downloaded", &self.inner.tempfile.initialized())
             .field("ready", &*self.ready.borrow())
             .finish()
     }
@@ -502,4 +488,39 @@ pub struct ThumbnailKey {
     pub width: u32,
     pub height: u32,
     pub animate: bool,
+}
+
+/// stream a `TempFile` to object storage in bounded chunks so the full file is
+/// never buffered in memory.
+pub(super) async fn upload_tempfile_to_blobs(
+    blobs: &opendal::Operator,
+    remote_path: &str,
+    file: &TempFile,
+    content_type: Option<&str>,
+    cache_control: Option<&str>,
+) -> Result<()> {
+    let mut reader = file.open_ro().await?;
+    let mut remaining = reader.metadata().await?.len() as usize;
+
+    let mut builder = blobs
+        .writer_with(remote_path)
+        .chunk(UPLOAD_CHUNK_SIZE)
+        .concurrent(1);
+    if let Some(ct) = content_type {
+        builder = builder.content_type(ct);
+    }
+    if let Some(cc) = cache_control {
+        builder = builder.cache_control(cc);
+    }
+
+    let mut writer = builder.await?;
+    while remaining > 0 {
+        let chunk_len = remaining.min(UPLOAD_CHUNK_SIZE);
+        let mut buf = vec![0u8; chunk_len];
+        reader.read_exact(&mut buf).await?;
+        remaining -= chunk_len;
+        writer.write(buf).await?;
+    }
+    writer.close().await?;
+    Ok(())
 }

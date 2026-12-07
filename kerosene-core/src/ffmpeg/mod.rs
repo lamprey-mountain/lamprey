@@ -180,60 +180,71 @@ impl Ffmpeg {
 
     pub async fn extract_attachment(
         &self,
-        path: &Path,
+        in_path: &Path,
+        out_path: &Path,
         index: u64,
-    ) -> Result<Vec<u8>, FfmpegError> {
+    ) -> Result<(), FfmpegError> {
         let output = Command::new(self.resolved_ffmpeg_path())
-            .args([
-                &format!("-dump_attachment:{}", index),
-                "/dev/stdout",
-                "-y",
-                "-i",
-            ])
-            .arg(path)
+            .arg(format!("-dump_attachment:{index}"))
+            .arg(out_path)
+            .args(["-y", "-i"])
+            .arg(in_path)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
+            .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
             .await?;
 
-        if output.status.success() || !output.stdout.is_empty() {
-            Ok(output.stdout)
+        let wrote_bytes = std::fs::metadata(out_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(false);
+        if output.status.success() || wrote_bytes {
+            Ok(())
         } else {
             error!(
                 stderr = String::from_utf8_lossy(&output.stderr).to_string(),
-                stdout = String::from_utf8_lossy(&output.stdout).to_string(),
                 "extract attachment failed",
             );
             Err(FfmpegError::Other)
         }
     }
 
-    pub async fn extract_stream(&self, path: &Path, index: u64) -> Result<Vec<u8>, FfmpegError> {
+    pub async fn extract_stream(
+        &self,
+        in_path: &Path,
+        out_path: &Path,
+        index: u64,
+    ) -> Result<(), FfmpegError> {
         let output = Command::new(self.resolved_ffmpeg_path())
-            .args(["-i"])
-            .arg(path)
+            .args(["-y", "-i"])
+            .arg(in_path)
             .args([
                 "-map",
-                &format!("0:{}", index),
+                &format!("0:{index}"),
+                "-frames:v",
+                "1",
                 "-f",
                 "image2",
+                "-update",
+                "1",
                 "-c:v",
                 "copy",
-                "-",
             ])
+            .arg(out_path)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
+            .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
             .await?;
 
-        if output.status.success() || !output.stdout.is_empty() {
-            Ok(output.stdout)
+        let wrote_bytes = std::fs::metadata(out_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(false);
+        if output.status.success() || wrote_bytes {
+            Ok(())
         } else {
             error!(
                 stderr = String::from_utf8_lossy(&output.stderr).to_string(),
-                stdout = String::from_utf8_lossy(&output.stdout).to_string(),
                 "extract stream failed",
             );
             Err(FfmpegError::Other)
@@ -242,51 +253,62 @@ impl Ffmpeg {
 
     pub async fn extract_or_generate_video_thumbnail(
         &self,
-        path: &Path,
-    ) -> Result<Vec<u8>, FfmpegError> {
+        in_path: &Path,
+        out_path: &Path,
+    ) -> Result<(), FfmpegError> {
         // TODO: better thumbnail generation logic for videos
         // eg. skip solid black/white frames at start of video, get thumb x% of the way through the video
         let output = Command::new(self.resolved_ffmpeg_path())
-            .args(["-i"])
-            .arg(path)
-            .args(["-vf", "thumbnail", "-frames:v", "1", "-f", "webp", "-"])
+            .args(["-y", "-i"])
+            .arg(in_path)
+            .args(["-vf", "thumbnail", "-frames:v", "1", "-f", "webp"])
+            .arg(out_path)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
+            .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
             .await?;
 
-        if output.status.success() || !output.stdout.is_empty() {
-            Ok(output.stdout)
+        let wrote_bytes = std::fs::metadata(out_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(false);
+        if output.status.success() || wrote_bytes {
+            Ok(())
         } else {
             error!(
                 stderr = String::from_utf8_lossy(&output.stderr).to_string(),
-                stdout = String::from_utf8_lossy(&output.stdout).to_string(),
                 "generate thumb failed",
             );
             Err(FfmpegError::Other)
         }
     }
 
-    pub async fn strip_metadata(&self, path: &Path, format: &str) -> Result<Vec<u8>, FfmpegError> {
+    pub async fn strip_metadata(
+        &self,
+        in_path: &Path,
+        out_path: &Path,
+        format: &str,
+    ) -> Result<(), FfmpegError> {
         let output = Command::new(self.resolved_ffmpeg_path())
-            .args(["-i"])
-            .arg(path)
+            .args(["-y", "-i"])
+            .arg(in_path)
             .args(["-map_metadata", "-1"])
             .args(["-f", format])
-            .arg("-")
+            .arg(out_path)
             .stdin(Stdio::null())
-            .stdout(Stdio::piped())
+            .stdout(Stdio::null())
             .stderr(Stdio::piped())
             .output()
             .await?;
 
-        if output.status.success() || !output.stdout.is_empty() {
-            Ok(output.stdout)
+        let wrote_bytes = std::fs::metadata(out_path)
+            .map(|m| m.len() > 0)
+            .unwrap_or(false);
+        if output.status.success() || wrote_bytes {
+            Ok(())
         } else {
             error!(
                 stderr = String::from_utf8_lossy(&output.stderr).to_string(),
-                stdout = String::from_utf8_lossy(&output.stdout).to_string(),
                 "strip metadata failed",
             );
             Err(FfmpegError::Other)

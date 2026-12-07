@@ -1,7 +1,6 @@
-use std::{collections::HashMap, io::Cursor, sync::Arc, time::Duration};
+use std::{collections::HashMap, sync::Arc, time::Duration};
 
 use async_tempfile::TempFile;
-use bytes::BytesMut;
 use common::{
     v1::types::{
         MessageSync, Mime,
@@ -20,7 +19,7 @@ use lamprey_backend_core::{
 };
 use mediatype::MediaTypeBuf;
 use sha2::{Digest, Sha512_256};
-use tokio::io::{AsyncReadExt, AsyncWriteExt, BufReader};
+use tokio::io::{AsyncReadExt, BufReader};
 use tokio_stream::StreamExt;
 use tracing::{Instrument, Level, debug, span, trace};
 
@@ -29,7 +28,7 @@ use crate::{
     services::media::{
         ServiceMedia,
         import::Upload,
-        util::{Import, MediaItemState, get_s3_url},
+        util::{Import, MediaItemState, get_s3_url, upload_tempfile_to_blobs},
     },
 };
 
@@ -47,12 +46,7 @@ struct MediaPipeline {
     media_metadata: Option<MediaMetadata>,
     mime: Option<MediaTypeBuf>,
     hashes: Option<Hashes>,
-    poster: Option<Option<Poster>>,
-}
-
-#[derive(Debug, Clone)]
-struct Poster {
-    _bytes: Bytes,
+    has_poster: Option<bool>,
 }
 
 // // TODO: split out context/cache into separate struct?
@@ -77,7 +71,7 @@ impl MediaPipeline {
             media_metadata: None,
             mime: None,
             hashes: None,
-            poster: None,
+            has_poster: None,
         }
     }
 
@@ -225,95 +219,95 @@ impl MediaPipeline {
     /// extract and upload the poster
     ///
     /// returns `true` if there was a poster and `false` otherwise
-    async fn process_poster(&mut self) -> Result<Option<Poster>> {
-        if let Some(poster) = &self.poster {
-            return Ok(poster.clone());
+    async fn process_poster(&mut self) -> Result<bool> {
+        if let Some(has_poster) = self.has_poster {
+            return Ok(has_poster);
         }
 
         // don't generate posters for images
         let mime = self.sniff_mime().await?;
         if mime.ty().as_str() == "image" {
-            self.poster = Some(None);
-            return Ok(None);
+            self.has_poster = Some(false);
+            return Ok(false);
         }
 
         let meta = match self.get_ffprobe_metadata().await {
             Ok(Some(meta)) => meta,
-            Ok(None) => return Ok(None),
+            Ok(None) => {
+                self.has_poster = Some(false);
+                return Ok(false);
+            }
             Err(err) => return Err(err),
         };
 
+        let poster_file = TempFile::new().await?;
         let path = self.file.file_path();
+        let out_path = poster_file.file_path();
         let ff = &self.s.services().media.ffmpeg;
-        let bytes = if let Some(thumb) = meta.get_thumb_stream() {
+        if let Some(thumb) = meta.get_thumb_stream() {
             if thumb.codec_type == MediaType::Attachment {
                 debug!("extract thumb attachment from container");
-                ff.extract_attachment(path, thumb.index).await?
+                ff.extract_attachment(path, out_path, thumb.index).await?;
             } else if thumb.disposition.attached_pic == 1 {
                 debug!("extract thumb stream from container");
-                ff.extract_stream(path, thumb.index).await?
+                ff.extract_stream(path, out_path, thumb.index).await?;
             } else if thumb.codec_type == MediaType::Video {
                 debug!("generate thumb from video");
-                ff.extract_or_generate_video_thumbnail(path).await?
+                ff.extract_or_generate_video_thumbnail(path, out_path)
+                    .await?;
             } else {
                 debug!("no suitable thumbnail codec");
-                self.poster = Some(None);
-                return Ok(None);
+                self.has_poster = Some(false);
+                return Ok(false);
             }
         } else {
             debug!("no thumbnail for file");
-            self.poster = Some(None);
-            return Ok(None);
-        };
+            self.has_poster = Some(false);
+            return Ok(false);
+        }
 
-        let bytes = Bytes::from(bytes);
         let url = get_s3_url(self.s.config(), &self.paths.poster(self.import.media_id))?;
 
         let span_probe = span!(Level::DEBUG, "probe thumbnail image mime");
-        let mime = async {
-            let cursor = Cursor::new(bytes.clone());
-            let reader = ImageReader::new(cursor).with_guessed_format()?;
-            let mime: Mime = reader
-                .format()
-                .ok_or(Error::Internal("failed to get mime type".into()))?
-                .to_mime_type()
-                .parse()?;
-            Result::Ok(mime)
+        let poster_path = poster_file.file_path().to_owned();
+        let mime = async move {
+            tokio::task::spawn_blocking(move || {
+                let reader = ImageReader::open(&poster_path)?.with_guessed_format()?;
+                let mime: Mime = reader
+                    .format()
+                    .ok_or(Error::Internal("failed to get mime type".into()))?
+                    .to_mime_type()
+                    .parse()?;
+                Result::Ok(mime)
+            })
+            .await
+            .map_err(|err| Error::Internal(format!("failed to probe poster mime: {err}")))?
         }
         .instrument(span_probe)
         .await?;
 
         let span_upload = span!(Level::DEBUG, "upload thumb");
         async {
-            let mut w = self
-                .s
-                .blobs()
-                .writer_with(url.path())
-                .cache_control(IMMUTABLE)
-                .content_type(mime.as_str())
-                .await?;
-            w.write(bytes.clone()).await?;
-            w.close().await?;
-            Result::Ok(())
+            upload_tempfile_to_blobs(
+                self.s.blobs(),
+                url.path(),
+                &poster_file,
+                Some(mime.as_str()),
+                Some(IMMUTABLE),
+            )
+            .await
         }
         .instrument(span_upload)
         .await?;
 
-        let poster = Poster { _bytes: bytes };
-        self.poster = Some(Some(poster.clone()));
-        Ok(Some(poster))
+        self.has_poster = Some(true);
+        Ok(true)
     }
 
     async fn has_thumbnail(&mut self) -> Result<bool> {
-        let poster = self.process_poster().await?;
+        let has_poster = self.process_poster().await?;
         let mime = self.sniff_mime().await?;
-
-        let has_thumbnail = match poster {
-            Some(_) => true,
-            None if mime.ty().as_str() == "image" => true,
-            None => false,
-        };
-        Ok(has_thumbnail)
+        Ok(has_poster || mime.ty().as_str() == "image")
     }
 
     /// (re)generate thumbnails for this
@@ -370,29 +364,17 @@ impl MediaPipeline {
 
     /// (re)upload media to s3
     async fn upload(&mut self) -> Result<()> {
-        let mut file = self.file.open_ro().await?;
         let mime = self.sniff_mime().await?;
-
         let url = get_s3_url(self.s.config(), &self.paths.file(self.import.media_id))?;
 
-        let mut w = self
-            .s
-            .blobs()
-            .writer_with(url.path())
-            .cache_control(IMMUTABLE)
-            .content_type(mime.as_str())
-            .await?;
-
-        let mut buf = BytesMut::with_capacity(1024 * 1024);
-        loop {
-            let n = file.read_buf(&mut buf).await?;
-            if n == 0 {
-                break;
-            }
-            w.write(buf.split_to(n).freeze()).await?;
-        }
-        w.close().await?;
-        Ok(())
+        upload_tempfile_to_blobs(
+            self.s.blobs(),
+            url.path(),
+            &self.file,
+            Some(mime.as_str()),
+            Some(IMMUTABLE),
+        )
+        .await
     }
 
     /// Scan media with all configured scanners in parallel.
@@ -481,15 +463,13 @@ impl MediaPipeline {
             _ => return Ok(false),
         };
 
-        let path = self.file.file_path();
+        let out_file = TempFile::new().await?;
         let ff = &self.s.services().media.ffmpeg;
-        let output = ff.strip_metadata(path, format).await?;
+        ff.strip_metadata(self.file.file_path(), out_file.file_path(), format)
+            .await?;
 
-        // replace the temp file content with stripped bytes
-        let mut f = self.file.open_rw().await?;
-        f.set_len(0).await?;
-        f.write_all(&output).await?;
-        f.flush().await?;
+        // replace the temp file with the stripped output directly on disk
+        self.file = out_file;
 
         Ok(true)
     }
