@@ -7,12 +7,10 @@ export { RootStore } from "./core/Store.ts";
 import type { RootStore } from "./core/Store.ts";
 
 export type { ChannelsService } from "./services/ChannelsService";
-export type { DocumentBranchService } from "./services/DocumentBranchService";
 export type {
 	DocumentsService,
 	RevisionContent,
 } from "./services/DocumentsService";
-export type { DocumentTagService } from "./services/DocumentTagService";
 export type { FlumeService } from "./services/FlumeService";
 export type {
 	Harvest,
@@ -33,6 +31,7 @@ export type { RedexEvalsService as ScriptRunsService } from "./services/RedexEva
 export type { RedexesService as ScriptsService } from "./services/RedexesService.ts";
 export type { RedexLogsService as ScriptLogsService } from "./services/RedexLogsService.ts";
 export type { RelationshipsService } from "./services/RelationshipsService";
+export type { RepoService } from "./services/RepoService";
 export type { RoomAnalyticsService } from "./services/RoomAnalyticsService";
 
 // Backwards compatibility type - maps old Api property names to RootStore
@@ -148,12 +147,12 @@ export function useInbox() {
 	return useApi().inbox;
 }
 
-export function useDocumentBranches() {
-	return useApi().documentBranches;
+export function useDocuments() {
+	return useApi().documents;
 }
 
-export function useDocumentTags() {
-	return useApi().documentTags;
+export function useRepos() {
+	return useApi().repos;
 }
 
 export function usePreferences() {

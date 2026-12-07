@@ -47,9 +47,7 @@ import { AuditLogService } from "../services/AuditLogService";
 import { AuthService } from "../services/AuthService";
 import { CalendarService } from "../services/CalendarService";
 import { DmsService } from "../services/DmsService";
-import { DocumentBranchService } from "../services/DocumentBranchService";
 import { DocumentsService } from "../services/DocumentsService";
-import { DocumentTagService } from "../services/DocumentTagService";
 import { EmojiService } from "../services/EmojiService";
 import { FlumeService } from "../services/FlumeService";
 import { HarvestService } from "../services/HarvestService";
@@ -59,6 +57,7 @@ import { MediaService } from "../services/MediaService";
 import { MemberListService } from "../services/MemberListService";
 import { PushService } from "../services/PushService";
 import { ReactionsService } from "../services/ReactionsService";
+import { RepoService } from "../services/RepoService";
 import { RoomAnalyticsService } from "../services/RoomAnalyticsService";
 import { RoomBansService } from "../services/RoomBansService";
 import { TagsService } from "../services/TagsService";
@@ -111,8 +110,7 @@ export class RootStore {
 	auditLog: AuditLogService;
 	inbox: InboxService;
 	documents: DocumentsService;
-	documentBranches: DocumentBranchService;
-	documentTags: DocumentTagService;
+	repos: RepoService;
 	preferences: PreferencesService;
 	harvest: HarvestService;
 	flumes: FlumeService;
@@ -191,8 +189,7 @@ export class RootStore {
 		this.channels = new ChannelsService(this, getDb);
 		this.dms = new DmsService(this, getDb);
 		this.documents = new DocumentsService(this, getDb);
-		this.documentBranches = new DocumentBranchService(this, getDb);
-		this.documentTags = new DocumentTagService(this, getDb);
+		this.repos = new RepoService(this, getDb);
 		this.emoji = new EmojiService(this, getDb);
 		this.flumes = new FlumeService(this);
 		this.inbox = new InboxService(this, getDb);
@@ -584,18 +581,6 @@ export class RootStore {
 			} else {
 				this.voiceStates.delete(msg.user_id);
 			}
-		} else if (msg.type === "DocumentTagCreate") {
-			this.documentTags.upsert(msg.tag);
-		} else if (msg.type === "DocumentTagUpdate") {
-			this.documentTags.upsert(msg.tag);
-		} else if (msg.type === "DocumentTagDelete") {
-			this.documentTags.delete(msg.tag_id);
-		} else if (msg.type === "DocumentBranchCreate") {
-			this.documentBranches.upsert(msg.branch);
-		} else if (msg.type === "DocumentBranchUpdate") {
-			this.documentBranches.upsert(msg.branch);
-		} else if (msg.type === "DocumentBranchDelete") {
-			this.documentBranches.delete(msg.branch_id);
 		} else if (msg.type === "MediaProcessed") {
 			this.media.upsert(msg.media);
 		} else if (msg.type === "MediaUpdate") {

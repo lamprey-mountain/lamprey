@@ -1,88 +1,119 @@
-import type { HistoryPagination, Serdoc, UserWithRelationship } from "sdk";
+import type {
+	Document as ApiDocument,
+	DocumentContent,
+	DocumentContentPut,
+	HistoryPagination,
+	HistoryParams,
+	Serdoc,
+	UserWithRelationship,
+	WikiGraph,
+	WikiGraphQuery,
+} from "sdk";
 import { BaseService } from "../core/Service";
 
 export type RevisionContent = Serdoc;
 
-export class DocumentsService extends BaseService<RevisionContent> {
-	protected cacheName = "document";
+export class DocumentsService extends BaseService<ApiDocument> {
+	protected cacheName = "";
 
-	revisionCache = new Map<string, RevisionContent>();
-
-	getKey(_item: RevisionContent): string {
-		return "";
+	getKey(item: ApiDocument): string {
+		return item.id;
 	}
 
-	async fetch(id: string): Promise<RevisionContent> {
-		const [channelId, revisionId] = id.split("@");
-		const result = await this.getRevisionContent(channelId, revisionId);
-		if (!result) {
-			throw new Error(`Revision ${id} not found`);
-		}
-		return result;
+	async fetch(document_id: string): Promise<ApiDocument> {
+		return await this.retryWithBackoff<ApiDocument>(() =>
+			this.client.http.GET("/api/v1/document/{document_id}", {
+				params: {
+					path: { document_id },
+				},
+			}),
+		);
 	}
 
-	async getRevisionContent(
+	async getCrdt(document_id: string, sv?: string): Promise<ArrayBuffer> {
+		return await this.retryWithBackoff<ArrayBuffer>(() =>
+			this.client.http.GET("/api/v1/document/{document_id}/crdt", {
+				params: {
+					path: { document_id },
+					query: sv ? { sv } : undefined,
+				},
+				parseAs: "arrayBuffer",
+			}),
+		);
+	}
+
+	async applyCrdt(
+		document_id: string,
+		update: Uint8Array | ArrayBuffer,
+	): Promise<void> {
+		const body =
+			update instanceof Uint8Array
+				? (update.buffer.slice(
+						update.byteOffset,
+						update.byteOffset + update.byteLength,
+					) as ArrayBuffer)
+				: update;
+		await this.retryWithBackoff(() =>
+			this.client.http.PATCH("/api/v1/document/{document_id}/crdt", {
+				params: {
+					path: { document_id },
+				},
+				// biome-ignore lint/suspicious/noExplicitAny: binary body for openapi-fetch
+				body: body as any,
+				bodySerializer: (b) => b as BodyInit,
+				headers: {
+					"content-type": "application/octet-stream",
+				},
+			}),
+		);
+	}
+
+	async getContent(document_id: string): Promise<DocumentContent> {
+		return await this.retryWithBackoff<DocumentContent>(() =>
+			this.client.http.GET("/api/v1/document/{document_id}/content", {
+				params: {
+					path: { document_id },
+				},
+			}),
+		);
+	}
+
+	async putContent(
+		document_id: string,
+		content: DocumentContentPut,
+	): Promise<void> {
+		await this.retryWithBackoff(() =>
+			this.client.http.PUT("/api/v1/document/{document_id}/content", {
+				params: {
+					path: { document_id },
+				},
+				body: content,
+			}),
+		);
+	}
+
+	async attachMedia(document_id: string, media_id: string): Promise<void> {
+		await this.retryWithBackoff(() =>
+			this.client.http.POST("/api/v1/document/{document_id}/media", {
+				params: {
+					path: { document_id },
+				},
+				body: { media_id },
+			}),
+		);
+	}
+
+	async wikiHistory(
 		channel_id: string,
-		revision_id: string,
-	): Promise<RevisionContent | null> {
-		const cacheKey = `${channel_id}@${revision_id}`;
-
-		const existing = this.revisionCache.get(cacheKey);
-		if (existing) return existing;
-
-		try {
-			const data = await this.retryWithBackoff<RevisionContent>(() =>
-				this.client.http.GET(
-					"/api/v1/document/{channel_id}/revision/{revision_id}/content",
-					{
-						params: {
-							path: {
-								channel_id,
-								// biome-ignore lint/suspicious/noExplicitAny: utoipa incorrectly schemas revision_id as a complex union
-								revision_id: revision_id as any,
-							},
-						},
-					},
-				),
-			);
-			this.revisionCache.set(cacheKey, data);
-			return data;
-		} catch {
-			return null;
-		}
-	}
-
-	clearChannelCache(channel_id: string): void {
-		const prefix = `${channel_id}@`;
-		for (const key of this.revisionCache.keys()) {
-			if (key.startsWith(prefix)) {
-				this.revisionCache.delete(key);
-			}
-		}
-	}
-
-	async history(
-		channel_id: string,
-		branch_id: string,
-		params?: {
-			by_author?: boolean;
-			by_tag?: boolean;
-			by_time?: number;
-			by_changes?: number;
-			cursor?: string;
-			limit?: number;
-		},
+		params?: HistoryParams,
 	): Promise<HistoryPagination> {
 		const data = await this.retryWithBackoff<HistoryPagination>(() =>
-			this.client.http.GET(
-				"/api/v1/document/{channel_id}/branch/{branch_id}/history",
-				{
-					params: {
-						path: { channel_id, branch_id },
-						query: params,
-					},
+			this.client.http.GET("/api/v1/wiki/{channel_id}/history", {
+				params: {
+					path: { channel_id },
+					query: params,
 				},
-			),
+			}),
 		);
 
 		for (const user of data.users) {
@@ -109,39 +140,17 @@ export class DocumentsService extends BaseService<RevisionContent> {
 		return data;
 	}
 
-	async getContent(
+	async wikiGraph(
 		channel_id: string,
-		branch_id: string,
-	): Promise<ArrayBuffer> {
-		return await this.retryWithBackoff<ArrayBuffer>(() =>
-			this.client.http.GET(
-				"/api/v1/document/{channel_id}/branch/{branch_id}/crdt",
-				{
-					params: {
-						path: { channel_id, branch_id },
-					},
-					parseAs: "arrayBuffer",
+		params?: WikiGraphQuery,
+	): Promise<WikiGraph> {
+		return await this.retryWithBackoff<WikiGraph>(() =>
+			this.client.http.GET("/api/v1/wiki/{channel_id}/graph", {
+				params: {
+					path: { channel_id },
+					query: params,
 				},
-			),
+			}),
 		);
-	}
-
-	async merge(channel_id: string, branch_id: string): Promise<void> {
-		await this.retryWithBackoff(() =>
-			this.client.http.POST(
-				"/api/v1/document/{channel_id}/branch/{branch_id}/merge",
-				{
-					params: {
-						path: { channel_id, branch_id },
-					},
-					body: {},
-				},
-			),
-		);
-	}
-
-	clear() {
-		super.clear();
-		this.revisionCache.clear();
 	}
 }
