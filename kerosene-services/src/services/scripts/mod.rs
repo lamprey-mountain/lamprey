@@ -1,13 +1,17 @@
+use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
     Eval, EvalInput, EvalInputSummary, EvalStatus, Redex, RedexFormat, RedexLocation, RedexVersion,
     RedexVersionStatus,
 };
+use common::v1::types::repo::{RepoKind, RepoOwner};
 use common::v1::types::util::Time;
-use common::v1::types::{ChannelId, ConnectionId, EvalId, MessageSync, RedexId, RedexVerId};
+use common::v1::types::{
+    BookmarkId, ChannelId, ConnectionId, DocumentId, EvalId, FileId, MessageSync, RedexId,
+    RedexVerId, RepoId,
+};
 use dashmap::DashMap;
-use futures::TryFutureExt;
 use kerosene_core::error::{ApiError, ErrorCode};
-use kerosene_core::types::documents::EditContextId;
+use lamprey_backend_data_postgres::{DbRepoCreate, DbRepoFile, DbRepoFileContent};
 use lamprey_script::engine::{AnyExecutionHandle, ExecutionEvent, ScriptExtracted};
 use lamprey_script::{Engine, Executor, Limits};
 use tokio::sync::broadcast;
@@ -106,6 +110,48 @@ impl ServiceScripts {
             None,
         )
         .await?;
+
+        // Milestone-1 shim: back Document-located redexes with a single-file Files repo
+        if matches!(location, RedexLocation::Document) {
+            let repo_id = RepoId::from(*script.id);
+            let bookmark_id = BookmarkId::from(*script.id);
+            let document_id = DocumentId::from(*script.id);
+            let file_id = FileId::from(*script.id);
+
+            txn.repo_create(DbRepoCreate {
+                id: repo_id,
+                kind: RepoKind::Files,
+                owner: RepoOwner::Redex {
+                    channel_id: script.channel_id,
+                    redex_id: script.id,
+                },
+                creator_id: script.creator_id,
+                default_bookmark_id: bookmark_id,
+                default_bookmark_name: Some("main".to_string()),
+            })
+            .await?;
+
+            txn.document_create(
+                document_id,
+                DocumentKind::Plain,
+                repo_id,
+                bookmark_id,
+                Some(crate::services::documents::util::empty_doc_snapshot(
+                    DocumentKind::Plain,
+                )),
+            )
+            .await?;
+
+            txn.file_create(DbRepoFile {
+                id: file_id,
+                bookmark_id,
+                parent_id: None,
+                name: "index.js".to_string(),
+                content: DbRepoFileContent::Document { document_id },
+            })
+            .await?;
+        }
+
         txn.commit().await?;
 
         let inputs = match self.process(script.clone(), None).await {
@@ -253,15 +299,10 @@ impl ServiceScripts {
                 bytes
             }
             RedexLocation::Document => {
-                let context_id = EditContextId::from_redex(redex.channel_id, redex.id);
-                let doc = srv.documents.load(context_id, Some(redex.creator_id)).await;
-                match doc {
-                    Ok(doc) => {
-                        let text = doc.get_plain().await?;
-                        text.into_bytes().into()
-                    }
-                    // TODO: differentiate between "document not created yet" and an actual error
-                    Err(_) => Bytes::new(),
+                let document_id = DocumentId::from(*redex.id);
+                match srv.documents.get_content(document_id).await {
+                    Ok(DocumentContent::Plain { content }) => content.into_bytes().into(),
+                    Ok(_) | Err(_) => Bytes::new(),
                 }
             }
         };

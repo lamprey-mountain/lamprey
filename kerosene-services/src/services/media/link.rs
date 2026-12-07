@@ -63,9 +63,7 @@ impl From<&MediaLinkType> for MediaCompatible {
             MediaLinkType::ScriptVersion { version_id, .. } => {
                 (DbMediaLinkType::ScriptVersion, **version_id)
             }
-            MediaLinkType::Document { document_id, .. } => {
-                (DbMediaLinkType::Document, **document_id)
-            }
+            MediaLinkType::Repo { repo_id } => (DbMediaLinkType::Repo, **repo_id),
         };
         Self {
             target_type,
@@ -295,8 +293,7 @@ fn link_channel_id(link: &MediaLinkType) -> Option<ChannelId> {
         | MediaLinkType::MessageVersion { channel_id, .. }
         | MediaLinkType::ChannelIcon { channel_id }
         | MediaLinkType::Script { channel_id, .. }
-        | MediaLinkType::ScriptVersion { channel_id, .. }
-        | MediaLinkType::Document { channel_id, .. } => Some(*channel_id),
+        | MediaLinkType::ScriptVersion { channel_id, .. } => Some(*channel_id),
         _ => None,
     }
 }
@@ -331,8 +328,7 @@ fn db_link_channel_id(link: &DbMediaLink) -> Option<ChannelId> {
         | DbMediaLinkType::MessageVersion
         | DbMediaLinkType::ChannelIcon
         | DbMediaLinkType::Script
-        | DbMediaLinkType::ScriptVersion
-        | DbMediaLinkType::Document => Some(link.target_id.into()),
+        | DbMediaLinkType::ScriptVersion => Some(link.target_id.into()),
         _ => None,
     }
 }

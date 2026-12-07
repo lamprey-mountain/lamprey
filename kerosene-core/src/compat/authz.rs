@@ -2,8 +2,8 @@
 
 use lamprey::{
     v1::types::{
-        ChannelId, ConnectionId, InviteTarget, InviteTargetId, MessageSync, Permission, RoomId,
-        SessionId, UserId, emoji::EmojiOwner,
+        ChannelId, ConnectionId, DocumentId, InviteTarget, InviteTargetId, MessageSync, Permission,
+        RoomId, SessionId, UserId, emoji::EmojiOwner,
     },
     v2::types::media::MediaLinkType,
 };
@@ -30,6 +30,9 @@ pub enum AuthCheck {
     ///
     /// allows lurkers
     ChannelPerm(ChannelId, Permission),
+
+    /// must be able to view this document
+    Document(DocumentId),
 
     /// must be this user
     User(UserId),
@@ -332,9 +335,11 @@ impl AuthCheck {
             }
             MessageSync::RatelimitUpdate { user_id, .. } => AuthCheck::User(*user_id),
             MessageSync::HarvestUpdate { harvest, .. } => AuthCheck::User(harvest.requester_id),
-            MessageSync::DocumentEdit { .. }
-            | MessageSync::DocumentPresence { .. }
-            | MessageSync::DocumentPresenceRemove { .. } => AuthCheck::Any(vec![]),
+            MessageSync::DocumentEdit { document_id, .. }
+            | MessageSync::DocumentPresence { document_id, .. }
+            | MessageSync::DocumentPresenceRemove { document_id, .. } => {
+                AuthCheck::Document(*document_id)
+            }
             MessageSync::DocumentSubscribed { connection_id, .. } => {
                 AuthCheck::Connection(*connection_id)
             }

@@ -2,16 +2,15 @@ use std::collections::HashMap;
 
 use common::{
     v1::types::{
-        ChannelId, MemberListOp, MessageClient, MessageEnvelope, MessagePayload, MessageSync,
-        Permission, RedexId, RoomId, Session, SyncSubscribeDocument, SyncSubscribeMemberList,
+        ChannelId, DocumentId, MemberListOp, MessageClient, MessageEnvelope, MessagePayload,
+        MessageSync, RedexId, RoomId, Session, SyncSubscribeDocument, SyncSubscribeMemberList,
         SyncSubscribeScript, SyncSubscription, UserId,
-        document::{DocumentStateVector, DocumentUpdate},
+        document::{DocumentPosition, DocumentStateVector, DocumentUpdate},
         voice::{VoiceStateUpdate, messages::SignallingCommand},
     },
     v2::types::ConnectionId,
 };
 use futures::FutureExt;
-use kerosene_core::types::documents::EditContextId;
 use kerosene_sync::{
     permissions::AuthCheck,
     queue::ConnectionQueue,
@@ -105,7 +104,7 @@ impl std::fmt::Debug for ConnectionHandle {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum StreamSubscription {
     Sync,
-    Document(EditContextId),
+    Document(DocumentId),
     Voice(ChannelId),
     MemberList {
         room_id: Option<RoomId>,
@@ -134,7 +133,7 @@ pub enum StreamAttach {
     Sync,
 
     Document {
-        context_id: EditContextId,
+        document_id: DocumentId,
         state_vector: Option<DocumentStateVector>,
     },
 
@@ -467,17 +466,17 @@ impl Connection {
                         self.globals.services().connections.cancel_cleanup(self.id);
                     }
                     StreamAttach::Document {
-                        context_id,
+                        document_id,
                         state_vector,
                     } => {
                         let user_id = self.session.user_id().ok_or(Error::UnauthSession)?;
                         self.subscriptions
-                            .add_document_subscription(context_id, state_vector, user_id)
+                            .add_document_subscription(document_id, state_vector, user_id)
                             .await?;
 
                         let stream = self
                             .streams
-                            .entry(StreamSubscription::Document(context_id))
+                            .entry(StreamSubscription::Document(document_id))
                             .or_insert_with(|| ConnectionStream {
                                 queue: ConnectionQueue::new(MAX_QUEUE_LEN),
                                 transport: None,
@@ -777,8 +776,7 @@ impl Connection {
                     .await?
             }
             MessageClient::DocumentSubscribe {
-                channel_id,
-                branch_id,
+                document_id,
                 state_vector,
             } => {
                 let user_id = self.session.user_id().ok_or(Error::UnauthSession)?;
@@ -787,9 +785,7 @@ impl Connection {
                     .set_subscription(
                         SyncSubscription {
                             documents: Some(vec![SyncSubscribeDocument {
-                                channel_id,
-                                branch_id,
-                                redex_id: None,
+                                document_id,
                                 state_vector,
                             }]),
                             member_lists: None,
@@ -800,31 +796,15 @@ impl Connection {
                     .await?;
             }
             MessageClient::DocumentEdit {
-                channel_id,
-                branch_id,
-                redex_id,
+                document_id,
                 update,
-            } => {
-                let context_id = if let Some(redex_id) = redex_id {
-                    EditContextId::from_redex(channel_id, redex_id)
-                } else {
-                    EditContextId::from_prose(channel_id, branch_id)
-                };
-                self.handle_document_edit(context_id, update).await?
-            }
+            } => self.handle_document_edit(document_id, update).await?,
             MessageClient::DocumentPresence {
-                channel_id,
-                branch_id,
-                redex_id,
+                document_id,
                 cursor_head,
                 cursor_tail,
             } => {
-                let context_id = if let Some(redex_id) = redex_id {
-                    EditContextId::from_redex(channel_id, redex_id)
-                } else {
-                    EditContextId::from_prose(channel_id, branch_id)
-                };
-                self.handle_document_presence(context_id, cursor_head, cursor_tail)
+                self.handle_document_presence(document_id, cursor_head, cursor_tail)
                     .await?
             }
             MessageClient::ScriptSubscribe {
@@ -857,28 +837,29 @@ impl Connection {
 
     async fn handle_document_presence(
         &mut self,
-        context_id: EditContextId,
-        cursor_head: String,
-        cursor_tail: Option<String>,
+        document_id: DocumentId,
+        cursor_head: DocumentPosition,
+        cursor_tail: Option<DocumentPosition>,
     ) -> Result<()> {
         let user_id = self.session.user_id().ok_or(Error::UnauthSession)?;
 
-        let channel_id = context_id.channel_id();
-        let _branch_id = context_id.branch_id();
-
         let srv = self.globals.services();
-        let _perms = srv
-            .perms
-            .for_channel3(Some(user_id), channel_id)
-            .await?
-            .ensure_view()?;
+        srv.documents
+            .authorize_document(user_id, document_id, false)
+            .await?;
 
-        if !self.subscriptions.is_document_subscribed(context_id) {
+        if !self.subscriptions.is_document_subscribed(document_id) {
             return Err(Error::BadStatic("not subscribed to this document"));
         }
 
         srv.documents
-            .broadcast_presence(context_id, user_id, Some(self.id), cursor_head, cursor_tail)
+            .broadcast_presence(
+                document_id,
+                user_id,
+                Some(self.id),
+                cursor_head,
+                cursor_tail,
+            )
             .await?;
         Ok(())
     }
@@ -922,27 +903,22 @@ impl Connection {
 
     async fn handle_document_edit(
         &mut self,
-        context_id: EditContextId,
+        document_id: DocumentId,
         update: DocumentUpdate,
     ) -> Result<()> {
         let user_id = self.session.user_id().ok_or(Error::UnauthSession)?;
-        let channel_id = context_id.channel_id();
-        let _branch_id = context_id.branch_id();
 
         let srv = self.globals.services();
-        let mut perms = srv
-            .perms
-            .for_channel3(Some(user_id), channel_id)
-            .await?
-            .ensure_view()?;
-        perms.needs(Permission::DocumentEdit).check()?;
+        srv.documents
+            .authorize_document(user_id, document_id, true)
+            .await?;
 
-        if !self.subscriptions.is_document_subscribed(context_id) {
+        if !self.subscriptions.is_document_subscribed(document_id) {
             return Err(Error::BadStatic("not subscribed to this document"));
         }
 
         srv.documents
-            .apply_update(context_id, user_id, Some(self.id), &update.0)
+            .apply_update(document_id, user_id, Some(self.id), &update.0)
             .await?;
 
         Ok(())
@@ -1368,7 +1344,7 @@ impl ConnectionHandle {
     /// attach a dedicated document transport
     pub fn attach_document_transport(
         &self,
-        context_id: EditContextId,
+        document_id: DocumentId,
         transport: Box<dyn Transport>,
         sv: Option<DocumentStateVector>,
     ) {
@@ -1376,7 +1352,7 @@ impl ConnectionHandle {
             transport,
             0,
             StreamAttach::Document {
-                context_id,
+                document_id,
                 state_vector: sv,
             },
         );
@@ -1445,31 +1421,11 @@ impl ConnectionHandle {
 /// get which connection stream to route a sync event to
 fn get_stream_for_sync(sync: &MessageSync) -> StreamSubscription {
     match sync {
-        MessageSync::DocumentEdit {
-            channel_id,
-            branch_id,
-            document_id,
-            ..
-        }
-        | MessageSync::DocumentPresence {
-            channel_id,
-            branch_id,
-            document_id,
-            ..
-        }
-        | MessageSync::DocumentSubscribed {
-            channel_id,
-            branch_id,
-            document_id,
-            ..
-        } => {
-            // HACK: this is an implementation detail but works
-            let ctx_id = if **channel_id != **document_id {
-                EditContextId::from_redex(*channel_id, (**document_id).into())
-            } else {
-                EditContextId::from_prose(*channel_id, *branch_id)
-            };
-            StreamSubscription::Document(ctx_id)
+        MessageSync::DocumentEdit { document_id, .. }
+        | MessageSync::DocumentPresence { document_id, .. }
+        | MessageSync::DocumentPresenceRemove { document_id, .. }
+        | MessageSync::DocumentSubscribed { document_id, .. } => {
+            StreamSubscription::Document(*document_id)
         }
 
         MessageSync::MemberListSync {

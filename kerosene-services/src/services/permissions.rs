@@ -517,6 +517,19 @@ impl ServicePermissions {
                     })
                 }
             }
+            AuthCheck::Document(document_id) => {
+                let Some(user_id) = uid else {
+                    return Ok(AuthCheckResult::Drop);
+                };
+                match srv
+                    .documents
+                    .authorize_document(user_id, *document_id, false)
+                    .await
+                {
+                    Ok(_) => Ok(AuthCheckResult::Forward),
+                    Err(_) => Ok(AuthCheckResult::Drop),
+                }
+            }
             AuthCheck::User(target_user_id) => {
                 if let Some(user_id) = session.user_id() {
                     if user_id == *target_user_id {

@@ -4,7 +4,7 @@ use common::{
     v1::types::{
         ChannelType,
         components::{Component, ComponentState, ComponentType},
-        document::{WikiGraph, WikiGraphDocument, WikiGraphQuery},
+        document::{DocumentContent, WikiGraph, WikiGraphDocument, WikiGraphQuery},
     },
     v2::types::ChannelId,
 };
@@ -12,10 +12,7 @@ use lamprey_markdown::{Parser, ast::inline::MentionData, query::QueryableExt};
 
 use crate::{prelude::*, services::documents::ServiceDocuments};
 
-use kerosene_core::{
-    error::{ApiError, ErrorCode},
-    types::documents::EditContextId,
-};
+use kerosene_core::error::{ApiError, ErrorCode};
 
 // TODO: use DocumentId instead of ChannelId
 
@@ -168,12 +165,17 @@ impl ServiceDocuments {
                 },
             );
 
-            let context_id = EditContextId::from_prose(wiki_id, (*doc_id).into());
+            let Some(default_document_id) = doc.document.as_ref().map(|d| d.default_document_id)
+            else {
+                continue;
+            };
 
             // PERF(?): don't create actors for EVERY document in a room (or at least unload them immediately after)
-            if let Ok(serdoc) = self.get_content(context_id).await {
+            if let Ok(DocumentContent::Prose { components }) =
+                self.get_content(default_document_id).await
+            {
                 let mut full_text = String::new();
-                for component in &serdoc.components {
+                for component in &components {
                     extract_text(component, &mut full_text);
                 }
 

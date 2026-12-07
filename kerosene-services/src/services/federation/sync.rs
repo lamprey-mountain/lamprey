@@ -108,7 +108,7 @@ impl ServerPerspective {
             AuthCheck::ChannelPerm(_id, _permission) => todo!("how does this work?"),
             AuthCheck::User(_id) => todo!("true if this user exists on the remote server"),
             AuthCheck::UserVisible(id) => self.can_view_user(id),
-            AuthCheck::Session(_) | AuthCheck::Connection(_) => false,
+            AuthCheck::Document(_) | AuthCheck::Session(_) | AuthCheck::Connection(_) => false,
             AuthCheck::Any(_auth_checks) => todo!(),
         }
     }

@@ -1,12 +1,10 @@
 use common::v1::types::SERVER_ROOM_ID;
 use common::v1::types::document::DocumentStateVector;
-use common::v2::types::RoomId;
-use kerosene_core::types::documents::EditContextId;
+use common::v2::types::{DocumentId, RoomId};
 use std::collections::{HashMap, HashSet};
 use tokio::sync::mpsc;
 use tokio::task::JoinHandle;
 
-use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::{
     ChannelId, ConnectionId, MessageSync, Permission, UserId, sync::SyncSubscription,
 };
@@ -23,7 +21,7 @@ pub struct ConnectionSubscriptions {
     event_tx: mpsc::UnboundedSender<Result<MessageSync>>,
     event_rx: mpsc::UnboundedReceiver<Result<MessageSync>>,
 
-    documents: HashMap<EditContextId, JoinHandle<()>>,
+    documents: HashMap<DocumentId, JoinHandle<()>>,
     scripts: HashMap<ChannelId, JoinHandle<()>>,
     member_lists: HashMap<String, (JoinHandle<()>, Vec<(u64, u64)>)>, // store ranges to detect when ranges are updated
 }
@@ -42,40 +40,31 @@ impl ConnectionSubscriptions {
         }
     }
 
-    pub fn is_document_subscribed(&self, edit_context_id: EditContextId) -> bool {
-        self.documents.contains_key(&edit_context_id)
+    pub fn is_document_subscribed(&self, document_id: DocumentId) -> bool {
+        self.documents.contains_key(&document_id)
     }
 
     pub async fn add_document_subscription(
         &mut self,
-        edit_context_id: EditContextId,
+        document_id: DocumentId,
         state_vector: Option<DocumentStateVector>,
         user_id: UserId,
     ) -> Result<()> {
-        if !self.documents.contains_key(&edit_context_id) {
-            self.subscribe_document(
-                edit_context_id,
-                state_vector,
-                edit_context_id.channel_id(),
-                user_id,
-            )
-            .await?;
+        if !self.documents.contains_key(&document_id) {
+            self.subscribe_document(document_id, state_vector, user_id)
+                .await?;
         }
         Ok(())
     }
 
-    pub async fn remove_document_subscription(
-        &mut self,
-        edit_context_id: EditContextId,
-        user_id: UserId,
-    ) {
-        if let Some(handle) = self.documents.remove(&edit_context_id) {
+    pub async fn remove_document_subscription(&mut self, document_id: DocumentId, user_id: UserId) {
+        if let Some(handle) = self.documents.remove(&document_id) {
             handle.abort();
             let _ = self
                 .globals
                 .services()
                 .documents
-                .remove_presence(edit_context_id, user_id, self.conn_id)
+                .remove_presence(document_id, user_id, self.conn_id)
                 .await;
         }
     }
@@ -106,43 +95,18 @@ impl ConnectionSubscriptions {
 
     async fn subscribe_document(
         &mut self,
-        key: EditContextId,
+        document_id: DocumentId,
         state_vector: Option<DocumentStateVector>,
-        channel_id: ChannelId,
         user_id: UserId,
     ) -> Result<()> {
         let srv = self.globals.services();
-        let perms = srv.perms.for_channel(user_id, channel_id).await?;
-        perms.ensure(Permission::ChannelView)?;
-
-        let branch = self
-            .globals
-            .begin_read()
-            .await?
-            // FIXME: make document_branch_get take a DocumentId
-            .document_branch_get((*key.document_id()).into(), key.branch_id())
-            .await;
-        match branch {
-            Ok(branch) => {
-                if branch.private && branch.creator_id != user_id {
-                    return Err(Error::ApiError(ApiError::from_code(
-                        ErrorCode::UnknownDocumentBranch,
-                    )));
-                }
-            }
-            Err(_) if *key.branch_id() == *key.document_id() => {
-                // this is the default branch
-            }
-            Err(_) => {
-                return Err(Error::ApiError(ApiError::from_code(
-                    ErrorCode::UnknownDocumentBranch,
-                )));
-            }
-        }
+        srv.documents
+            .authorize_document(user_id, document_id, false)
+            .await?;
 
         let mut syncer = srv.documents.create_syncer(self.conn_id);
         syncer.set_user_id(Some(user_id)).await;
-        syncer.set_context_id(key, state_vector).await?;
+        syncer.set_document_id(document_id, state_vector).await?;
 
         let tx = self.event_tx.clone();
         let handle = tokio::spawn(async move {
@@ -161,7 +125,7 @@ impl ConnectionSubscriptions {
                 }
             }
         });
-        self.documents.insert(key, handle);
+        self.documents.insert(document_id, handle);
         Ok(())
     }
 
@@ -208,33 +172,27 @@ impl ConnectionSubscriptions {
         // document subscriptions
         if let Some(docs) = subscription.documents {
             let user_id = user_id.ok_or(Error::UnauthSession)?;
-            let mut new_keys: HashSet<EditContextId> = HashSet::new();
+            let mut new_keys: HashSet<DocumentId> = HashSet::new();
 
             for doc in docs {
-                let key = if let Some(redex_id) = doc.redex_id {
-                    EditContextId::from_redex(doc.channel_id, redex_id)
-                } else {
-                    EditContextId::from_prose(doc.channel_id, doc.branch_id)
-                };
-
+                let key = doc.document_id;
                 new_keys.insert(key);
 
                 if !self.documents.contains_key(&key) {
-                    self.subscribe_document(key, doc.state_vector, doc.channel_id, user_id)
+                    self.subscribe_document(key, doc.state_vector, user_id)
                         .await?;
                 }
             }
 
-            self.documents.retain(|k, handle| {
-                if new_keys.contains(k) {
-                    true
-                } else {
-                    handle.abort();
-                    // TODO: remove presence
-                    // srv.documents.remove_presence(*k, user_id, self.conn_id).await;
-                    false
-                }
-            });
+            let removed: Vec<DocumentId> = self
+                .documents
+                .keys()
+                .copied()
+                .filter(|k| !new_keys.contains(k))
+                .collect();
+            for key in removed {
+                self.remove_document_subscription(key, user_id).await;
+            }
         }
 
         // script subscriptions

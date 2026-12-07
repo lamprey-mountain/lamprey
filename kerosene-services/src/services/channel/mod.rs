@@ -1,13 +1,16 @@
 use std::collections::{HashMap, HashSet};
 use std::time::Duration;
 
+use common::v1::types::document::{ChannelDocument, DocumentKind};
 use common::v1::types::presence::Status;
+use common::v1::types::repo::{RepoKind, RepoOwner};
 use common::v1::types::util::{Diff, Time};
 use common::v1::types::{
-    Channel, ChannelCreate, ChannelId, ChannelPatch, ChannelType, DEFAULT_AUTO_ARCHIVE_DURATION,
-    MAX_PINNED_THREADS, Message, MessageChannelIcon, MessageChannelMoved, MessageChannelRename,
-    MessageChannelTagged, MessageId, MessageSync, MessageThreadCreated, MessageType, Permission,
-    PermissionOverwrite, RoomFeature, RoomId, ThreadMemberCreate, UserId,
+    BookmarkId, Channel, ChannelCreate, ChannelId, ChannelPatch, ChannelType,
+    DEFAULT_AUTO_ARCHIVE_DURATION, DocumentId, FileId, MAX_PINNED_THREADS, Message,
+    MessageChannelIcon, MessageChannelMoved, MessageChannelRename, MessageChannelTagged, MessageId,
+    MessageSync, MessageThreadCreated, MessageType, Permission, PermissionOverwrite, RepoId,
+    RoomFeature, RoomId, ThreadMemberCreate, UserId,
 };
 use common::v2::types::MessageVerId;
 use kerosene_core::error::{ApiError, ErrorCode};
@@ -24,7 +27,8 @@ use crate::prelude::*;
 use crate::services::automod::AutomodContext;
 use crate::services::read_states::ReadStateKey;
 use crate::types::{
-    DbChannelCreate, DbChannelPrivate, DbChannelType, DbMessageCreate, MediaLinkType,
+    DbChannelCreate, DbChannelPrivate, DbChannelType, DbMessageCreate, DbRepoCreate, DbRepoFile,
+    DbRepoFileContent, MediaLinkType,
 };
 
 mod actor;
@@ -542,6 +546,7 @@ impl ServiceChannels {
         // TODO: require feature for calendar channels
         let required_feature = match json.ty {
             ChannelType::Scripts => Some(RoomFeature::Scripts),
+            ChannelType::Wiki => Some(RoomFeature::Documents),
             ChannelType::Document => Some(RoomFeature::Documents),
             ChannelType::DocumentComment => Some(RoomFeature::Documents),
             _ => None,
@@ -754,6 +759,61 @@ impl ServiceChannels {
                 overwrite.ty,
                 overwrite.allow,
                 overwrite.deny,
+            )
+            .await?;
+        }
+
+        if json.ty == ChannelType::Document {
+            let repo_id = RepoId::new();
+            let default_bookmark_id = BookmarkId::new();
+            let default_document_id = DocumentId::new();
+            let root_file_id = FileId::new();
+
+            let (repo, _bookmark, _initial_change) = data
+                .repo_create(DbRepoCreate {
+                    id: repo_id,
+                    kind: RepoKind::Prose,
+                    owner: RepoOwner::Channel { channel_id },
+                    creator_id: user.id,
+                    default_bookmark_id,
+                    default_bookmark_name: Some("main".to_string()),
+                })
+                .await?;
+
+            data.document_create(
+                default_document_id,
+                DocumentKind::Prose,
+                repo.id,
+                default_bookmark_id,
+                Some(crate::services::documents::util::empty_doc_snapshot(
+                    DocumentKind::Prose,
+                )),
+            )
+            .await?;
+
+            data.file_create(DbRepoFile {
+                id: root_file_id,
+                bookmark_id: default_bookmark_id,
+                parent_id: None,
+                name: "doc".to_string(),
+                content: DbRepoFileContent::Document {
+                    document_id: default_document_id,
+                },
+            })
+            .await?;
+
+            data.channel_document_insert(
+                channel_id,
+                &ChannelDocument {
+                    repo_id: repo.id,
+                    default_bookmark_id,
+                    default_document_id,
+                    draft: false,
+                    archived: None,
+                    template: false,
+                    slug: None,
+                    published: None,
+                },
             )
             .await?;
         }
