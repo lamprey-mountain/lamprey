@@ -4,9 +4,10 @@ use common::v1::types::User;
 use common::v1::types::automod::{AutomodAction, AutomodTarget, AutomodTrigger};
 use common::v1::types::calendar::{CalendarEvent, CalendarOverwrite};
 use common::v1::types::components::ComponentThin;
-use common::v1::types::document::DocumentBranchState;
+use common::v1::types::document::DocumentKind;
 use common::v1::types::federation::Remote;
 use common::v1::types::message::MessageType;
+use common::v1::types::repo::{BookmarkState, ChangeSource, RepoKind, RepoOwner};
 use common::v1::types::{AuditLogEntryStatus, Mentions, RoomSecurity};
 use common::v1::types::{
     Channel, ChannelSeq, ChannelType, Embed, Permission, Puppet, Room, RoomFeature, RoomFeatures,
@@ -411,7 +412,11 @@ impl From<DbChannel> for Channel {
             slowmode_message: row.slowmode_message.map(|v| v as u64),
             default_slowmode_message: row.default_slowmode_message.map(|v| v as u64),
             url: row.url,
-            document: row.document.and_then(|v| serde_json::from_value(v).ok()),
+            document: row.document.and_then(|v| {
+                serde_json::from_value(v)
+                    .map_err(|err| tracing::warn!("failed to deserialize channel_document: {err}"))
+                    .ok()
+            }),
             wiki: row.wiki.and_then(|v| serde_json::from_value(v).ok()),
             calendar: row.calendar.and_then(|v| serde_json::from_value(v).ok()),
 
@@ -606,6 +611,9 @@ impl DbMessageExtract for MessageType {
             MessageType::ChannelIcon(icon) => Some(serde_json::to_value(icon).ok()?),
             MessageType::ThreadCreated(created) => Some(serde_json::to_value(created).ok()?),
             MessageType::AutomodExecution(exec) => Some(serde_json::to_value(exec).ok()?),
+            MessageType::DocumentTag(tag) => Some(serde_json::to_value(tag).ok()?),
+            MessageType::DocumentEdits(edits) => Some(serde_json::to_value(edits).ok()?),
+            MessageType::DocumentMerged(merged) => Some(serde_json::to_value(merged).ok()?),
             _ => None,
         }
     }
@@ -753,7 +761,7 @@ pub enum MediaLinkType {
     CustomEmoji,
     Script,
     ScriptVersion,
-    Document,
+    Repo,
 }
 
 // TODO: surely there's a better way than manually managing media links/references
@@ -903,19 +911,240 @@ impl Into<MentionsIds> for Mentions {
     }
 }
 
-pub struct DehydratedDocument {
-    pub last_snapshot: Vec<u8>,
-    pub snapshot_seq: u32,
-    pub changes: Vec<Vec<u8>>,
+/// an immutable persisted CRDT snapshot for a document
+#[derive(Debug, Clone)]
+pub struct DbDocumentSnapshot {
+    pub id: Uuid,
+    pub document_id: DocumentId,
+    pub snapshot: Vec<u8>,
+    pub created_at: Time,
 }
 
-pub struct DocumentUpdateSummary {
-    pub user_id: Uuid,
-    pub created_at: Time,
-    pub stat_added: u32,
-    pub stat_removed: u32,
-    pub seq: u32,
-    pub document_id: ChannelId,
+/// parameters for creating a repo together with its initial change and default bookmark
+#[derive(Debug, Clone)]
+pub struct DbRepoCreate {
+    pub id: RepoId,
+    pub kind: RepoKind,
+    pub owner: RepoOwner,
+    pub creator_id: UserId,
+    pub default_bookmark_id: BookmarkId,
+    pub default_bookmark_name: Option<String>,
+}
+
+/// parameters for creating a bookmark in a repo
+#[derive(Debug, Clone)]
+pub struct DbBookmarkCreate {
+    pub id: BookmarkId,
+    pub repo_id: RepoId,
+    pub creator_id: UserId,
+    pub name: Option<String>,
+    pub auto_name: Option<String>,
+    pub description: Option<String>,
+    pub auto_description: Option<String>,
+    pub head_id: ChangeId,
+    pub parent_id: Option<BookmarkId>,
+    pub private: bool,
+    pub state: BookmarkState,
+    pub entrypoint_id: Option<FileId>,
+    pub thread_id: Option<ChannelId>,
+}
+
+/// database representation of a working file inode inside a bookmark
+#[derive(Debug, Clone)]
+pub struct DbRepoFile {
+    pub id: FileId,
+    pub bookmark_id: BookmarkId,
+    pub parent_id: Option<FileId>,
+    pub name: String,
+    pub content: DbRepoFileContent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DbRepoFileContent {
+    Document { document_id: DocumentId },
+    Media { media_id: MediaId },
+    Directory,
+}
+
+/// patch parameters for updating a file inode in Postgres
+#[derive(Debug, Clone, Default)]
+pub struct DbFileUpdate {
+    pub parent_id: Option<Option<FileId>>,
+    pub name: Option<String>,
+    pub content: Option<DbRepoFileContent>,
+}
+
+/// database representation of a frozen file entry inside an immutable change
+#[derive(Debug, Clone)]
+pub struct DbChangeFile {
+    pub id: FileId,
+    pub parent_id: Option<FileId>,
+    pub name: String,
+    pub content: DbChangeFileContent,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum DbChangeFileContent {
+    Document {
+        document_id: DocumentId,
+        snapshot_id: Uuid,
+    },
+    Media {
+        media_id: MediaId,
+    },
+    Directory,
+}
+
+/// parameters for creating an immutable change with its parent links and frozen file tree
+#[derive(Debug, Clone)]
+pub struct DbChangeCreate {
+    pub id: ChangeId,
+    pub repo_id: RepoId,
+    pub parents: Vec<ChangeId>,
+    pub source: ChangeSource,
+    pub authors: Vec<UserId>,
+    pub creator_id: Option<UserId>,
+    pub summary: Option<String>,
+    pub auto_summary: Option<String>,
+    pub description: Option<String>,
+    pub auto_description: Option<String>,
+    pub stat_added: u64,
+    pub stat_removed: u64,
+    pub entrypoint_id: Option<FileId>,
+    pub files: Vec<DbChangeFile>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "document_kind")]
+pub enum DbDocumentKind {
+    Prose,
+    Plain,
+}
+
+impl From<DocumentKind> for DbDocumentKind {
+    fn from(value: DocumentKind) -> Self {
+        match value {
+            DocumentKind::Prose => Self::Prose,
+            DocumentKind::Plain => Self::Plain,
+        }
+    }
+}
+
+impl From<DbDocumentKind> for DocumentKind {
+    fn from(value: DbDocumentKind) -> Self {
+        match value {
+            DbDocumentKind::Prose => Self::Prose,
+            DbDocumentKind::Plain => Self::Plain,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "repo_kind")]
+pub enum DbRepoKind {
+    Prose,
+    Files,
+}
+
+impl From<RepoKind> for DbRepoKind {
+    fn from(value: RepoKind) -> Self {
+        match value {
+            RepoKind::Prose => Self::Prose,
+            RepoKind::Files => Self::Files,
+        }
+    }
+}
+
+impl From<DbRepoKind> for RepoKind {
+    fn from(value: DbRepoKind) -> Self {
+        match value {
+            DbRepoKind::Prose => Self::Prose,
+            DbRepoKind::Files => Self::Files,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "repo_owner_kind")]
+pub enum DbRepoOwnerKind {
+    Channel,
+    Redex,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "bookmark_state")]
+pub enum DbBookmarkState {
+    Active,
+    Merged,
+    Pinned,
+}
+
+impl From<BookmarkState> for DbBookmarkState {
+    fn from(value: BookmarkState) -> Self {
+        match value {
+            BookmarkState::Active => Self::Active,
+            BookmarkState::Merged => Self::Merged,
+            BookmarkState::Pinned => Self::Pinned,
+        }
+    }
+}
+
+impl From<DbBookmarkState> for BookmarkState {
+    fn from(value: DbBookmarkState) -> Self {
+        match value {
+            DbBookmarkState::Active => Self::Active,
+            DbBookmarkState::Merged => Self::Merged,
+            DbBookmarkState::Pinned => Self::Pinned,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "file_kind")]
+pub enum DbFileKind {
+    Document,
+    Media,
+    Directory,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
+#[sqlx(type_name = "change_source")]
+pub enum DbChangeSource {
+    Initial,
+    Auto,
+    Manual,
+    Fork,
+    Sync,
+    Merge,
+    Deploy,
+}
+
+impl From<ChangeSource> for DbChangeSource {
+    fn from(value: ChangeSource) -> Self {
+        match value {
+            ChangeSource::Initial => Self::Initial,
+            ChangeSource::Auto => Self::Auto,
+            ChangeSource::Manual => Self::Manual,
+            ChangeSource::Fork => Self::Fork,
+            ChangeSource::Sync => Self::Sync,
+            ChangeSource::Merge => Self::Merge,
+            ChangeSource::Deploy => Self::Deploy,
+        }
+    }
+}
+
+impl From<DbChangeSource> for ChangeSource {
+    fn from(value: DbChangeSource) -> Self {
+        match value {
+            DbChangeSource::Initial => Self::Initial,
+            DbChangeSource::Auto => Self::Auto,
+            DbChangeSource::Manual => Self::Manual,
+            DbChangeSource::Fork => Self::Fork,
+            DbChangeSource::Sync => Self::Sync,
+            DbChangeSource::Merge => Self::Merge,
+            DbChangeSource::Deploy => Self::Deploy,
+        }
+    }
 }
 
 #[derive(sqlx::Type, Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
@@ -944,19 +1173,6 @@ impl From<AuditLogEntryStatus> for DbAuditLogEntryStatus {
             AuditLogEntryStatus::Failed => DbAuditLogEntryStatus::Failed,
         }
     }
-}
-
-#[derive(Debug)]
-pub struct DbChannelDocument {
-    pub channel_id: Uuid,
-    pub draft: bool,
-    pub archived_at: Option<PrimitiveDateTime>,
-    pub archived_reason: Option<String>,
-    pub template: bool,
-    pub slug: Option<String>,
-    pub published_at: Option<PrimitiveDateTime>,
-    pub published_revision: Option<String>,
-    pub published_unlisted: Option<bool>,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -1099,34 +1315,6 @@ pub struct DbThreadMember {
     pub user_id: UserId,
     pub last_read_at: Option<time::PrimitiveDateTime>,
     pub acknowledged_at: Option<time::PrimitiveDateTime>,
-}
-
-#[derive(Debug, sqlx::Type)]
-#[sqlx(type_name = "branch_state")]
-pub enum DbBranchState {
-    Active,
-    Closed,
-    Merged,
-}
-
-impl From<DocumentBranchState> for DbBranchState {
-    fn from(value: DocumentBranchState) -> Self {
-        match value {
-            DocumentBranchState::Active => DbBranchState::Active,
-            DocumentBranchState::Closed => DbBranchState::Closed,
-            DocumentBranchState::Merged => DbBranchState::Merged,
-        }
-    }
-}
-
-impl From<DbBranchState> for DocumentBranchState {
-    fn from(value: DbBranchState) -> Self {
-        match value {
-            DbBranchState::Active => DocumentBranchState::Active,
-            DbBranchState::Closed => DocumentBranchState::Closed,
-            DbBranchState::Merged => DocumentBranchState::Merged,
-        }
-    }
 }
 
 #[derive(sqlx::FromRow)]

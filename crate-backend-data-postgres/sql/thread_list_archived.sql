@@ -7,7 +7,7 @@ SELECT
     '[]'::json as "permission_overwrites!",
     (SELECT json_agg(tag_id) FROM channel_tag WHERE channel_id = t.id) as tags,
     (SELECT coalesce(COUNT(*), 0) FROM channel_tag WHERE channel_id = t.id) AS "tag_count!",
-    (SELECT row_to_json(cd.*) FROM channel_document cd WHERE cd.channel_id = t.id) as document,
+    (SELECT cd.data FROM channel_document_data cd WHERE cd.channel_id = t.id) as document,
     (SELECT row_to_json(cw.*) FROM channel_wiki cw WHERE cw.channel_id = t.id) as wiki,
     (SELECT row_to_json(cc.*) FROM channel_calendar cc WHERE cc.channel_id = t.id) as calendar
 FROM channel t
@@ -23,7 +23,7 @@ WHERE t.parent_id = $5
   AND t.deleted_at IS NULL
   AND t.archived_at IS NOT NULL
   AND t.type IN ('ThreadPublic', 'ThreadPrivate', 'ThreadForum2', 'Document')
-  AND ($7::boolean OR t.type IN ('ThreadPublic', 'ThreadForum2') OR (t.type = 'ThreadPrivate' AND tm.user_id IS NOT NULL AND tm.membership = 'Join'))
+  AND ($7::boolean OR t.type IN ('ThreadPublic', 'ThreadForum2', 'Document') OR (t.type = 'ThreadPrivate' AND tm.user_id IS NOT NULL AND tm.membership = 'Join'))
 ORDER BY
     (CASE WHEN $3 = 'f' THEN t.id END),
     t.id DESC

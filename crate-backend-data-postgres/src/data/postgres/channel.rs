@@ -3,11 +3,12 @@ use std::str::FromStr;
 use async_trait::async_trait;
 use common::v1::types::calendar::{Calendar, CalendarPatch, Timezone};
 use common::v1::types::document::{
-    Document, DocumentArchived, DocumentPatch, DocumentPublished, Wiki, WikiPatch,
+    ChannelDocument, DocumentArchived, DocumentPatch, DocumentPublished, Wiki, WikiPatch,
 };
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::federation::RemoteReq;
 use common::v1::types::misc::Color;
+use common::v1::types::repo::BookmarkSource;
 use common::v1::types::util::Time;
 use common::v1::types::{Channel, ChannelReorder, RoomVerId};
 use sqlx::{query, query_file_as, query_scalar};
@@ -423,23 +424,6 @@ impl DataChannel for Postgres {
         .await?;
 
         if let Some(ref document_patch) = patch.document {
-            let doc_exists = query_scalar!(
-                "SELECT EXISTS(SELECT 1 FROM channel_document WHERE channel_id = $1)",
-                thread_id.into_inner()
-            )
-            .fetch_one(tx.ext())
-            .await?
-            .unwrap_or(false);
-
-            if !doc_exists {
-                query!(
-                    "INSERT INTO channel_document (channel_id) VALUES ($1)",
-                    *thread_id
-                )
-                .execute(tx.ext())
-                .await?;
-            }
-
             // reborrow tx
             Postgres::channel_document_update_impl(&mut *tx, thread_id, document_patch).await?;
         }
@@ -710,7 +694,7 @@ impl DataChannel for Postgres {
     async fn channel_document_insert(
         &mut self,
         channel_id: ChannelId,
-        document: &Document,
+        document: &ChannelDocument,
     ) -> Result<()> {
         let mut tx = self.begin_tx().await?;
         Postgres::channel_document_insert_impl(&mut *tx, channel_id, document).await?;
@@ -718,14 +702,22 @@ impl DataChannel for Postgres {
         Ok(())
     }
 
-    async fn channel_document_get(&mut self, channel_id: ChannelId) -> Result<Option<Document>> {
+    async fn channel_document_get(
+        &mut self,
+        channel_id: ChannelId,
+    ) -> Result<Option<ChannelDocument>> {
         let mut conn = self.acquire().await?;
         let row = query!(
             r#"
-            SELECT draft, archived_at, archived_reason, template, slug,
-                   published_at, published_revision, published_unlisted
-            FROM channel_document
-            WHERE channel_id = $1
+            SELECT cd.repo_id, r.default_bookmark_id, rf.document_id AS "default_document_id!",
+                   cd.draft, cd.archived_at, cd.archived_reason, cd.template, cd.slug,
+                   cd.published_at, cd.published_revision, cd.published_unlisted
+            FROM channel_document cd
+            JOIN repo r ON r.id = cd.repo_id
+            JOIN repo_file rf ON rf.bookmark_id = r.default_bookmark_id
+                AND rf.parent_id IS NULL
+                AND rf.document_id IS NOT NULL
+            WHERE cd.channel_id = $1
             "#,
             channel_id.into_inner()
         )
@@ -733,34 +725,34 @@ impl DataChannel for Postgres {
         .await?;
 
         if let Some(doc) = row {
-            let archived = if doc.archived_at.is_some() {
-                Some(DocumentArchived {
-                    archived_at: Time::from(PrimitiveDateTime::new(
-                        doc.archived_at.unwrap().date(),
-                        doc.archived_at.unwrap().time(),
-                    )),
-                    reason: doc.archived_reason,
-                })
-            } else {
-                None
+            let archived = doc.archived_at.map(|archived_at| DocumentArchived {
+                archived_at: Time::from(PrimitiveDateTime::new(
+                    archived_at.date(),
+                    archived_at.time(),
+                )),
+                reason: doc.archived_reason,
+            });
+
+            let published = match (doc.published_at, doc.published_revision) {
+                (Some(published_at), Some(revision_json)) => {
+                    let revision: BookmarkSource = serde_json::from_value(revision_json)
+                        .map_err(|_| Error::Internal("Invalid published revision".to_string()))?;
+                    Some(DocumentPublished {
+                        time: Time::from(PrimitiveDateTime::new(
+                            published_at.date(),
+                            published_at.time(),
+                        )),
+                        revision,
+                        unlisted: doc.published_unlisted.unwrap_or(false),
+                    })
+                }
+                _ => None,
             };
 
-            let published = if doc.published_at.is_some() {
-                Some(DocumentPublished {
-                    time: Time::from(PrimitiveDateTime::new(
-                        doc.published_at.unwrap().date(),
-                        doc.published_at.unwrap().time(),
-                    )),
-                    revision: doc.published_revision.unwrap().parse().map_err(|_| {
-                        Error::Internal("Invalid document revision format".to_string())
-                    })?,
-                    unlisted: doc.published_unlisted.unwrap_or(false),
-                })
-            } else {
-                None
-            };
-
-            Ok(Some(Document {
+            Ok(Some(ChannelDocument {
+                repo_id: doc.repo_id.into(),
+                default_bookmark_id: doc.default_bookmark_id.into(),
+                default_document_id: doc.default_document_id.into(),
                 draft: doc.draft,
                 archived,
                 template: doc.template,
@@ -984,17 +976,24 @@ impl Postgres {
     async fn channel_document_insert_impl(
         tx: &mut sqlx::PgConnection,
         channel_id: ChannelId,
-        document: &Document,
+        document: &ChannelDocument,
     ) -> Result<()> {
+        let published_revision = document
+            .published
+            .as_ref()
+            .map(|p| serde_json::to_value(&p.revision))
+            .transpose()?;
+
         query!(
             r#"
             INSERT INTO channel_document (
-                channel_id, draft, archived_at, archived_reason, template, slug,
+                channel_id, repo_id, draft, archived_at, archived_reason, template, slug,
                 published_at, published_revision, published_unlisted
             )
-            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
             *channel_id,
+            *document.repo_id,
             document.draft,
             document
                 .archived
@@ -1013,7 +1012,7 @@ impl Postgres {
                     p.time.into_inner().date(),
                     p.time.into_inner().time()
                 )),
-            document.published.as_ref().map(|p| p.revision.to_string()),
+            published_revision,
             document.published.as_ref().map(|p| p.unlisted)
         )
         .execute(tx)
@@ -1041,43 +1040,49 @@ impl Postgres {
 
         if let Some(current) = current_doc {
             let archived_at = match document_patch.archived {
-                Some(Some(_)) => {
+                Some(Some(_)) => current.archived_at.or_else(|| {
                     let t = Time::now_utc();
                     Some(PrimitiveDateTime::new(
                         t.into_inner().date(),
                         t.into_inner().time(),
                     ))
-                }
+                }),
                 Some(None) => None,
                 None => current.archived_at,
             };
 
             let published_at = match document_patch.published {
-                Some(Some(_)) => {
+                Some(Some(_)) => current.published_at.or_else(|| {
                     let t = Time::now_utc();
                     Some(PrimitiveDateTime::new(
                         t.into_inner().date(),
                         t.into_inner().time(),
                     ))
-                }
+                }),
                 Some(None) => None,
                 None => current.published_at,
             };
 
             let archived_reason: Option<String> = match &document_patch.archived {
-                Some(Some(patch)) => patch.reason.clone().unwrap_or(None),
+                Some(Some(patch)) => patch
+                    .reason
+                    .clone()
+                    .unwrap_or_else(|| current.archived_reason.clone()),
                 Some(None) => None,
                 None => current.archived_reason.clone(),
             };
 
-            let published_revision: Option<String> = match &document_patch.published {
-                Some(Some(patch)) => patch.revision.as_ref().map(|r| r.to_string()),
+            let published_revision: Option<serde_json::Value> = match &document_patch.published {
+                Some(Some(patch)) => match &patch.revision {
+                    Some(rev) => Some(serde_json::to_value(rev)?),
+                    None => current.published_revision.clone(),
+                },
                 Some(None) => None,
                 None => current.published_revision.clone(),
             };
 
             let published_unlisted: Option<bool> = match &document_patch.published {
-                Some(Some(patch)) => patch.unlisted,
+                Some(Some(patch)) => patch.unlisted.or(current.published_unlisted),
                 Some(None) => None,
                 None => current.published_unlisted,
             };

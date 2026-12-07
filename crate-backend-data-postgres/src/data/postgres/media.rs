@@ -399,9 +399,8 @@ impl DataMedia for Postgres {
                             None
                         }
                     }
-                    DbMediaLinkType::Document => Some(MediaLinkTypeV2::Document {
-                        channel_id: link.target_id.into(),
-                        document_id: link.target_id.into(),
+                    DbMediaLinkType::Repo => Some(MediaLinkTypeV2::Repo {
+                        repo_id: link.target_id.into(),
                     }),
                 }
             })

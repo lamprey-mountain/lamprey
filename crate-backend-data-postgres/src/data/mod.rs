@@ -4,8 +4,7 @@ use std::collections::HashMap;
 use async_trait::async_trait;
 use common::v1::types::calendar::{Calendar, CalendarPatch};
 use common::v1::types::document::{
-    Document, DocumentBranch, DocumentBranchCreate, DocumentBranchListParams, DocumentBranchPatch,
-    DocumentBranchState, DocumentPatch, DocumentTag, Wiki, WikiPatch,
+    ChannelDocument, Document, DocumentKind, DocumentPatch, Wiki, WikiPatch,
 };
 use common::v1::types::email::EmailAddr;
 use common::v1::types::embed::Embed;
@@ -14,14 +13,17 @@ use common::v1::types::harvest::Harvest;
 use common::v1::types::message::{Message, MessageVersion};
 use common::v1::types::mirror::ChannelSync;
 use common::v1::types::oauth::Scopes;
+use common::v1::types::repo::{
+    Bookmark, BookmarkListParams, BookmarkPatch, BookmarkState, Change, ChangeSource, Repo,
+};
 use common::v1::types::room_template::{RoomTemplateCode, RoomTemplateCreate, RoomTemplatePatch};
 use common::v1::types::util::Time;
 use common::v1::types::{
-    ApplicationId, Channel, ChannelId, ChannelPatch, ChannelReorder, ChannelVerId,
-    DocumentBranchId, DocumentTagId, MediaId, MediaVerId, PaginationQuery, PaginationResponse,
-    PinsReorder, Role, RoleId, RolePatch, RoleReorder, RoleVerId, Room, RoomCreate, RoomId,
-    RoomPatch, RoomVerId, Session, SessionId, SessionImprint, SessionPatch, SessionStatus,
-    SessionToken, Suspended, User, UserId, UserListFilter,
+    ApplicationId, BookmarkId, ChangeId, Channel, ChannelId, ChannelPatch, ChannelReorder,
+    ChannelVerId, DocumentId, FileId, MediaId, MediaVerId, PaginationQuery, PaginationResponse,
+    PinsReorder, RedexId, RepoId, Role, RoleId, RolePatch, RoleReorder, RoleVerId, Room,
+    RoomCreate, RoomId, RoomPatch, RoomVerId, Session, SessionId, SessionImprint, SessionPatch,
+    SessionStatus, SessionToken, Suspended, User, UserId, UserListFilter,
 };
 use common::v1::types::{ChannelSeq, RoomFeature};
 use common::v2::types::HarvestId;
@@ -34,16 +36,15 @@ pub use lamprey_backend_core::data::{
     DataSearchQueue, DataTag, DataThread, DataThreadMember, DataUnread, DataUserEmail,
     DataUserRelationship, DataWebhook, DbReadState,
 };
-use lamprey_backend_core::types::documents::EditContextId;
 use uuid::Uuid;
 
 use crate::error::Result;
 use crate::types::{
-    DbChannelCreate, DbChannelPrivate, DbEmailQueue, DbMessageCreate, DbMessageUpdate,
-    DbRoleCreate, DbRoomCreate, DbRoomTemplate, DbSessionCreate, DbUserCreate,
-    DbWebauthnCredential, DehydratedDocument, DocumentUpdateSummary, EmailPurpose, MediaLink,
-    MediaLinkType, MentionsIds, MessageId, MessageRef, MessageVerId, MessageWithCounts, PushData,
-    UrlEmbedQueue, UserPatch, UserVerId,
+    DbBookmarkCreate, DbChangeCreate, DbChangeFile, DbChannelCreate, DbChannelPrivate,
+    DbDocumentSnapshot, DbEmailQueue, DbFileUpdate, DbMessageCreate, DbMessageUpdate, DbRepoCreate,
+    DbRepoFile, DbRoleCreate, DbRoomCreate, DbRoomTemplate, DbSessionCreate, DbUserCreate,
+    DbWebauthnCredential, EmailPurpose, MediaLink, MediaLinkType, MentionsIds, MessageId,
+    MessageRef, MessageVerId, MessageWithCounts, PushData, UrlEmbedQueue, UserPatch, UserVerId,
 };
 use common::v1::types::components::{self, Components};
 
@@ -86,6 +87,7 @@ pub trait Data:
     + DataAdmin
     + DataAutomod
     + DataDocument
+    + DataRepo
     + DataPush
     + DataConfigInternal
     + DataRoomTemplate
@@ -497,9 +499,12 @@ pub trait DataChannel {
     async fn channel_document_insert(
         &mut self,
         channel_id: ChannelId,
-        document: &Document,
+        document: &ChannelDocument,
     ) -> Result<()>;
-    async fn channel_document_get(&mut self, channel_id: ChannelId) -> Result<Option<Document>>;
+    async fn channel_document_get(
+        &mut self,
+        channel_id: ChannelId,
+    ) -> Result<Option<ChannelDocument>>;
     async fn channel_document_update(
         &mut self,
         channel_id: ChannelId,
@@ -763,95 +768,233 @@ pub trait DataEmailQueue {
 
 #[async_trait]
 pub trait DataDocument {
-    async fn document_compact(
-        &mut self,
-        context_id: EditContextId,
-        last_snapshot_id: Uuid,
-        last_seq: u32,
-        snapshot: Vec<u8>,
-    ) -> Result<()>;
-    async fn document_load(&mut self, context_id: EditContextId) -> Result<DehydratedDocument>;
-    async fn document_load_at_seq(
-        &mut self,
-        context_id: EditContextId,
-        seq: u32,
-    ) -> Result<DehydratedDocument>;
+    /// create a new CRDT document row with an optional initial snapshot
     async fn document_create(
         &mut self,
-        context_id: EditContextId,
-        creator_id: UserId,
+        id: DocumentId,
+        kind: DocumentKind,
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+        initial_snapshot: Option<Vec<u8>>,
+    ) -> Result<Document>;
+
+    /// fetch document metadata by id
+    async fn document_get(&mut self, document_id: DocumentId) -> Result<Document>;
+
+    /// update whether a document rejects writes
+    async fn document_set_read_only(
+        &mut self,
+        document_id: DocumentId,
+        read_only: bool,
+    ) -> Result<()>;
+
+    /// update read_only for every document belonging to a bookmark and return affected ids
+    async fn document_set_read_only_by_bookmark(
+        &mut self,
+        bookmark_id: BookmarkId,
+        read_only: bool,
+    ) -> Result<Vec<DocumentId>>;
+
+    /// fetch the newest persisted snapshot for a document
+    async fn document_snapshot_latest(
+        &mut self,
+        document_id: DocumentId,
+    ) -> Result<Option<DbDocumentSnapshot>>;
+
+    /// fetch an immutable snapshot by id
+    async fn document_snapshot_get(&mut self, snapshot_id: Uuid) -> Result<DbDocumentSnapshot>;
+
+    /// persist a new immutable snapshot for a document and return its id
+    async fn document_snapshot_create(
+        &mut self,
+        document_id: DocumentId,
         snapshot: Vec<u8>,
-    ) -> Result<()>;
-    async fn document_update(
+    ) -> Result<Uuid>;
+
+    /// list any trailing uncompacted updates migrated from legacy `document_update`
+    async fn document_legacy_updates_list(
         &mut self,
-        context_id: EditContextId,
-        author_id: UserId,
-        update: Vec<u8>,
-        stat_added: u32,
-        stat_removed: u32,
-    ) -> Result<u32>;
-    async fn document_fork(
+        document_id: DocumentId,
+    ) -> Result<Vec<Vec<u8>>>;
+
+    /// delete migrated legacy updates after compaction
+    async fn document_legacy_updates_delete(&mut self, document_id: DocumentId) -> Result<()>;
+}
+
+#[async_trait]
+pub trait DataRepo {
+    /// atomically insert a repo, its empty Initial change, and its default active bookmark
+    async fn repo_create(&mut self, create: DbRepoCreate) -> Result<(Repo, Bookmark, Change)>;
+
+    /// fetch a repo by id
+    async fn repo_get(&mut self, repo_id: RepoId) -> Result<Repo>;
+
+    /// lookup a channel-owned repo by channel id
+    async fn repo_get_by_channel(&mut self, channel_id: ChannelId) -> Result<Option<Repo>>;
+
+    /// lookup a redex-owned repo by redex id
+    async fn repo_get_by_redex(&mut self, redex_id: RedexId) -> Result<Option<Repo>>;
+
+    /// update a repo's primary default bookmark
+    async fn repo_update_default_bookmark(
         &mut self,
-        context_id: EditContextId,
-        creator_id: UserId,
-        create: DocumentBranchCreate,
-    ) -> Result<DocumentBranchId>;
-    async fn document_branch_get(
+        repo_id: RepoId,
+        default_bookmark_id: BookmarkId,
+    ) -> Result<Repo>;
+
+    /// create a bookmark in a repo
+    async fn bookmark_create(&mut self, create: DbBookmarkCreate) -> Result<Bookmark>;
+
+    /// fetch a non-deleted bookmark scoped to a repo
+    async fn bookmark_get(&mut self, repo_id: RepoId, bookmark_id: BookmarkId) -> Result<Bookmark>;
+
+    /// fetch a bookmark by id without scoping to a repo
+    ///
+    /// includes soft-deleted bookmarks so document authorization can inspect ownership.
+    async fn bookmark_get_by_id(&mut self, bookmark_id: BookmarkId) -> Result<Bookmark>;
+
+    /// paginate visible bookmarks in a repo
+    async fn bookmark_list(
         &mut self,
-        document_id: ChannelId,
-        branch_id: DocumentBranchId,
-    ) -> Result<DocumentBranch>;
-    async fn document_branch_update(
+        repo_id: RepoId,
+        viewer_id: UserId,
+        filter: BookmarkListParams,
+        pagination: PaginationQuery<BookmarkId>,
+    ) -> Result<PaginationResponse<Bookmark>>;
+
+    /// update editable metadata, visibility, or entrypoint on a bookmark
+    async fn bookmark_update(
         &mut self,
-        document_id: ChannelId,
-        branch_id: DocumentBranchId,
-        patch: DocumentBranchPatch,
-    ) -> Result<()>;
-    async fn document_branch_set_state(
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+        patch: BookmarkPatch,
+    ) -> Result<Bookmark>;
+
+    /// transition a bookmark's lifecycle state
+    async fn bookmark_set_state(
         &mut self,
-        document_id: ChannelId,
-        branch_id: DocumentBranchId,
-        status: DocumentBranchState,
-    ) -> Result<()>;
-    async fn document_branch_list(&mut self, document_id: ChannelId)
-    -> Result<Vec<DocumentBranch>>;
-    async fn document_branch_paginate(
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+        state: BookmarkState,
+    ) -> Result<Bookmark>;
+
+    /// advance a bookmark's head_id to a newer change
+    async fn bookmark_advance_head(
         &mut self,
-        document_id: ChannelId,
-        user_id: UserId,
-        filter: DocumentBranchListParams,
-        pagination: PaginationQuery<DocumentBranchId>,
-    ) -> Result<PaginationResponse<DocumentBranch>>;
-    async fn document_tag_create(
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+        head_id: ChangeId,
+    ) -> Result<Bookmark>;
+
+    /// attach or detach a discussion thread on a bookmark
+    async fn bookmark_set_thread_id(
         &mut self,
-        branch_id: DocumentBranchId,
-        creator_id: UserId,
-        summary: String,
-        description: Option<String>,
-        revision_seq: u64,
-    ) -> Result<DocumentTagId>;
-    async fn document_tag_get(&mut self, tag_id: DocumentTagId) -> Result<DocumentTag>;
-    async fn document_tag_update(
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+        thread_id: Option<ChannelId>,
+    ) -> Result<Bookmark>;
+
+    /// soft-delete a bookmark, clear child parent_id references, and freeze its documents
+    async fn bookmark_delete(
         &mut self,
-        tag_id: DocumentTagId,
-        summary: Option<String>,
-        description: Option<Option<String>>,
-    ) -> Result<()>;
-    async fn document_tag_delete(&mut self, tag_id: DocumentTagId) -> Result<()>;
-    async fn document_tag_list(&mut self, branch_id: DocumentBranchId) -> Result<Vec<DocumentTag>>;
-    async fn document_tag_list_by_document(
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+    ) -> Result<Vec<DocumentId>>;
+
+    /// list head_ids of visible pinned bookmarks in a repo for `by_tag` history splitting
+    async fn bookmark_pinned_change_ids(
         &mut self,
-        document_id: ChannelId,
-        user_id: UserId,
-    ) -> Result<Vec<DocumentTag>>;
-    async fn document_history(
+        repo_id: RepoId,
+        viewer_id: UserId,
+    ) -> Result<Vec<ChangeId>>;
+
+    /// list all working file inodes in a bookmark
+    async fn file_list(&mut self, bookmark_id: BookmarkId) -> Result<Vec<DbRepoFile>>;
+
+    /// fetch a working file inode by id
+    async fn file_get(&mut self, bookmark_id: BookmarkId, file_id: FileId) -> Result<DbRepoFile>;
+
+    /// insert a new file inode into a bookmark
+    async fn file_create(&mut self, file: DbRepoFile) -> Result<DbRepoFile>;
+
+    /// move, rename, or replace content on a file inode
+    ///
+    /// rejects parent moves that would introduce a cycle with `ErrorCode::FileCycle`.
+    async fn file_update(
         &mut self,
-        context_id: EditContextId,
-    ) -> Result<(Vec<DocumentUpdateSummary>, Vec<DocumentTag>)>;
-    async fn wiki_history(
+        bookmark_id: BookmarkId,
+        file_id: FileId,
+        update: DbFileUpdate,
+    ) -> Result<DbRepoFile>;
+
+    /// delete a file inode and all descendants, freezing any removed documents
+    async fn file_delete(
+        &mut self,
+        bookmark_id: BookmarkId,
+        file_id: FileId,
+    ) -> Result<Vec<DocumentId>>;
+
+    /// create an immutable change with its parent links and frozen file tree
+    async fn change_create(&mut self, create: DbChangeCreate) -> Result<Change>;
+
+    /// fetch an immutable change scoped to a repo
+    async fn change_get(&mut self, repo_id: RepoId, change_id: ChangeId) -> Result<Change>;
+
+    /// list all frozen file entries in a change
+    async fn change_files(
+        &mut self,
+        repo_id: RepoId,
+        change_id: ChangeId,
+    ) -> Result<Vec<DbChangeFile>>;
+
+    /// fetch a single frozen file entry in a change
+    async fn change_file_get(
+        &mut self,
+        repo_id: RepoId,
+        change_id: ChangeId,
+        file_id: FileId,
+    ) -> Result<DbChangeFile>;
+
+    /// paginate raw changes reachable from `head_id`
+    async fn change_list(
+        &mut self,
+        repo_id: RepoId,
+        head_id: ChangeId,
+        file_id: Option<FileId>,
+        sources: &[ChangeSource],
+        pagination: PaginationQuery<ChangeId>,
+    ) -> Result<PaginationResponse<Change>>;
+
+    /// fetch a window of ancestor changes reachable from `head_id` newest-first
+    async fn change_ancestors(
+        &mut self,
+        repo_id: RepoId,
+        head_id: ChangeId,
+        file_id: Option<FileId>,
+        sources: &[ChangeSource],
+        before_change_id: Option<ChangeId>,
+        limit: u32,
+    ) -> Result<Vec<Change>>;
+
+    /// compute the lowest common ancestor of two changes in a repo
+    async fn change_lca(
+        &mut self,
+        repo_id: RepoId,
+        a: ChangeId,
+        b: ChangeId,
+    ) -> Result<Option<ChangeId>>;
+
+    /// fetch a window of default-bookmark changes across all non-draft documents in a wiki
+    async fn wiki_changes(
         &mut self,
         wiki_id: ChannelId,
-    ) -> Result<(Vec<DocumentUpdateSummary>, Vec<DocumentTag>)>;
+        sources: &[ChangeSource],
+        before_change_id: Option<ChangeId>,
+        limit: u32,
+    ) -> Result<Vec<Change>>;
+
+    /// list public pinned bookmark head_ids across all non-draft documents in a wiki
+    async fn wiki_pinned_change_ids(&mut self, wiki_id: ChannelId) -> Result<Vec<ChangeId>>;
 }
 
 #[async_trait]

@@ -1,81 +1,12 @@
 use bytes::{Buf, BufMut, Bytes, BytesMut};
 use lamprey::{
-    v1::types::{document::DocumentRevisionId, ids::DocumentBranchId, util::Time},
-    v2::types::{ChannelId, DocumentId, RedexId, UserId},
+    v1::types::{ChangeId, util::Time},
+    v2::types::UserId,
 };
 use thiserror::Error;
 use uuid::Uuid;
 
 // TODO: validate lengths, avoid casting `as u16` as that can lead to silent truncation
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct EditContextId {
-    inner: EditContextIdType,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum EditContextIdType {
-    Prose {
-        channel_id: ChannelId,
-        branch_id: DocumentBranchId,
-    },
-
-    Redex {
-        channel_id: ChannelId,
-        redex_id: RedexId,
-        // TODO: redex document branches
-        // branch_id: Option<DocumentBranchId>,
-        // file_id: Option<()>,
-    },
-}
-
-impl EditContextId {
-    pub fn from_prose(channel_id: ChannelId, branch_id: DocumentBranchId) -> Self {
-        Self {
-            inner: EditContextIdType::Prose {
-                channel_id,
-                branch_id,
-            },
-        }
-    }
-
-    pub fn from_redex(channel_id: ChannelId, redex_id: RedexId) -> Self {
-        Self {
-            inner: EditContextIdType::Redex {
-                channel_id,
-                redex_id,
-            },
-        }
-    }
-
-    pub fn document_id(&self) -> DocumentId {
-        match self.inner {
-            EditContextIdType::Prose { channel_id, .. } => (*channel_id).into(),
-            EditContextIdType::Redex { redex_id, .. } => (*redex_id).into(),
-        }
-    }
-
-    pub fn channel_id(&self) -> ChannelId {
-        match self.inner {
-            EditContextIdType::Prose { channel_id, .. } => channel_id,
-            EditContextIdType::Redex { channel_id, .. } => channel_id,
-        }
-    }
-
-    pub fn branch_id(&self) -> DocumentBranchId {
-        match self.inner {
-            EditContextIdType::Prose { branch_id, .. } => branch_id,
-            EditContextIdType::Redex { redex_id, .. } => (*redex_id).into(),
-        }
-    }
-
-    pub fn is_prose(&self) -> bool {
-        match self.inner {
-            EditContextIdType::Prose { .. } => true,
-            EditContextIdType::Redex { .. } => false,
-        }
-    }
-}
 
 /// compact serialized set of document changes
 ///
@@ -110,13 +41,13 @@ pub enum ChangesetItem {
         time_delta: u64,
     },
 
-    /// another branch was merged into this branch
+    /// another bookmark was merged into this bookmark
     Merge {
         /// time in milliseconds since last change
         time_delta: u32,
 
-        /// the exact revision that was merged
-        revision_id: DocumentRevisionId,
+        /// the exact change that was merged
+        change_id: ChangeId,
     },
 }
 
@@ -268,12 +199,11 @@ impl ChangesetItem {
             }
             ChangesetItem::Merge {
                 time_delta,
-                revision_id,
+                change_id,
             } => {
                 buf.put_u8(2);
                 buf.put_u32(*time_delta);
-                buf.extend_from_slice(revision_id.branch_id.into_inner().as_bytes());
-                buf.put_u64(revision_id.seq);
+                buf.extend_from_slice(change_id.into_inner().as_bytes());
             }
         }
     }
@@ -286,14 +216,13 @@ impl ChangesetItem {
             }),
             2 => {
                 let time_delta = buf.get_u32();
-                let branch_id = DocumentBranchId::from(
+                let change_id = ChangeId::from(
                     Uuid::from_slice(&buf.copy_to_bytes(16))
                         .map_err(|e| ChangesetError::InvalidUuid(e.to_string()))?,
                 );
-                let seq = buf.get_u64();
                 Ok(ChangesetItem::Merge {
                     time_delta,
-                    revision_id: DocumentRevisionId { branch_id, seq },
+                    change_id,
                 })
             }
             _ => Err(ChangesetError::InvalidItemType),

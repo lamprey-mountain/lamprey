@@ -191,6 +191,7 @@ mod permission_overwrite;
 mod preferences;
 mod push;
 mod reaction;
+mod repo;
 mod role;
 mod role_member;
 mod room;

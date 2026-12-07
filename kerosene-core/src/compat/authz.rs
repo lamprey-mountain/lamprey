@@ -332,17 +332,12 @@ impl AuthCheck {
             }
             MessageSync::RatelimitUpdate { user_id, .. } => AuthCheck::User(*user_id),
             MessageSync::HarvestUpdate { harvest, .. } => AuthCheck::User(harvest.requester_id),
-            MessageSync::DocumentEdit { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::DocumentPresence { channel_id, .. } => AuthCheck::Channel(*channel_id),
+            MessageSync::DocumentEdit { .. }
+            | MessageSync::DocumentPresence { .. }
+            | MessageSync::DocumentPresenceRemove { .. } => AuthCheck::Any(vec![]),
             MessageSync::DocumentSubscribed { connection_id, .. } => {
                 AuthCheck::Connection(*connection_id)
             }
-            MessageSync::DocumentTagCreate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::DocumentTagUpdate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::DocumentTagDelete { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::DocumentBranchCreate { branch } => AuthCheck::Channel(branch.document_id),
-            MessageSync::DocumentBranchUpdate { branch } => AuthCheck::Channel(branch.document_id),
-            MessageSync::DocumentBranchDelete { channel_id, .. } => AuthCheck::Channel(*channel_id),
             MessageSync::TagCreate { tag } => AuthCheck::Channel(tag.channel_id),
             MessageSync::TagUpdate { tag } => AuthCheck::Channel(tag.channel_id),
             MessageSync::TagDelete { channel_id, .. } => AuthCheck::Channel(*channel_id),
@@ -383,8 +378,8 @@ impl AuthCheck {
                             MediaLinkType::ScriptVersion { channel_id, .. } => {
                                 AuthCheck::Channel(*channel_id)
                             }
-                            MediaLinkType::Document { channel_id, .. } => {
-                                AuthCheck::Channel(*channel_id)
+                            MediaLinkType::Repo { .. } => {
+                                continue;
                             }
                         };
                         auth_checks.push(check);

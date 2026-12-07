@@ -13,8 +13,9 @@ pub use data::{
     Data, DataAdmin, DataApplication, DataAuditLogs, DataAuth, DataAutomod, DataCalendar,
     DataConfigInternal, DataConnection, DataDm, DataDocument, DataEmailQueue, DataEmbed, DataEmoji,
     DataInvite, DataMedia, DataMessage, DataMetrics, DataNotification, DataPermission,
-    DataPreferences, DataPush, DataReaction, DataRole, DataRoleMember, DataRoom, DataRoomAnalytics,
-    DataRoomMember, DataRoomTemplate, DataSearchQueue, DataSession, DataTag, DataThread,
-    DataThreadMember, DataUnread, DataUser, DataUserEmail, DataUserRelationship, DataWebhook,
+    DataPreferences, DataPush, DataReaction, DataRepo, DataRole, DataRoleMember, DataRoom,
+    DataRoomAnalytics, DataRoomMember, DataRoomTemplate, DataSearchQueue, DataSession, DataTag,
+    DataThread, DataThreadMember, DataUnread, DataUser, DataUserEmail, DataUserRelationship,
+    DataWebhook,
 };
 // gen_paginate is macro_exported to root
