@@ -1,10 +1,11 @@
-import { createMemo, Match, onCleanup, Switch } from "solid-js";
-import { useApi } from "@/api";
+import { createMemo, Match, Switch } from "solid-js";
+import { useRepos } from "@/api";
 import type { ChannelT } from "@/types";
 import { useDocument } from "./context";
 import { DocumentDiffView } from "./DocumentDiffView";
 import { DocumentEditor } from "./DocumentEditor";
 import { DocumentHeader } from "./DocumentHeader";
+import type { ChangeSelection } from "./types";
 
 // TODO: skeleton ui while document loads
 
@@ -13,51 +14,57 @@ export type DocumentProps = {
 };
 
 export const Document = (props: DocumentProps) => {
-	const api = useApi();
+	const repos = useRepos();
 	const doc = useDocument();
 
-	const editContext = createMemo(() => {
-		return {
-			channelId: props.channel.id,
-			branchId: doc.branchId(),
-		};
-	});
+	const currentBookmark = createMemo(() =>
+		repos.bookmarks.get(doc.bookmarkId()),
+	);
 
-	onCleanup(() => {
-		// unsubscribe from document
-		// NOTE: this unsubscribes from all documents globally. this isnt a problem
-		// right now, but it could be (eg. multiple open documents, lazy unsubscribing
-		// instead of resubscribing every route change, etc...)
-		if (!api.client.isWebtransport) {
-			api.client.send({
-				type: "Subscribe",
-				documents: [],
-			});
+	// Resolve live DocumentId for active bookmarks (fast-pathing the default bookmark
+	// before the bookmark list finishes loading)
+	const activeDocumentId = createMemo(() => {
+		const bookmark = currentBookmark();
+		if (bookmark) {
+			if (bookmark.state !== "Active") return undefined;
+			return (
+				bookmark.root_document_id ??
+				(bookmark.id === doc.defaultBookmarkId()
+					? doc.defaultDocumentId()
+					: undefined)
+			);
 		}
+		if (doc.bookmarkId() === doc.defaultBookmarkId()) {
+			return doc.defaultDocumentId();
+		}
+		return undefined;
 	});
 
-	// TODO: move this into document context?
-	const activeChangeset = createMemo(() => {
-		const hover = doc.hoverSeq();
-		const selected = doc.selectedSeq();
+	// Frozen (Merged or Pinned) bookmarks have no live document; show their head snapshot read-only
+	const frozenHeadChangeId = createMemo(() => {
+		const bookmark = currentBookmark();
+		if (!bookmark || bookmark.state === "Active") return undefined;
+		return bookmark.head_id;
+	});
+
+	// Bi-directional range selection between selected and hovered history groups (UUIDv7 ordered)
+	const activeChange = createMemo<ChangeSelection | null>(() => {
+		const hover = doc.hoverChange();
+		const selected = doc.selectedChange();
 
 		if (hover && selected) {
-			return {
-				start_seq: Math.min(hover.start_seq, selected.start_seq),
-				end_seq: Math.max(hover.end_seq, selected.end_seq),
-			};
+			const startChangeId =
+				hover.startChangeId < selected.startChangeId
+					? hover.startChangeId
+					: selected.startChangeId;
+			const endChangeId =
+				hover.endChangeId > selected.endChangeId
+					? hover.endChangeId
+					: selected.endChangeId;
+			return { startChangeId, endChangeId };
 		}
 		return hover ?? selected;
 	});
-
-	// maybe remove mode()?
-	const mode = createMemo(() => (activeChangeset() ? "diff" : "edit"));
-	const disabled = () => mode() === "diff";
-	const placeholder = () =>
-		mode() === "edit" ? "write something cool..." : "revision has no content";
-
-	// doc.commands.on("selectChangeset", ...);
-	// doc.commands.on("hoverChangeset", ...);
 
 	return (
 		<>
@@ -65,22 +72,30 @@ export const Document = (props: DocumentProps) => {
 			<div class="document-wrapper">
 				<main class="document-main">
 					<Switch>
-						<Match when={activeChangeset()}>
-							{(c) => (
+						<Match when={activeChange()}>
+							{(change) => (
 								<DocumentDiffView
-									channelId={props.channel.id}
-									changeset={c()}
-									placeholder={placeholder()}
+									repoId={doc.repoId()}
+									change={change()}
+									placeholder="revision has no content"
 								/>
 							)}
 						</Match>
-						<Match when={editContext()} keyed>
-							{(ctx) => (
+						<Match when={frozenHeadChangeId()}>
+							{(headId) => (
+								<DocumentDiffView
+									repoId={doc.repoId()}
+									snapshotChangeId={headId()}
+									placeholder="revision has no content"
+								/>
+							)}
+						</Match>
+						<Match when={activeDocumentId()} keyed>
+							{(documentId) => (
 								<DocumentEditor
-									channelId={ctx.channelId}
-									branchId={ctx.branchId}
-									disabled={disabled()}
-									placeholder={placeholder()}
+									channelId={props.channel.id}
+									documentId={documentId}
+									placeholder="write something cool..."
 								/>
 							)}
 						</Match>

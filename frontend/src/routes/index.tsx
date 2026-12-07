@@ -502,9 +502,17 @@ const DocumentSidebar = (props: { thread_id: string }) => {
 								<button type="button" class="close" onClick={onClose}>
 									<Icon src={icX} />
 								</button>
-								<DocumentProvider initialBranchId={t().id}>
-									<Document channel={t()} />
-								</DocumentProvider>
+								<Show when={t().document}>
+									{(docMeta) => (
+										<DocumentProvider
+											repoId={docMeta().repo_id}
+											defaultBookmarkId={docMeta().default_bookmark_id}
+											defaultDocumentId={docMeta().default_document_id}
+										>
+											<Document channel={t()} />
+										</DocumentProvider>
+									)}
+								</Show>
 							</ChannelContext.Provider>
 						)}
 					</Show>
@@ -759,10 +767,18 @@ export const RouteChannel = (
 										<ChatMain channel={ch()} />
 									</Match>
 									<Match when={ch().type === "Document"}>
-										<DocumentProvider initialBranchId={ch().id}>
-											<Document channel={ch()} />
-											<ChannelSidebar channel={ch()} />
-										</DocumentProvider>
+										<Show when={ch().document}>
+											{(docMeta) => (
+												<DocumentProvider
+													repoId={docMeta().repo_id}
+													defaultBookmarkId={docMeta().default_bookmark_id}
+													defaultDocumentId={docMeta().default_document_id}
+												>
+													<Document channel={ch()} />
+													<ChannelSidebar channel={ch()} />
+												</DocumentProvider>
+											)}
+										</Show>
 									</Match>
 									<Match when={ch().type === "Wiki"}>
 										<ChatHeader channel={ch()} />

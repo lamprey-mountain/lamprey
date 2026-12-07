@@ -12,7 +12,7 @@ import {
 	type Setter,
 	useContext,
 } from "solid-js";
-import type { ChangesetSelection, HeaderItem } from "./types";
+import type { ChangeSelection, HeaderItem } from "./types";
 
 export type DocumentController = {
 	events: GlobalEmitter<DocumentEvents>;
@@ -24,33 +24,25 @@ export type DocumentEvents = {
 };
 
 export type DocumentCommands = {
-	/** history changeset selected */
-	selectChangeset: ChangesetSelection;
+	/** history change group selected */
+	selectChange: ChangeSelection;
 
-	/** history changeset hovered over */
-	hoverChangeset: ChangesetSelection;
-
-	// scroll to heading
-	// apply formatting
-	// dispatch editor transaction
-	// scrollToHeading: { text: string };
-	// applyFormat: { wrap: string };
-	// openLinkModal: void;
-	// exportMarkdown: void;
-	// exportHtml: void;
+	/** history change group hovered over */
+	hoverChange: ChangeSelection;
 };
 
 // TODO: restore scroll position per document
 // TODO: consider using a solidjs store for this state
 export type DocumentState = {
-	// mode: DocumentMode;
-
-	branchId: Accessor<string>;
-	setBranchId: Setter<string>;
-	selectedSeq: Accessor<ChangesetSelection | null>;
-	setSelectedSeq: Setter<ChangesetSelection | null>;
-	hoverSeq: Accessor<ChangesetSelection | null>;
-	setHoverSeq: Setter<ChangesetSelection | null>;
+	repoId: Accessor<string>;
+	defaultBookmarkId: Accessor<string>;
+	defaultDocumentId: Accessor<string>;
+	bookmarkId: Accessor<string>;
+	setBookmarkId: Setter<string>;
+	selectedChange: Accessor<ChangeSelection | null>;
+	setSelectedChange: Setter<ChangeSelection | null>;
+	hoverChange: Accessor<ChangeSelection | null>;
+	setHoverChange: Setter<ChangeSelection | null>;
 	headings: Accessor<HeaderItem[]>;
 	setHeadings: Setter<HeaderItem[]>;
 	editor: Accessor<EditorView | null>;
@@ -64,26 +56,32 @@ export type DocumentState = {
 export const DocumentContext = createContext<DocumentState>();
 
 export type DocumentProviderProps = ParentProps & {
-	initialBranchId: string;
+	repoId: string;
+	defaultBookmarkId: string;
+	defaultDocumentId: string;
 };
 
 export const DocumentProvider = (props: DocumentProviderProps) => {
 	const controller = createDocumentController();
 	const [headings, setHeadings] = createSignal<HeaderItem[]>([]);
-	const [branchId, setBranchId] = createSignal(props.initialBranchId);
-	const [selectedSeq, setSelectedSeq] = createSignal<ChangesetSelection | null>(
+	const [bookmarkId, setBookmarkId] = createSignal(props.defaultBookmarkId);
+	const [selectedChange, setSelectedChange] =
+		createSignal<ChangeSelection | null>(null);
+	const [hoverChange, setHoverChange] = createSignal<ChangeSelection | null>(
 		null,
 	);
-	const [hoverSeq, setHoverSeq] = createSignal<ChangesetSelection | null>(null);
 	const [editor, setEditor] = createSignal<EditorView | null>(null);
 
 	const state: DocumentState = {
-		selectedSeq,
-		setSelectedSeq,
-		hoverSeq,
-		setHoverSeq,
-		branchId,
-		setBranchId,
+		repoId: () => props.repoId,
+		defaultBookmarkId: () => props.defaultBookmarkId,
+		defaultDocumentId: () => props.defaultDocumentId,
+		bookmarkId,
+		setBookmarkId,
+		selectedChange,
+		setSelectedChange,
+		hoverChange,
+		setHoverChange,
 		controller,
 		commands: controller.commands,
 		events: controller.events,
@@ -93,13 +91,27 @@ export const DocumentProvider = (props: DocumentProviderProps) => {
 		setEditor,
 	};
 
-	// reset active branch when document changes
-	let lastInitialBranchId = props.initialBranchId;
+	// reset active bookmark and history selection when document changes
+	let lastRepoId = props.repoId;
+	let lastDefaultBookmarkId = props.defaultBookmarkId;
 	createEffect(() => {
-		const initialBranchId = props.initialBranchId;
-		if (initialBranchId === lastInitialBranchId) return;
-		lastInitialBranchId = initialBranchId;
-		setBranchId(initialBranchId);
+		const repoId = props.repoId;
+		const defaultBookmarkId = props.defaultBookmarkId;
+		if (repoId === lastRepoId && defaultBookmarkId === lastDefaultBookmarkId) {
+			return;
+		}
+		lastRepoId = repoId;
+		lastDefaultBookmarkId = defaultBookmarkId;
+		setBookmarkId(defaultBookmarkId);
+		setSelectedChange(null);
+		setHoverChange(null);
+	});
+
+	// clear history diff selection whenever switching bookmarks
+	createEffect(() => {
+		bookmarkId();
+		setSelectedChange(null);
+		setHoverChange(null);
 	});
 
 	return (
@@ -124,28 +136,7 @@ export const createDocumentController = (): DocumentController => {
 	const commands = createGlobalEmitter<DocumentCommands>();
 
 	return {
-		// jumpToBottom(smooth = false) {
-		// 	commands.emit("jumpToBottom", { smooth });
-		// },
-		// jumpToTop(smooth = false) {
-		// 	commands.emit("jumpToTop", { smooth });
-		// },
-		// jumpToMessage(message_id, smooth = false, highlight = false) {
-		// 	commands.emit("jumpToMessage", { message_id, smooth, highlight });
-		// },
-		// scrollBy(px: number, smooth = false) {
-		// 	commands.emit("scrollBy", { px, smooth });
-		// },
-		// ackMessage(message_id: string) {
-		// 	commands.emit("ackMessage", { message_id });
-		// },
-
 		events,
 		commands,
 	};
 };
-
-// TODO: use a queue?
-// const queue = new Queue(async (task: TimelineTask) => {
-// 		log.debug("execute task", task);
-// });
