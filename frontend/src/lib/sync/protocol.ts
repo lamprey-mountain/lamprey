@@ -9,8 +9,7 @@ import type {
 export type StreamSubscribeOptions =
 	| {
 			kind: "document";
-			channel_id: string;
-			branch_id: string;
+			document_id: string;
 			state_vector?: string;
 	  }
 	| { kind: "channel"; channel_id: string }

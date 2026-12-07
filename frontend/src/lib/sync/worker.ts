@@ -5,6 +5,7 @@ declare const self: SharedWorkerGlobalScope;
 
 import type { IDBPDatabase } from "idb";
 import {
+	base64UrlDecode,
 	type Client,
 	type ClientState,
 	createClient,
@@ -15,6 +16,7 @@ import {
 	type PreferencesGlobal,
 	type Stream,
 } from "sdk";
+import * as Y from "yjs";
 import { type ApiDB, openApiDb } from "./db";
 import {
 	applyReadyToDb,
@@ -38,11 +40,46 @@ type PortData = {
 	heartbeat?: ReturnType<typeof setTimeout>;
 };
 
+type DocumentStreamState = {
+	documentId: string;
+	ydoc: Y.Doc;
+	hasUpdate: boolean;
+	presences: Map<string, { event: MessageSync; raw: MessageEnvelope }>;
+	subscribed?: { event: MessageSync; raw: MessageEnvelope };
+};
+
 type StreamSubscription = {
 	stream: Stream;
 	subscribers: Map<MessagePort, Set<number>>;
-	buffer?: Array<{ event: MessageSync; raw: MessageEnvelope }>;
+	documentState?: DocumentStreamState;
 };
+
+const NIL_UUID = "00000000-0000-0000-0000-000000000000";
+
+function base64UrlEncode(bytes: Uint8Array): string {
+	let binary = "";
+	for (let i = 0; i < bytes.byteLength; i++) {
+		binary += String.fromCharCode(bytes[i]);
+	}
+	return btoa(binary)
+		.replace(/\+/g, "-")
+		.replace(/\//g, "_")
+		.replace(/=+$/, "");
+}
+
+function decodeDocumentBytes(update: unknown): Uint8Array {
+	if (update instanceof Uint8Array) return update;
+	if (typeof update === "string") return base64UrlDecode(update);
+	return new Uint8Array();
+}
+
+function currentUserId(): string {
+	return (
+		(ready?.session.status !== "Unauthorized"
+			? ready?.session.user_id
+			: undefined) ?? NIL_UUID
+	);
+}
 
 const ports = new Map<MessagePort, PortData>();
 const portStreams = new Map<MessagePort, Map<number, string>>();
@@ -106,8 +143,10 @@ function resetConnectionState() {
 			send(port, { type: "stream-close", streamId });
 		}
 	}
-	for (const subscription of subscriptions.values())
+	for (const subscription of subscriptions.values()) {
 		subscription.stream.close();
+		subscription.documentState?.ydoc.destroy();
+	}
 	subscriptions.clear();
 	portStreams.clear();
 
@@ -184,7 +223,7 @@ async function replay(port: MessagePort) {
 function streamKey(options: StreamSubscribeOptions): string {
 	switch (options.kind) {
 		case "document":
-			return `document:${options.channel_id}:${options.branch_id}:${options.state_vector ?? ""}`;
+			return `document:${options.document_id}`;
 		case "channel":
 			return `channel:${options.channel_id}`;
 		case "room":
@@ -210,7 +249,32 @@ function removeSubscriber(port: MessagePort, streamId: number) {
 
 	if (subscription.subscribers.size === 0) {
 		subscription.stream.close();
+		subscription.documentState?.ydoc.destroy();
 		subscriptions.delete(key);
+	}
+}
+
+function applyDocumentEvent(
+	state: DocumentStreamState,
+	event: MessageSync,
+	raw: MessageEnvelope,
+) {
+	if (event.type === "DocumentEdit") {
+		const bytes = decodeDocumentBytes(event.update);
+		if (bytes.byteLength > 0) {
+			try {
+				Y.applyUpdate(state.ydoc, bytes);
+				state.hasUpdate = true;
+			} catch (err) {
+				console.error("failed to merge document update in worker", err);
+			}
+		}
+	} else if (event.type === "DocumentPresence") {
+		state.presences.set(event.user_id, { event, raw });
+	} else if (event.type === "DocumentPresenceRemove") {
+		state.presences.delete(event.user_id);
+	} else if (event.type === "DocumentSubscribed") {
+		state.subscribed = { event, raw };
 	}
 }
 
@@ -220,14 +284,18 @@ function fanout(
 		| { type: "stream-sync"; event: MessageSync; raw: MessageEnvelope }
 		| { type: "stream-error"; error: string }
 		| { type: "stream-close" },
+	exclude?: { port: MessagePort; streamId: number },
 ) {
 	const subscription = subscriptions.get(key);
 	if (!subscription) return;
-	if (message.type === "stream-sync") {
-		subscription.buffer?.push({ event: message.event, raw: message.raw });
+	if (message.type === "stream-sync" && subscription.documentState) {
+		applyDocumentEvent(subscription.documentState, message.event, message.raw);
 	}
 	for (const [port, ids] of subscription.subscribers) {
 		for (const streamId of ids) {
+			if (exclude && exclude.port === port && exclude.streamId === streamId) {
+				continue;
+			}
 			send(port, { ...message, streamId } as WorkerResponse);
 		}
 	}
@@ -263,8 +331,7 @@ function openStream(
 		switch (options.kind) {
 			case "document":
 				stream = client.subscribeDocument!({
-					channel_id: options.channel_id,
-					branch_id: options.branch_id,
+					document_id: options.document_id,
 					state_vector: options.state_vector,
 					onSync,
 					onError,
@@ -289,7 +356,15 @@ function openStream(
 		subscription = {
 			stream,
 			subscribers: new Map(),
-			buffer: options.kind === "document" ? [] : undefined,
+			documentState:
+				options.kind === "document"
+					? {
+							documentId: options.document_id,
+							ydoc: new Y.Doc(),
+							hasUpdate: false,
+							presences: new Map(),
+						}
+					: undefined,
 		};
 		subscriptions.set(key, subscription);
 	}
@@ -308,13 +383,49 @@ function openStream(
 	}
 	local.set(streamId, key);
 
-	if (existed && subscription.buffer) {
-		for (const event of subscription.buffer) {
+	if (existed && subscription.documentState) {
+		const docState = subscription.documentState;
+		if (docState.hasUpdate) {
+			let diff: Uint8Array;
+			if (options.kind === "document" && options.state_vector) {
+				try {
+					diff = Y.encodeStateAsUpdate(
+						docState.ydoc,
+						base64UrlDecode(options.state_vector),
+					);
+				} catch {
+					diff = Y.encodeStateAsUpdate(docState.ydoc);
+				}
+			} else {
+				diff = Y.encodeStateAsUpdate(docState.ydoc);
+			}
+			const event: MessageSync = {
+				type: "DocumentEdit",
+				document_id: docState.documentId,
+				user_id: currentUserId(),
+				update: base64UrlEncode(diff),
+			};
 			send(port, {
 				type: "stream-sync",
 				streamId,
-				event: event.event,
-				raw: event.raw,
+				event,
+				raw: { op: "Sync", data: event, seq: 0 },
+			});
+		}
+		for (const presence of docState.presences.values()) {
+			send(port, {
+				type: "stream-sync",
+				streamId,
+				event: presence.event,
+				raw: presence.raw,
+			});
+		}
+		if (docState.subscribed) {
+			send(port, {
+				type: "stream-sync",
+				streamId,
+				event: docState.subscribed.event,
+				raw: docState.subscribed.raw,
 			});
 		}
 	}
@@ -390,16 +501,52 @@ self.addEventListener("connect", (event) => {
 				ensureClient(message.options);
 				enqueue(() => replay(port));
 				break;
-			case "send":
+			case "send": {
 				client?.send(message.message);
+				// Fan out local document edits to other tabs sharing this connection
+				if (message.message.type === "DocumentEdit") {
+					const event: MessageSync = {
+						type: "DocumentEdit",
+						document_id: message.message.document_id,
+						user_id: currentUserId(),
+						update: message.message.update,
+					};
+					const raw: MessageEnvelope = { op: "Sync", data: event, seq: 0 };
+					for (const otherPort of ports.keys()) {
+						if (otherPort !== port) {
+							send(otherPort, { type: "sync", event, raw });
+						}
+					}
+				}
 				break;
+			}
 			case "stream-open":
 				openStream(port, message.streamId, message.options);
 				break;
 			case "stream-send": {
 				const key = portStreams.get(port)?.get(message.streamId);
 				if (!key) break;
-				subscriptions.get(key)?.stream.send(message.message);
+				const subscription = subscriptions.get(key);
+				if (!subscription) break;
+				subscription.stream.send(message.message);
+				// Keep worker state current and sync other tabs subscribed to this document
+				if (
+					message.message.type === "DocumentEdit" &&
+					subscription.documentState
+				) {
+					const event: MessageSync = {
+						type: "DocumentEdit",
+						document_id: message.message.document_id,
+						user_id: currentUserId(),
+						update: message.message.update,
+					};
+					const raw: MessageEnvelope = { op: "Sync", data: event, seq: 0 };
+					fanout(
+						key,
+						{ type: "stream-sync", event, raw },
+						{ port, streamId: message.streamId },
+					);
+				}
 				break;
 			}
 			case "stream-close":

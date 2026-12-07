@@ -41,8 +41,7 @@ function subscribeOptions(
 			const doc = options as DocumentOptions;
 			return {
 				kind,
-				channel_id: doc.channel_id,
-				branch_id: doc.branch_id,
+				document_id: doc.document_id,
 				state_vector: doc.state_vector,
 			};
 		}
