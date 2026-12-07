@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT default_bookmark_id FROM repo WHERE id = $1 FOR UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "default_bookmark_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo",
+            "name": "default_bookmark_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a8441dd673bcbf542664986760cb6b803e5c7be96512b50ed81da23a57aafea1"
+}

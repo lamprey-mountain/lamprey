@@ -12,7 +12,6 @@
             "kind": {
               "Enum": [
                 "Text",
-                "DmUnused",
                 "Forum",
                 "Voice",
                 "Dm",

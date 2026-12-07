@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT count(*)\n            FROM repo_bookmark\n            WHERE repo_id = $1\n              AND deleted_at IS NULL\n              AND state = ANY($2::bookmark_state[])\n              AND (private = false OR creator_id = $3)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "bookmark_state[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "bookmark_state",
+                  "kind": {
+                    "Enum": [
+                      "Active",
+                      "Merged",
+                      "Pinned"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "83040d914fb9d7911c34a24bec83d120cf4f9a416e9e73a11a4ddcefba0ef62e"
+}

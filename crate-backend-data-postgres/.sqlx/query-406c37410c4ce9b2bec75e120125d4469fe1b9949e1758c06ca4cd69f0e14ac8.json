@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT cf.id, cf.parent_id, cf.name, cf.kind AS \"kind: DbFileKind\",\n                   cf.document_id, cf.snapshot_id, cf.media_id\n            FROM repo_change_file cf\n            JOIN repo_change c ON c.id = cf.change_id\n            WHERE cf.change_id = $1 AND c.repo_id = $2\n            ORDER BY cf.parent_id NULLS FIRST, cf.name ASC, cf.id ASC\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "kind: DbFileKind",
+        "type_info": {
+          "Custom": {
+            "name": "file_kind",
+            "kind": {
+              "Enum": [
+                "Document",
+                "Media",
+                "Directory"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "document_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "snapshot_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "snapshot_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change_file",
+            "name": "media_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "406c37410c4ce9b2bec75e120125d4469fe1b9949e1758c06ca4cd69f0e14ac8"
+}

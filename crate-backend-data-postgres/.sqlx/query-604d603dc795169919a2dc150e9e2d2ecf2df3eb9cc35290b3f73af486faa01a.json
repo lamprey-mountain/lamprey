@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE repo_bookmark\n            SET entrypoint_id = NULL\n            WHERE id = $1 AND entrypoint_id = ANY($2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "604d603dc795169919a2dc150e9e2d2ecf2df3eb9cc35290b3f73af486faa01a"
+}

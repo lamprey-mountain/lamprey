@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE repo_bookmark\n            SET name = $3,\n                auto_name = $4,\n                description = $5,\n                auto_description = $6,\n                private = $7,\n                entrypoint_id = $8\n            WHERE id = $1 AND repo_id = $2\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Bool",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5908924e082485f78b98de6d2277cdc6d694286c3deb9bda42005be828fdbebe"
+}

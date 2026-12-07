@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT cd.repo_id, r.default_bookmark_id, rf.document_id AS \"default_document_id!\",\n                   cd.draft, cd.archived_at, cd.archived_reason, cd.template, cd.slug,\n                   cd.published_at, cd.published_revision, cd.published_unlisted\n            FROM channel_document cd\n            JOIN repo r ON r.id = cd.repo_id\n            JOIN repo_file rf ON rf.bookmark_id = r.default_bookmark_id\n                AND rf.parent_id IS NULL\n                AND rf.document_id IS NOT NULL\n            WHERE cd.channel_id = $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "default_bookmark_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo",
+            "name": "default_bookmark_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "default_document_id!",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "draft",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "draft"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "archived_reason",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "archived_reason"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "template",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "template"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "slug",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "slug"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "published_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "published_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "published_revision",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "published_revision"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "published_unlisted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "channel_document",
+            "name": "published_unlisted"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "6fabbb32e7fa3c9c60134b77afdb79816a42085edae38644e967893e9d23f960"
+}

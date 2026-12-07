@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH RECURSIVE anc_a(id) AS (\n                SELECT $2::uuid\n                UNION\n                SELECT rcp.parent_change_id\n                FROM repo_change_parent rcp\n                JOIN anc_a ON anc_a.id = rcp.change_id\n            ),\n            anc_b(id) AS (\n                SELECT $3::uuid\n                UNION\n                SELECT rcp.parent_change_id\n                FROM repo_change_parent rcp\n                JOIN anc_b ON anc_b.id = rcp.change_id\n            ),\n            common AS (\n                SELECT anc_a.id\n                FROM anc_a\n                JOIN anc_b ON anc_a.id = anc_b.id\n                JOIN repo_change rc ON rc.id = anc_a.id AND rc.repo_id = $1\n            )\n            SELECT c.id AS \"id!\"\n            FROM common c\n            WHERE NOT EXISTS (\n                SELECT 1\n                FROM repo_change_parent rcp\n                JOIN common other ON other.id = rcp.change_id\n                WHERE rcp.parent_change_id = c.id\n            )\n            ORDER BY c.id DESC\n            LIMIT 1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "51155cea84b3c2e12429b10aea36792b6d28f530125be9536159af0f8c3be219"
+}

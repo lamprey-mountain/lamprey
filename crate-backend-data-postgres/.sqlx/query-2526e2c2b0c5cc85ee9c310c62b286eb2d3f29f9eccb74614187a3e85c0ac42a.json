@@ -1,0 +1,128 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE repo_file\n            SET parent_id = $3,\n                name = $4,\n                kind = $5,\n                document_id = $6,\n                media_id = $7\n            WHERE bookmark_id = $1 AND id = $2\n            RETURNING id, bookmark_id, parent_id, name, kind AS \"kind: DbFileKind\", document_id, media_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "bookmark_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "bookmark_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "kind: DbFileKind",
+        "type_info": {
+          "Custom": {
+            "name": "file_kind",
+            "kind": {
+              "Enum": [
+                "Document",
+                "Media",
+                "Directory"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "kind"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "document_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "document_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "media_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_file",
+            "name": "media_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "file_kind",
+            "kind": {
+              "Enum": [
+                "Document",
+                "Media",
+                "Directory"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "2526e2c2b0c5cc85ee9c310c62b286eb2d3f29f9eccb74614187a3e85c0ac42a"
+}

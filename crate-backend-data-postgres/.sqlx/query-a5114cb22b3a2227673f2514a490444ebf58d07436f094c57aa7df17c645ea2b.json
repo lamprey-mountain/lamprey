@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT rb.head_id\n            FROM channel ch\n            JOIN channel_document cd ON cd.channel_id = ch.id AND cd.draft = false\n            JOIN repo_bookmark rb ON rb.repo_id = cd.repo_id\n            WHERE ch.parent_id = $1\n              AND ch.type = 'Document'::channel_type\n              AND ch.deleted_at IS NULL\n              AND rb.deleted_at IS NULL\n              AND rb.state = 'Pinned'::bookmark_state\n              AND rb.private = false\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "head_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "head_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a5114cb22b3a2227673f2514a490444ebf58d07436f094c57aa7df17c645ea2b"
+}

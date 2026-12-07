@@ -12,7 +12,7 @@
         "Bool",
         "Text",
         "Timestamp",
-        "Text",
+        "Jsonb",
         "Bool"
       ]
     },

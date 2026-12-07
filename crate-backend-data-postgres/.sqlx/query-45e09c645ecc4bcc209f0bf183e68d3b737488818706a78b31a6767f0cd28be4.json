@@ -1,0 +1,220 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO repo_change (\n                id, repo_id, source, authors, creator_id, summary, auto_summary,\n                description, auto_description, stat_added, stat_removed, entrypoint_id\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)\n            RETURNING\n                id, repo_id, '{}'::uuid[] AS \"parents!\", source AS \"source: DbChangeSource\",\n                authors, creator_id, summary, auto_summary, description, auto_description,\n                stat_added, stat_removed, entrypoint_id, created_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parents!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "source: DbChangeSource",
+        "type_info": {
+          "Custom": {
+            "name": "change_source",
+            "kind": {
+              "Enum": [
+                "Initial",
+                "Auto",
+                "Manual",
+                "Fork",
+                "Sync",
+                "Merge",
+                "Deploy"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "authors",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "authors"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "auto_summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "auto_summary"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "auto_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "auto_description"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "stat_added",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "stat_added"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "stat_removed",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "stat_removed"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "entrypoint_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "entrypoint_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "change_source",
+            "kind": {
+              "Enum": [
+                "Initial",
+                "Auto",
+                "Manual",
+                "Fork",
+                "Sync",
+                "Merge",
+                "Deploy"
+              ]
+            }
+          }
+        },
+        "UuidArray",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Int8",
+        "Int8",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "45e09c645ecc4bcc209f0bf183e68d3b737488818706a78b31a6767f0cd28be4"
+}

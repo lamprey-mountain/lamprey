@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE repo_bookmark SET parent_id = NULL WHERE parent_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f602f96eccb03780a408c0b8c3150dd4cd38b1e5fd9332073e7b0a6593b6f21a"
+}

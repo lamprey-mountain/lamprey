@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO repo_bookmark (\n                id, repo_id, creator_id, name, auto_name, description, auto_description,\n                head_id, parent_id, private, state, entrypoint_id, thread_id\n            )\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Bool",
+        {
+          "Custom": {
+            "name": "bookmark_state",
+            "kind": {
+              "Enum": [
+                "Active",
+                "Merged",
+                "Pinned"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3e6d6753ab9079d58ee32045ae4ae606aad1247ec8d23d480ede4d59d582a9dc"
+}

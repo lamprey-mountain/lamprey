@@ -72,7 +72,7 @@
       {
         "ordinal": 6,
         "name": "published_revision",
-        "type_info": "Text",
+        "type_info": "Jsonb",
         "origin": {
           "Table": {
             "table": "channel_document",

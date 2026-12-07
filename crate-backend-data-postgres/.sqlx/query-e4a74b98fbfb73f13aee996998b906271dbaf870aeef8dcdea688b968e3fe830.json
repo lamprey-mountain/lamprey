@@ -1,0 +1,226 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                rb.id, rb.repo_id, rb.creator_id, rb.name, rb.auto_name,\n                rb.description, rb.auto_description, rb.head_id, rb.parent_id,\n                rb.private, rb.state AS \"state: DbBookmarkState\",\n                rb.entrypoint_id, rb.thread_id,\n                CASE WHEN r.kind = 'Prose'::repo_kind AND rb.state = 'Active'::bookmark_state THEN\n                    (SELECT rf.document_id FROM repo_file rf WHERE rf.bookmark_id = rb.id AND rf.parent_id IS NULL LIMIT 1)\n                ELSE NULL END AS root_document_id,\n                rb.created_at\n            FROM repo_bookmark rb\n            JOIN repo r ON r.id = rb.repo_id\n            WHERE rb.repo_id = $1\n              AND rb.deleted_at IS NULL\n              AND rb.state = ANY($2::bookmark_state[])\n              AND (rb.private = false OR rb.creator_id = $3)\n              AND rb.id > $4 AND rb.id < $5\n            ORDER BY (CASE WHEN $6 = 'f' THEN rb.id END) ASC, rb.id DESC\n            LIMIT $7\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "auto_name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "auto_name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "auto_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "auto_description"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "head_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "head_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "parent_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "parent_id"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "private",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "private"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "state: DbBookmarkState",
+        "type_info": {
+          "Custom": {
+            "name": "bookmark_state",
+            "kind": {
+              "Enum": [
+                "Active",
+                "Merged",
+                "Pinned"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "state"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "entrypoint_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "entrypoint_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "thread_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "thread_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "root_document_id",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 14,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "bookmark_state[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "bookmark_state",
+                  "kind": {
+                    "Enum": [
+                      "Active",
+                      "Merged",
+                      "Pinned"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      true,
+      true,
+      null,
+      false
+    ]
+  },
+  "hash": "e4a74b98fbfb73f13aee996998b906271dbaf870aeef8dcdea688b968e3fe830"
+}

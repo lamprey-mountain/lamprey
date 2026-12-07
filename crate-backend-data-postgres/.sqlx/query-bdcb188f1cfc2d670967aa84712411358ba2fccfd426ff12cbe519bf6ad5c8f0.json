@@ -1,0 +1,195 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT\n                c.id, c.repo_id,\n                COALESCE(\n                    (SELECT array_agg(rcp.parent_change_id ORDER BY rcp.ord)\n                     FROM repo_change_parent rcp\n                     WHERE rcp.change_id = c.id),\n                    '{}'::uuid[]\n                ) AS \"parents!\",\n                c.source AS \"source: DbChangeSource\",\n                c.authors, c.creator_id, c.summary, c.auto_summary,\n                c.description, c.auto_description, c.stat_added, c.stat_removed,\n                c.entrypoint_id, c.created_at\n            FROM repo_change c\n            WHERE c.id = $1 AND c.repo_id = $2\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "repo_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "repo_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "parents!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "source: DbChangeSource",
+        "type_info": {
+          "Custom": {
+            "name": "change_source",
+            "kind": {
+              "Enum": [
+                "Initial",
+                "Auto",
+                "Manual",
+                "Fork",
+                "Sync",
+                "Merge",
+                "Deploy"
+              ]
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "source"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "authors",
+        "type_info": "UuidArray",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "authors"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "summary"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "auto_summary",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "auto_summary"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "auto_description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "auto_description"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "stat_added",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "stat_added"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "stat_removed",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "stat_removed"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "entrypoint_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "entrypoint_id"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "repo_change",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      true,
+      false
+    ]
+  },
+  "hash": "bdcb188f1cfc2d670967aa84712411358ba2fccfd426ff12cbe519bf6ad5c8f0"
+}

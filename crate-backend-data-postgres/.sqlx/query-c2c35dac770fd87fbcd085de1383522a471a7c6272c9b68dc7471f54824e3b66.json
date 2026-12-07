@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT DISTINCT head_id\n            FROM repo_bookmark\n            WHERE repo_id = $1\n              AND deleted_at IS NULL\n              AND state = 'Pinned'::bookmark_state\n              AND (private = false OR creator_id = $2)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "head_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "repo_bookmark",
+            "name": "head_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "c2c35dac770fd87fbcd085de1383522a471a7c6272c9b68dc7471f54824e3b66"
+}

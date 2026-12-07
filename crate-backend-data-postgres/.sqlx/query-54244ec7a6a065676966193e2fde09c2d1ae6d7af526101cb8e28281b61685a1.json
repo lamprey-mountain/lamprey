@@ -1,0 +1,32 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO repo_change_file (\n                    change_id, id, parent_id, name, kind, document_id, snapshot_id, media_id\n                )\n                VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        {
+          "Custom": {
+            "name": "file_kind",
+            "kind": {
+              "Enum": [
+                "Document",
+                "Media",
+                "Directory"
+              ]
+            }
+          }
+        },
+        "Uuid",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "54244ec7a6a065676966193e2fde09c2d1ae6d7af526101cb8e28281b61685a1"
+}
