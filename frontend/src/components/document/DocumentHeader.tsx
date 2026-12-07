@@ -14,8 +14,8 @@ import {
 	Switch,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import type { DocumentBranch } from "ts-sdk";
-import { useApi, useChannels, useDocumentBranches, useUsers } from "@/api";
+import type { Bookmark } from "sdk";
+import { useChannels, useRepos, useUsers } from "@/api";
 import { useCtx } from "@/app/context";
 import { Icon } from "@/atoms/Icon";
 import { Search } from "@/atoms/Search";
@@ -36,6 +36,7 @@ import {
 	icBranchFork,
 	icBranchNew,
 	icBranchPrivate,
+	icCheck,
 	icComments,
 	icDelete,
 	icFormatBold,
@@ -44,8 +45,8 @@ import {
 	icFormatStrikethrough,
 	icFormatUrl,
 	icMembers,
-	icMergeCherrypick,
 	icMergeFull,
+	icPin,
 	icRename,
 	icSync,
 	icTableOfContents,
@@ -114,9 +115,8 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 		}
 	};
 
-	const branches = useDocumentBranches();
+	const repos = useRepos();
 	const users = useUsers();
-	const api = useApi();
 	const [filterText, setFilterText] = createSignal("");
 
 	const toggleMembers = () => {
@@ -130,71 +130,96 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 		});
 	};
 
-	// Paginated list of branches for this channel
-	const branchList = branches.useList(() => props.channel.id);
+	// Paginated list of bookmarks for this repo
+	const bookmarkList = repos.useBookmarks(doc.repoId);
 
-	// Filtered branches based on search text
-	const filteredBranches = createMemo(() => {
-		const list = branchList();
+	const defaultBookmarkId = () => doc.defaultBookmarkId();
+
+	const bookmarkLabel = (bookmark?: Bookmark) =>
+		bookmark?.name || bookmark?.auto_name || "unnamed";
+
+	// Filtered non-default bookmarks based on search text
+	const filteredBookmarks = createMemo(() => {
+		const list = bookmarkList();
 		if (!list) return [];
 		const filter = filterText().toLowerCase();
+		const defId = defaultBookmarkId();
 		return list.state.ids
-			.map((id) => branches.cache.get(id))
-			.filter((b): b is DocumentBranch => b !== undefined)
-			.filter((b) => !b.default)
+			.map((id) => repos.bookmarks.get(id))
+			.filter((b): b is Bookmark => b !== undefined)
+			.filter((b) => b.id !== defId)
 			.filter(
-				(b) => !filter || (b.name?.toLowerCase().includes(filter) ?? false),
+				(b) =>
+					!filter ||
+					(b.name?.toLowerCase().includes(filter) ?? false) ||
+					(b.auto_name?.toLowerCase().includes(filter) ?? false) ||
+					(b.description?.toLowerCase().includes(filter) ?? false),
 			);
 	});
 
-	const currentBranch = createMemo(() => {
-		return branches.cache.get(doc.branchId());
+	const filteredBranches = createMemo(() =>
+		filteredBookmarks().filter((b) => b.state !== "Pinned"),
+	);
+
+	const filteredPinned = createMemo(() =>
+		filteredBookmarks().filter((b) => b.state === "Pinned"),
+	);
+
+	const currentBookmark = createMemo(() => {
+		return repos.bookmarks.get(doc.bookmarkId());
 	});
 
-	// Default branch: the one with default === true
-	const defaultBranch = createMemo(() => {
-		const list = branchList();
-		if (!list) return undefined;
-		return list.state.ids
-			.map((id) => branches.cache.get(id))
-			.find((b): b is DocumentBranch => b?.default === true);
+	const defaultBookmark = createMemo(() => {
+		return repos.bookmarks.get(defaultBookmarkId());
 	});
 
-	// Resolve the default branch ID (fall back to channel id if not yet loaded)
-	// NOTE: default branch id will be different from the channel id soon
-	const defaultBranchId = createMemo(() => {
-		const db = defaultBranch();
-		return db?.id ?? props.channel.id;
-	});
+	const isDefaultBookmark = () => doc.bookmarkId() === defaultBookmarkId();
+	const isCurrentActive = () => (currentBookmark()?.state ?? "Active") === "Active";
 
 	const toggleHistory = () => {
 		setCh("history_view", !ch.history_view);
 	};
 
-	const handleNewBranch = async () => {
+	const handleNewBookmark = async (isPrivate: boolean) => {
 		try {
-			const parent = defaultBranchId();
-			const branch = await api.documentBranches.fork(props.channel.id, parent, {
-				name: "untitled branch",
-				private: false,
+			const bookmark = await repos.createBookmark(doc.repoId(), {
+				source: { type: "Bookmark", bookmark_id: doc.bookmarkId() },
+				name: isPrivate ? "untitled private branch" : "untitled branch",
+				private: isPrivate,
+				pinned: false,
 			});
-			doc.setBranchId(branch.id);
+			doc.setBookmarkId(bookmark.id);
 		} catch (e) {
-			console.error("Failed to create new branch:", e);
+			console.error("Failed to create bookmark:", e);
 		}
 	};
 
-	const handleNewPrivateBranch = async () => {
-		try {
-			const parent = defaultBranchId();
-			const branch = await api.documentBranches.fork(props.channel.id, parent, {
-				name: "untitled private branch",
-				private: true,
-			});
-			doc.setBranchId(branch.id);
-		} catch (e) {
-			console.error("Failed to create new private branch:", e);
-		}
+	const handlePinRevision = () => {
+		modalCtl.prompt("revision tag name", async (name) => {
+			if (!name?.trim()) return;
+			try {
+				await repos.createBookmark(doc.repoId(), {
+					source: { type: "Bookmark", bookmark_id: doc.bookmarkId() },
+					name: name.trim(),
+					private: false,
+					pinned: true,
+				});
+			} catch (e) {
+				console.error("Failed to pin revision:", e);
+			}
+		});
+	};
+
+	const handleCommit = () => {
+		modalCtl.prompt("commit message (optional)", async (summary) => {
+			try {
+				await repos.flushBookmark(doc.repoId(), doc.bookmarkId(), {
+					summary: summary?.trim() || null,
+				});
+			} catch (e) {
+				console.error("Failed to commit edits:", e);
+			}
+		});
 	};
 
 	const applyFormat = (wrap: string) => {
@@ -249,54 +274,64 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 	};
 
 	const handleMergeFull = async () => {
+		const bookmark = currentBookmark();
 		try {
-			await api.documents.merge(props.channel.id, doc.branchId());
-			doc.setBranchId(defaultBranchId());
+			await repos.mergeBookmark(doc.repoId(), doc.bookmarkId());
+			doc.setBookmarkId(bookmark?.parent_id ?? defaultBookmarkId());
 		} catch (e) {
-			console.error("Failed to merge branch:", e);
+			console.error("Failed to merge bookmark:", e);
 		}
 	};
 
-	const handleRenameBranch = () => {
-		const branch = currentBranch();
-		if (!branch) return;
+	const handleRenameBookmark = () => {
+		const bookmark = currentBookmark();
+		if (!bookmark) return;
 
-		modalCtl.prompt("rename branch", (newName) => {
-			if (newName && newName !== branch.name) {
-				api.documentBranches.update(props.channel.id, branch.id, {
+		modalCtl.prompt("rename bookmark", (newName) => {
+			if (newName && newName !== bookmark.name) {
+				repos.updateBookmark(doc.repoId(), bookmark.id, {
 					name: newName,
 				});
 			}
 		});
 	};
 
-	const handleDeleteBranch = () => {
-		const branch = currentBranch();
-		if (!branch) return;
+	const handleMakePublic = async () => {
+		const bookmark = currentBookmark();
+		if (!bookmark || !bookmark.private) return;
+		try {
+			await repos.updateBookmark(doc.repoId(), bookmark.id, {
+				private: false,
+			});
+		} catch (e) {
+			console.error("Failed to make bookmark public:", e);
+		}
+	};
 
-		// TODO: warn if there are changes between the branch and its parent
+	const handleDeleteBookmark = () => {
+		const bookmark = currentBookmark();
+		if (!bookmark || isDefaultBookmark()) return;
+
 		modalCtl.confirm(
-			`Are you sure you want to delete the branch "${
-				branch.name || "unnamed"
-			}"?`,
+			`Are you sure you want to delete "${bookmarkLabel(bookmark)}"?`,
 			async (confirmed) => {
 				if (confirmed) {
 					try {
-						await api.documentBranches.close(props.channel.id, branch.id);
-						doc.setBranchId(defaultBranchId());
+						await repos.deleteBookmark(doc.repoId(), bookmark.id);
+						doc.setBookmarkId(defaultBookmarkId());
 					} catch (e) {
-						console.error("Failed to delete branch:", e);
+						console.error("Failed to delete bookmark:", e);
 					}
 				}
 			},
 		);
 	};
 
-	const handleSyncBranch = async () => {
+	const handleSyncBookmark = async () => {
 		try {
-			await api.documentBranches.sync(props.channel.id, doc.branchId());
+			await repos.syncBookmark(doc.repoId(), doc.bookmarkId());
 		} catch (e) {
-			console.error("Failed to sync branch:", e);
+			console.error("Failed to sync bookmark:", e);
 		}
 	};
 
@@ -315,17 +350,18 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 	// TODO: port membersTooltip to ChatHeader
 	const tocTooltip = createTooltip({ tip: () => "Toggle table of contents" });
 	const commentsTooltip = createTooltip({ tip: () => "View comments" });
-	const isChatOpen = () => ch.thread_chat_sidebar_thread_id === doc.branchId();
+	const chatThreadId = () => currentBookmark()?.thread_id ?? props.channel.id;
+	const isChatOpen = () => ch.thread_chat_sidebar_thread_id === chatThreadId();
 
-	// keep the branch chat in sync when switching branches
-	let lastBranchId = doc.branchId();
+	// keep the bookmark chat in sync when switching bookmarks
+	let lastChatThreadId = chatThreadId();
 	createEffect(() => {
-		const branchId = doc.branchId();
-		if (branchId === lastBranchId) return;
-		const previousBranchId = lastBranchId;
-		lastBranchId = branchId;
-		if (ch.thread_chat_sidebar_thread_id === previousBranchId) {
-			setCh("thread_chat_sidebar_thread_id", branchId);
+		const nextThreadId = chatThreadId();
+		if (nextThreadId === lastChatThreadId) return;
+		const previousThreadId = lastChatThreadId;
+		lastChatThreadId = nextThreadId;
+		if (ch.thread_chat_sidebar_thread_id === previousThreadId) {
+			setCh("thread_chat_sidebar_thread_id", nextThreadId);
 		}
 	});
 
@@ -395,73 +431,73 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 			<div class="menu-group">
 				<MenubarItem
 					button={
-						currentBranch()?.name ||
-						(currentBranch()?.default ? "main" : "unnamed")
+						currentBookmark()?.name ||
+						currentBookmark()?.auto_name ||
+						(isDefaultBookmark() ? "main" : "unnamed")
 					}
 				>
 					{(close) => (
 						<div style="display:flex">
 							<div class="document-branch-list">
 								<Search
-									placeholder="filter branches..."
+									placeholder="filter bookmarks..."
 									onInput={(input) => setFilterText(input)}
 									ref={(el) => queueMicrotask(() => el.focus())}
 								/>
 								<ul>
-									{/* Default branch */}
+									{/* Default bookmark */}
 									<li
 										class="default"
 										classList={{
-											selected: doc.branchId() === defaultBranchId(),
+											selected: isDefaultBookmark(),
 										}}
 										onClick={() => {
-											doc.setBranchId(defaultBranchId());
+											doc.setBookmarkId(defaultBookmarkId());
 											close();
 										}}
 									>
 										<button type="button" class="button">
 											<Icon src={icBranchDefault} />
 											<div class="info">
-												<div>default</div>
-												<div class="dim">the main/master/default branch</div>
+												<div>{defaultBookmark()?.name || "main"}</div>
+												<div class="dim">the default branch</div>
 											</div>
 										</button>
 									</li>
 									<For each={filteredBranches()}>
-										{(branch) => {
-											const creator = users.cache.get(branch.creator_id);
-											// TODO: use data attributes
+										{(bookmark) => {
+											const creator = users.cache.get(bookmark.creator_id);
 											const stateColor =
-												branch.state === "Active"
+												bookmark.state === "Active"
 													? "color: $color-green"
-													: branch.state === "Closed"
-														? "color: $color-warn"
-														: "color: $color-fg-500";
+													: "color: $color-fg-500";
 											return (
-												<li classList={{ private: branch.private }}>
+												<li classList={{ private: bookmark.private }}>
 													<button
 														type="button"
 														class="button"
 														onClick={() => {
-															doc.setBranchId(branch.id);
+															doc.setBookmarkId(bookmark.id);
 															close();
 														}}
 														classList={{
-															selected: doc.branchId() === branch.id,
+															selected: doc.bookmarkId() === bookmark.id,
 														}}
 													>
 														<Icon
-															src={branch.private ? icBranchPrivate : icBranch}
+															src={
+																bookmark.private ? icBranchPrivate : icBranch
+															}
 														/>
 														<div class="info">
 															<div>
-																{branch.name || "unnamed"}
-																{branch.private && (
+																{bookmarkLabel(bookmark)}
+																{bookmark.private && (
 																	<span class="dim"> (private)</span>
 																)}
 															</div>
 															<div class="dim" style={stateColor}>
-																{branch.state.toLowerCase()}
+																{bookmark.state.toLowerCase()}
 																{creator && (
 																	<>
 																		{" "}
@@ -472,8 +508,11 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 																		</b>
 																	</>
 																)}
-																{branch.created_at && (
-																	<> · {timeAgo(getDate(branch.created_at))}</>
+																{bookmark.created_at && (
+																	<>
+																		{" "}
+																		· {timeAgo(getDate(bookmark.created_at))}
+																	</>
 																)}
 															</div>
 														</div>
@@ -482,20 +521,67 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 											);
 										}}
 									</For>
+									<Show when={filteredPinned().length > 0}>
+										<li class="separator"></li>
+										<For each={filteredPinned()}>
+											{(pinned) => {
+												const creator = users.cache.get(pinned.creator_id);
+												return (
+													<li>
+														<button
+															type="button"
+															class="button"
+															onClick={() => {
+																doc.setBookmarkId(pinned.id);
+																close();
+															}}
+															classList={{
+																selected: doc.bookmarkId() === pinned.id,
+															}}
+														>
+															<Icon src={icPin} />
+															<div class="info">
+																<div>{bookmarkLabel(pinned)}</div>
+																<div class="dim">
+																	pinned
+																	{creator && (
+																		<>
+																			{" "}
+																			·{" "}
+																			<b>
+																				{creator.relationship.petname ||
+																					creator.name}
+																			</b>
+																		</>
+																	)}
+																	{pinned.created_at && (
+																		<>
+																			{" "}
+																			· {timeAgo(getDate(pinned.created_at))}
+																		</>
+																	)}
+																</div>
+															</div>
+														</button>
+													</li>
+												);
+											}}
+										</For>
+									</Show>
 									<li class="separator"></li>
 									<li class="new">
 										<button
 											type="button"
 											class="button"
 											onClick={() => {
-												handleNewBranch();
+												handleNewBookmark(false);
 												close();
 											}}
 										>
 											<Icon src={icBranchNew} />
 											<div class="info">
 												<div>New branch</div>
-												<div class="dim">Create a new branch</div>
+												<div class="dim">Fork a new collaborative branch</div>
 											</div>
 										</button>
 									</li>
@@ -504,7 +590,7 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 											type="button"
 											class="button"
 											onClick={() => {
-												handleNewPrivateBranch();
+												handleNewBookmark(true);
 												close();
 											}}
 										>
@@ -512,23 +598,57 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 											<div class="info">
 												<div>New private branch</div>
 												<div class="dim">
-													Create a new private branch only visible to you
+													Fork a private branch only visible to you
 												</div>
+											</div>
+										</button>
+									</li>
+									<li class="new">
+										<button
+											type="button"
+											class="button"
+											onClick={() => {
+												handlePinRevision();
+												close();
+											}}
+										>
+											<Icon src={icPin} />
+											<div class="info">
+												<div>Pin revision</div>
+												<div class="dim">Tag the current state of this branch</div>
 											</div>
 										</button>
 									</li>
 								</ul>
 							</div>
-							<Show when={currentBranch()?.parent_id}>
-								<div class="document-branch-actions">
-									<h3 class="dim header">actions</h3>
-									<ul>
+							<div class="document-branch-actions">
+								<h3 class="dim header">actions</h3>
+								<ul>
+									<Show when={isCurrentActive()}>
 										<li>
 											<button
 												type="button"
 												class="button"
 												onClick={() => {
-													handleSyncBranch();
+													handleCommit();
+													close();
+												}}
+											>
+												<Icon src={icCheck} />
+												<div class="info">
+													<div>commit</div>
+													<div class="dim">save recent edits to history</div>
+												</div>
+											</button>
+										</li>
+									</Show>
+									<Show when={!isDefaultBookmark() && isCurrentActive()}>
+										<li>
+											<button
+												type="button"
+												class="button"
+												onClick={() => {
+													handleSyncBookmark();
 													close();
 												}}
 											>
@@ -555,52 +675,65 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 												</div>
 											</button>
 										</li>
-										<li>
-											<button type="button" class="button">
-												<Icon src={icMergeCherrypick} />
-												<div class="info">
-													<div>cherry pick</div>
-													<div class="dim">merge specific changes</div>
-												</div>
-											</button>
-										</li>
+									</Show>
+									<Show when={currentBookmark()?.private}>
 										<li>
 											<button
 												type="button"
 												class="button"
 												onClick={() => {
-													handleDeleteBranch();
+													handleMakePublic();
+													close();
+												}}
+											>
+												<Icon src={icBranch} />
+												<div class="info">
+													<div>make public</div>
+													<div class="dim">allow others to see this branch</div>
+												</div>
+											</button>
+										</li>
+									</Show>
+									<Show when={!isDefaultBookmark()}>
+										<li>
+											<button
+												type="button"
+												class="button"
+												onClick={() => {
+													handleDeleteBookmark();
 													close();
 												}}
 											>
 												<Icon src={icDelete} />
 												<div class="info">
 													<div style="color: $color-warn">delete</div>
-													<div class="dim">permanently remove this branch</div>
+													<div class="dim">permanently remove this bookmark</div>
 												</div>
 											</button>
 										</li>
-									</ul>
-									<h3 class="dim header" style="margin-top: 8px;">
-										rename branch
-									</h3>
-									<ul>
-										<li>
-											<button
-												type="button"
-												class="button"
-												onClick={() => {
-													handleRenameBranch();
-													close();
-												}}
-											>
-												<Icon src={icRename} />
-												<div class="info">
-													<div>rename</div>
-													<div class="dim">change the name of this branch</div>
-												</div>
-											</button>
-										</li>
+									</Show>
+								</ul>
+								<h3 class="dim header" style="margin-top: 8px;">
+									rename bookmark
+								</h3>
+								<ul>
+									<li>
+										<button
+											type="button"
+											class="button"
+											onClick={() => {
+												handleRenameBookmark();
+												close();
+											}}
+										>
+											<Icon src={icRename} />
+											<div class="info">
+												<div>rename</div>
+												<div class="dim">change the name of this bookmark</div>
+											</div>
+										</button>
+									</li>
+									<Show when={!isDefaultBookmark()}>
 										<For each={suggestedRenames}>
 											{(name) => (
 												<li>
@@ -608,14 +741,12 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 														type="button"
 														class="button"
 														onClick={() => {
-															const branch = currentBranch();
-															if (branch) {
-																api.documentBranches.update(
-																	props.channel.id,
-																	branch.id,
-																	{
-																		name,
-																	},
+															const bookmark = currentBookmark();
+															if (bookmark) {
+																repos.updateBookmark(
+																	doc.repoId(),
+																	bookmark.id,
+																	{ name },
 																);
 															}
 															close();
@@ -624,15 +755,15 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 														<Icon src={icRename} />
 														<div class="info">
 															<div>{name}</div>
-															<div class="dim">use suggested branch name</div>
+															<div class="dim">use suggested name</div>
 														</div>
 													</button>
 												</li>
 											)}
 										</For>
-									</ul>
-								</div>
-							</Show>
+									</Show>
+								</ul>
+							</div>
 						</div>
 					)}
 				</MenubarItem>
@@ -835,7 +966,7 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 					onClick={() => {
 						setCh(
 							"thread_chat_sidebar_thread_id",
-							isChatOpen() ? undefined : doc.branchId(),
+							isChatOpen() ? undefined : chatThreadId(),
 						);
 					}}
 					ref={threadTooltip.content}
