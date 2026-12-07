@@ -127,17 +127,71 @@ export type ChannelPatch = components["schemas"]["ChannelPatch"] & {
 	/** @description threads pinned in this channel, in display order */
 	pinned_thread_ids?: string[] | null;
 };
+export type Document = components["schemas"]["Document"];
+export type DocumentKind = components["schemas"]["DocumentKind"];
+export type DocumentContent = components["schemas"]["DocumentContent"];
+export type DocumentContentPut = components["schemas"]["DocumentContentPut"];
+export type DocumentCrdtDiffParams =
+	components["schemas"]["DocumentCrdtDiffParams"];
+export type DocumentMediaAttach = components["schemas"]["DocumentMediaAttach"];
+export type ChannelDocument = components["schemas"]["ChannelDocument"];
+export type DocumentArchived = components["schemas"]["DocumentArchived"];
+export type DocumentPublished = components["schemas"]["DocumentPublished"];
+export type DocumentPatch = components["schemas"]["DocumentPatch"];
+export type Wiki = components["schemas"]["Wiki"];
+export type WikiPatch = components["schemas"]["WikiPatch"];
+export type WikiGraph = components["schemas"]["WikiGraph"];
+export type WikiGraphDocument = components["schemas"]["WikiGraphDocument"];
+export type WikiGraphQuery = components["schemas"]["WikiGraphQuery"];
+export type SyncSubscribeDocument =
+	components["schemas"]["SyncSubscribeDocument"];
+
+export type Repo = components["schemas"]["Repo"];
+export type RepoKind = components["schemas"]["RepoKind"];
+export type RepoOwner = components["schemas"]["RepoOwner"];
+export type RepoPatch = components["schemas"]["RepoPatch"];
+export type Bookmark = components["schemas"]["Bookmark"];
+export type BookmarkState = components["schemas"]["BookmarkState"];
+export type BookmarkListParams = components["schemas"]["BookmarkListParams"];
+export type BookmarkCreate = components["schemas"]["BookmarkCreate"];
+export type BookmarkSource = components["schemas"]["BookmarkSource"];
+export type BookmarkPatch = components["schemas"]["BookmarkPatch"];
+export type BookmarkSync = components["schemas"]["BookmarkSync"];
+export type BookmarkMerge = components["schemas"]["BookmarkMerge"];
+export type BookmarkFlush = components["schemas"]["BookmarkFlush"];
+export type RepoFile = components["schemas"]["File"];
+export type FileContent = components["schemas"]["FileContent"];
+export type FileContentCreate = components["schemas"]["FileContentCreate"];
+export type FileCreate = components["schemas"]["FileCreate"];
+export type FilePatch = components["schemas"]["FilePatch"];
+export type Change = components["schemas"]["Change"];
+export type ChangeSource = components["schemas"]["ChangeSource"];
+export type ChangeDetail = components["schemas"]["ChangeDetail"];
+export type ChangeFile = components["schemas"]["ChangeFile"];
+export type ChangeFileContent = components["schemas"]["ChangeFileContent"];
+export type ChangeGroup = components["schemas"]["ChangeGroup"];
+export type ChangeListParams = components["schemas"]["ChangeListParams"];
+export type HistoryParams = components["schemas"]["HistoryParams"];
 export type HistoryPagination = components["schemas"]["HistoryPagination"];
-export type DocumentBranchState = components["schemas"]["DocumentBranchState"];
-export type DocumentBranch = components["schemas"]["DocumentBranch"];
-export type DocumentBranchCreate =
-	components["schemas"]["DocumentBranchCreate"];
-export type DocumentBranchPatch = components["schemas"]["DocumentBranchPatch"];
-export type DocumentBranchMerge = components["schemas"]["DocumentBranchMerge"];
-export type DocumentTag = components["schemas"]["DocumentTag"];
-export type DocumentTagCreate = components["schemas"]["DocumentTagCreate"];
-export type DocumentTagPatch = components["schemas"]["DocumentTagPatch"];
-export type DocumentRevisionId = components["schemas"]["DocumentRevisionId"];
+export type MergeConflict = components["schemas"]["MergeConflict"];
+export type MergeSide = components["schemas"]["MergeSide"];
+export type MergeFileResolution = components["schemas"]["MergeFileResolution"];
+export type MergeFileState = components["schemas"]["MergeFileState"];
+
+export type DispatchRepo =
+	| { type: "RepoUpdate"; repo: Repo }
+	| { type: "BookmarkCreate"; bookmark: Bookmark }
+	| { type: "BookmarkUpdate"; bookmark: Bookmark }
+	| { type: "BookmarkDelete"; repo_id: string; bookmark_id: string }
+	| { type: "FileCreate"; repo_id: string; file: RepoFile }
+	| { type: "FileUpdate"; repo_id: string; file: RepoFile }
+	| {
+			type: "FileDelete";
+			repo_id: string;
+			bookmark_id: string;
+			file_id: string;
+	  }
+	| { type: "ChangeCreate"; change: Change };
 export type RepliesChildren = components["schemas"]["RepliesChildren"];
 export type RepliesMessage = components["schemas"]["RepliesMessage"];
 export type RepliesResponse = components["schemas"]["RepliesResponse"];

@@ -523,8 +523,7 @@ export type WebtransportClient = Client & {
 };
 
 export type DocumentOptions = StreamOptions & {
-	channel_id: string;
-	branch_id: string;
+	document_id: string;
 	state_vector?: string;
 };
 
@@ -929,8 +928,7 @@ export function createWebtransportClient(
 
 			stream.send({
 				type: "DocumentSubscribe",
-				channel_id: options.channel_id,
-				branch_id: options.branch_id,
+				document_id: options.document_id,
 				state_vector: options.state_vector,
 			});
 
