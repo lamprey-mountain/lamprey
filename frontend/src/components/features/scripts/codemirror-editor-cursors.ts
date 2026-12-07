@@ -70,21 +70,76 @@ class CursorWidget extends WidgetType {
 	}
 }
 
+export const cursorEffect = StateEffect.define<{
+	type: "update" | "remove";
+	userId: string;
+	name: string;
+	color: string;
+	cursor: any;
+}>();
+
+export const handleCodeMirrorPresence = (
+	view: EditorView,
+	msg: MessageSync,
+	documentId: string,
+	api: Api,
+) => {
+	if (msg.type === "DocumentPresenceRemove" && msg.document_id === documentId) {
+		view.dispatch({
+			effects: cursorEffect.of({
+				type: "remove",
+				userId: msg.user_id,
+				name: "",
+				color: "",
+				cursor: null,
+			}),
+		});
+		return;
+	}
+
+	if (msg.type === "DocumentPresence" && msg.document_id === documentId) {
+		const currentUser = api.users.cache.get("@self");
+		const selfId = currentUser?.id;
+		if (msg.user_id === selfId) return;
+
+		let cursor = null;
+		if (msg.cursor_head) {
+			try {
+				const head = Y.decodeRelativePosition(base64UrlDecode(msg.cursor_head));
+				const anchor = msg.cursor_tail
+					? Y.decodeRelativePosition(base64UrlDecode(msg.cursor_tail))
+					: head;
+				cursor = {
+					head: Y.relativePositionToJSON(head),
+					anchor: Y.relativePositionToJSON(anchor),
+				};
+			} catch (e) {
+				console.error("failed to decode cursor", e);
+			}
+		}
+
+		const user = api.users.cache.get(msg.user_id);
+		const name = user?.name || "Unknown";
+		const color = getColor(msg.user_id);
+
+		view.dispatch({
+			effects: cursorEffect.of({
+				type: cursor ? "update" : "remove",
+				userId: msg.user_id,
+				name,
+				color,
+				cursor,
+			}),
+		});
+	}
+};
+
 export const cursorPlugin = (
 	api: Api,
-	channelId: string,
-	redexId: string,
+	documentId: string,
 	ytext: Y.Text,
 	stream?: () => Stream | null,
 ) => {
-	const cursorEffect = StateEffect.define<{
-		type: "update" | "remove";
-		userId: string;
-		name: string;
-		color: string;
-		cursor: any;
-	}>();
-
 	const cursorState = StateField.define<Map<string, CursorData>>({
 		create() {
 			return new Map();
@@ -120,47 +175,7 @@ export const cursorPlugin = (
 
 				const onSync = (payload: [MessageSync, unknown]) => {
 					const [msg] = payload;
-					if (
-						msg.type === "DocumentPresence" &&
-						msg.channel_id === channelId &&
-						msg.branch_id === redexId
-					) {
-						const currentUser = api.users.cache.get("@self");
-						const selfId = currentUser?.id;
-						if (msg.user_id === selfId) return;
-
-						let cursor = null;
-						if (msg.cursor_head) {
-							try {
-								const head = Y.decodeRelativePosition(
-									base64UrlDecode(msg.cursor_head),
-								);
-								const anchor = msg.cursor_tail
-									? Y.decodeRelativePosition(base64UrlDecode(msg.cursor_tail))
-									: head;
-								cursor = {
-									head: Y.relativePositionToJSON(head),
-									anchor: Y.relativePositionToJSON(anchor),
-								};
-							} catch (e) {
-								console.error("failed to decode cursor", e);
-							}
-						}
-
-						const user = api.users.cache.get(msg.user_id);
-						const name = user?.name || "Unknown";
-						const color = getColor(msg.user_id);
-
-						view.dispatch({
-							effects: cursorEffect.of({
-								type: cursor ? "update" : "remove",
-								userId: msg.user_id,
-								name,
-								color,
-								cursor,
-							}),
-						});
-					}
+					handleCodeMirrorPresence(view, msg, documentId, api);
 				};
 
 				this.unsubscribe = api.events.on("sync", onSync);
@@ -193,9 +208,7 @@ export const cursorPlugin = (
 
 				const data: MessageClient = {
 					type: "DocumentPresence",
-					channel_id: channelId,
-					branch_id: redexId,
-					redex_id: redexId,
+					document_id: documentId,
 					cursor_head: headEnc,
 					cursor_tail: anchorEnc,
 				};

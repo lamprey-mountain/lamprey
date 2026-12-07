@@ -23,15 +23,20 @@ export const cursorPluginKey = new PluginKey("cursorPlugin");
 export const handleDocumentPresence = (
 	view: EditorView,
 	msg: MessageSync,
-	channelId: string,
-	branchId: string,
+	documentId: string,
 	api: Api,
 ) => {
-	if (
-		msg.type === "DocumentPresence" &&
-		msg.channel_id === channelId &&
-		msg.branch_id === branchId
-	) {
+	if (msg.type === "DocumentPresenceRemove" && msg.document_id === documentId) {
+		const tr = view.state.tr;
+		tr.setMeta(cursorPluginKey, {
+			type: "remove",
+			userId: msg.user_id,
+		});
+		view.dispatch(tr);
+		return;
+	}
+
+	if (msg.type === "DocumentPresence" && msg.document_id === documentId) {
 		const currentUser = api.users.cache.get("@self");
 		const selfId = currentUser?.id;
 		if (msg.user_id === selfId) return;
@@ -72,8 +77,7 @@ export const handleDocumentPresence = (
 
 export const cursorPlugin = (
 	api: Api,
-	channelId: string,
-	branchId: string,
+	documentId: string,
 	isSubscribed: () => boolean,
 	showCursors?: () => boolean,
 	getStream?: () => Stream | null,
@@ -201,7 +205,7 @@ export const cursorPlugin = (
 		view(view) {
 			const onSync = (payload: [MessageSync, unknown]) => {
 				const [msg] = payload;
-				handleDocumentPresence(view, msg, channelId, branchId, api);
+				handleDocumentPresence(view, msg, documentId, api);
 			};
 
 			const unsubscribe = api.events.on("sync", onSync);
@@ -237,8 +241,7 @@ export const cursorPlugin = (
 
 						const data = {
 							type: "DocumentPresence" as const,
-							channel_id: channelId,
-							branch_id: branchId,
+							document_id: documentId,
 							cursor_head: headEnc,
 							cursor_tail: anchorEnc,
 						};
