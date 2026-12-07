@@ -10,6 +10,7 @@ use crate::{
     },
 };
 
+pub mod commands;
 pub mod frontend;
 pub mod room_sidebar;
 
@@ -18,10 +19,14 @@ pub mod room_sidebar;
 #[derive(Default)]
 pub struct PreferencesGlobal {
     /// global notification config
+    // TODO: rename to notifications
     pub notifs: NotifsGlobal,
 
     /// global privacy settings
     pub privacy: PreferencesGlobalPrivacy,
+
+    /// custom slash commands
+    pub commands: PreferencesCommands,
 
     /// config specific to frontend
     pub frontend: frontend::PreferencesGlobalFrontend,
