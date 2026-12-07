@@ -64,6 +64,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/ack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ack bulk */
+        post: operations["ack_bulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/broadcast": {
         parameters: {
             query?: never;
@@ -419,3351 +436,6 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/auth/oauth/{provider}/redirect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Auth oauth redirect */
-        get: operations["auth_oauth_redirect"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/event": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Calendar event list user
-         * @description List all events the current user can see
-         */
-        get: operations["calendar_event_list_user"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar event list */
-        get: operations["calendar_event_list"];
-        put?: never;
-        /** Calendar event create */
-        post: operations["calendar_event_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar event get */
-        get: operations["calendar_event_get"];
-        put?: never;
-        post?: never;
-        /** Calendar event delete */
-        delete: operations["calendar_event_delete"];
-        options?: never;
-        head?: never;
-        /** Calendar event update */
-        patch: operations["calendar_event_update"];
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}/instance/{seq}/rsvp": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar instance RSVP list */
-        get: operations["calendar_instance_rsvp_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}/instance/{seq}/rsvp/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Calendar instance RSVP put */
-        put: operations["calendar_instance_rsvp_put"];
-        post?: never;
-        /** Calendar instance RSVP delete */
-        delete: operations["calendar_instance_rsvp_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}/overwrite": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar overwrite list */
-        get: operations["calendar_overwrite_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}/overwrite/{seq}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar overwrite get */
-        get: operations["calendar_overwrite_get"];
-        /**
-         * Calendar overwrite put
-         * @description Create or replace an overwrite for a calendar event
-         */
-        put: operations["calendar_overwrite_update"];
-        post?: never;
-        /** Calendar overwrite delete */
-        delete: operations["calendar_overwrite_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}/rsvp": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar event RSVP list */
-        get: operations["calendar_event_rsvp_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/calendar/{channel_id}/event/{event_id}/rsvp/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Calendar event RSVP get */
-        get: operations["calendar_event_rsvp_get"];
-        /** Calendar event RSVP put */
-        put: operations["calendar_event_rsvp_put"];
-        post?: never;
-        /** Calendar event RSVP delete */
-        delete: operations["calendar_event_rsvp_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/activity": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Thread activity */
-        get: operations["thread_activity"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/flume": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Flume create
-         * @description Create a live-updating message in a channel. Flumes allow real-time
-         *     content updates until committed.
-         */
-        post: operations["flume_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/flume/{message_id}/commit": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Flume commit
-         * @description Commit the flume content, creating a final message version. After commit,
-         *     no further updates can be applied to this flume.
-         */
-        put: operations["flume_commit"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/flume/{message_id}/delta": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Flume update
-         * @description Apply a patch to the flume's components. This can append, replace, update,
-         *     or delete components. The flume must be in the Live state.
-         */
-        patch: operations["flume_delta"];
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/flume/{message_id}/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Flume ping
-         * @description Keep a flume alive by resetting its autocommit timer. If no ping is
-         *     received within the autocommit window, the flume will be autocommitted.
-         */
-        post: operations["flume_ping"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/invite": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Invite list channel */
-        get: operations["invite_channel_list"];
-        put?: never;
-        /** Invite channel create */
-        post: operations["invite_channel_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/member/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Channel member search
-         * @description If this is a thread, search thread members. Otherwise, search all room members who can view this thread.
-         */
-        get: operations["channel_member_search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/message/{message_id}/reaction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /**
-         * Reaction remove all
-         * @description Remove all reactions from a message.
-         */
-        delete: operations["reaction_remove_all"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/message/{message_id}/reaction/{reaction_key}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Reaction list
-         * @description List message reactions for a specific emoji.
-         */
-        get: operations["reaction_list"];
-        put?: never;
-        post?: never;
-        /**
-         * Reaction remove emoji
-         * @description Remove all reactions of a specific emoji from a message.
-         */
-        delete: operations["reaction_remove_emoji"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/message/{message_id}/reaction/{reaction_key}/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Reaction add
-         * @description Add a reaction to a message.
-         */
-        put: operations["reaction_add"];
-        post?: never;
-        /**
-         * Reaction remove
-         * @description Remove a user's reaction from a message.
-         */
-        delete: operations["reaction_remove"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/message/{message_id}/thread": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Thread create from message */
-        post: operations["thread_create_from_message"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex list
-         * @description List scripts in a channel
-         */
-        get: operations["redex_list"];
-        put?: never;
-        /**
-         * Redex create
-         * @description Create a new redex in a channel
-         */
-        post: operations["redex_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex get
-         * @description Get a redex by ID
-         */
-        get: operations["redex_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Redex delete
-         * @description Delete a redex
-         */
-        delete: operations["redex_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Redex content update
-         * @description Update the content of a redex (creates a new version)
-         */
-        put: operations["redex_content_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex dependency graph
-         * @description Get the dependency graph for a redex
-         */
-        get: operations["redex_depends"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex dependency update
-         * @description Update redex dependencies, creates a new version
-         */
-        post: operations["redex_depends_update"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval list
-         * @description List evals for a redex
-         */
-        get: operations["redex_eval_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval get
-         * @description Get a specific eval
-         */
-        get: operations["redex_eval_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval log
-         * @description Get logs from a redex eval
-         */
-        get: operations["redex_eval_log"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex eval stop
-         * @description Stop a evalning redex
-         */
-        post: operations["redex_eval_stop"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/trigger": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex trigger
-         * @description Run a redex with a trigger input
-         */
-        post: operations["redex_trigger"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex version list
-         * @description Get version history for a redex
-         */
-        get: operations["redex_version_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex version get
-         * @description Get a specific redex version
-         */
-        get: operations["redex_version_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Redex version delete
-         * @description Delete a specific redex version
-         */
-        delete: operations["redex_version_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex version restore
-         * @description Restore a deleted redex version
-         */
-        post: operations["redex_version_restore"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/tag": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Tag list */
-        get: operations["tag_list"];
-        put?: never;
-        /** Tag create */
-        post: operations["tag_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/tag/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Tag search */
-        get: operations["tag_search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/tag/{tag_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Tag get */
-        get: operations["tag_get"];
-        put?: never;
-        post?: never;
-        /** Tag delete */
-        delete: operations["tag_delete"];
-        options?: never;
-        head?: never;
-        /** Tag update */
-        patch: operations["tag_update"];
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/thread": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Thread list */
-        get: operations["thread_list"];
-        put?: never;
-        /** Thread create */
-        post: operations["thread_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/thread.atom": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Thread list atom/rss (TODO)
-         * @description Get an atom or rss feed of threads for this channel
-         */
-        get: operations["thread_list_atom"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/thread/archived": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Thread list archived */
-        get: operations["thread_list_archived"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/thread/removed": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Thread list removed */
-        get: operations["thread_list_removed"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/webhook": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Webhook list thread */
-        get: operations["webhook_list_channel"];
-        put?: never;
-        /** Webhook create */
-        post: operations["webhook_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/debug/info": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Get server info
-         * @description in the future, this will become a stable route
-         */
-        get: operations["debug_info"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/debug/lookup-ip/{ip}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Look up IP metadata
-         * @description Get geolocation metadata about an ip address
-         */
-        get: operations["debug_lookup_ip"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/debug/panic": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Trigger a panic */
-        get: operations["debug_panic"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/debug/test-permissions": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Test permissions
-         * @description Get the resolved set of permissions for a user
-         */
-        post: operations["debug_test_permissions"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/debug/version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get server version */
-        get: operations["debug_version"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/doctor": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Check doctor
-         * @description what's wrong with this server and how do i fix it?
-         */
-        get: operations["debug_doctor"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Document branch list */
-        get: operations["document_branch_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Document branch get */
-        get: operations["document_branch_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Document branch update */
-        patch: operations["document_branch_update"];
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}/close": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Document branch close */
-        post: operations["document_branch_close"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Document content put
-         * @description Replace a document with serialized content. Creates a new revision.
-         */
-        put: operations["document_content_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}/crdt": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Document CRDT diff */
-        get: operations["document_crdt_diff"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /**
-         * Document CRDT apply
-         * @description Note: Uses base64-encoded update in JSON body since raw binary isn't supported
-         */
-        patch: operations["document_crdt_apply"];
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Document history
-         * @description Query edit history for a document
-         */
-        get: operations["document_history"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}/merge": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Document branch merge */
-        post: operations["document_branch_merge"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{branch_id}/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Document branch sync */
-        post: operations["document_branch_sync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/branch/{parent_id}/fork": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Document branch fork */
-        post: operations["document_branch_fork"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/media": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Document media attach
-         * @description Attach a piece of media to a document. This **MUST** be called when uploading media to a document, otherwise the media may be garbage collected.
-         *
-         *     Note that the current system is very dumb, and will only garbage collect media when the document is deleted.
-         *
-         *     In the future, document-media linking will be maintained automatically as the crdt is edited.
-         */
-        post: operations["document_media_attach"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/revision/{revision_id}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Document content get
-         * @description Get serialized document content
-         */
-        get: operations["document_content_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/tag": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Document tag list */
-        get: operations["document_tag_list"];
-        put?: never;
-        /** Document tag create */
-        post: operations["document_tag_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/document/{channel_id}/tag/{tag_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Document tag get */
-        get: operations["document_tag_get"];
-        put?: never;
-        post?: never;
-        /** Document tag delete */
-        delete: operations["document_tag_delete"];
-        options?: never;
-        head?: never;
-        /** Document tag update */
-        patch: operations["document_tag_update"];
-        trace?: never;
-    };
-    "/api/v1/emoji/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Emoji search
-         * @description Search for custom emoji.
-         */
-        get: operations["emoji_search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/emoji/{emoji_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Emoji lookup
-         * @description Get info about an emoji.
-         */
-        get: operations["emoji_lookup"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/health": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Check health
-         * @description is this server alive?
-         */
-        get: operations["debug_health"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/inbox": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Inbox get
-         * @description Query notifications
-         */
-        get: operations["inbox_get"];
-        put?: never;
-        /**
-         * Inbox post
-         * @description Create a reminder for later
-         */
-        post: operations["inbox_post"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/inbox/flush": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Inbox flush
-         * @description Deletes read notifications from the inbox
-         */
-        post: operations["inbox_flush"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/inbox/mark-read": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Inbox mark read */
-        post: operations["inbox_mark_read"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/inbox/mark-unread": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Inbox mark unread */
-        post: operations["inbox_mark_unread"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interaction": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Interaction create */
-        post: operations["interaction_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interaction/{interaction_id}/{token}/callback": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Interaction respond
-         * @description Respond to an interaction
-         */
-        post: operations["interaction_respond"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interaction/{interaction_id}/{token}/message": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Interaction message create
-         * @description Send another message (aka followup message)
-         */
-        post: operations["interaction_message_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/interaction/{interaction_id}/{token}/message/{message_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Interaction message get
-         * @description Get a message from an interaction
-         */
-        get: operations["interaction_message_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Interaction message delete
-         * @description Delete a message from an interaction
-         */
-        delete: operations["interaction_message_delete"];
-        options?: never;
-        head?: never;
-        /**
-         * Interaction message edit
-         * @description Edit a message from an interaction
-         */
-        patch: operations["interaction_message_edit"];
-        trace?: never;
-    };
-    "/api/v1/internal/rpc": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Internal rpc */
-        get: operations["internal_rpc"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/invite/{invite_code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Invite resolve */
-        get: operations["invite_resolve"];
-        put?: never;
-        /** Invite use */
-        post: operations["invite_use"];
-        /** Invite delete */
-        delete: operations["invite_delete"];
-        options?: never;
-        head?: never;
-        /** Invite update */
-        patch: operations["invite_update"];
-        trace?: never;
-    };
-    "/api/v1/media": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Media create */
-        post: operations["media_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/media/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Media search */
-        post: operations["media_search"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/media/{media_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Media get */
-        get: operations["media_get"];
-        put?: never;
-        post?: never;
-        /** Media delete */
-        delete: operations["media_delete"];
-        options?: never;
-        head?: never;
-        /** Media patch */
-        patch: operations["media_patch"];
-        trace?: never;
-    };
-    "/api/v1/media/{media_id}/clone": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Media clone */
-        post: operations["media_clone"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/media/{media_id}/done": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Media done */
-        put: operations["media_done"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/oauth/authorize": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Oauth info
-         * @description Fetch information about an OAuth application before authorization.
-         */
-        get: operations["oauth_info"];
-        put?: never;
-        /**
-         * Oauth authorize
-         * @description Grant an application access to some resources.
-         */
-        post: operations["oauth_authorize"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/oauth/introspect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Oauth introspect
-         * @description Validate an access token and retrieve its associated information and scopes.
-         */
-        post: operations["oauth_introspect"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/oauth/revoke": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Oauth revoke
-         * @description Invalidate an active access or refresh token, terminating the application's access.
-         */
-        post: operations["oauth_revoke"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/oauth/token": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Oauth token
-         * @description Exchange an authorization token for an access token.
-         */
-        post: operations["oauth_token"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/oauth/userinfo": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Oauth userinfo
-         * @description Retrieve profile information about the user currently authorized by an access token.
-         */
-        get: operations["oauth_userinfo"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Pack create */
-        post: operations["pack_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pack/{pack_id}/export": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pack export */
-        get: operations["pack_export"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pack/{pack_id}/import": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pack import
-         * @description adds all of the emoji in the pack to this room
-         */
-        post: operations["pack_import"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/pack/{pack_id}/upgrade": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Pack upgrade
-         * @description upgrade a room from `type = Pack` to `type = Default`
-         */
-        post: operations["pack_upgrade"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/preferences": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preferences global get */
-        get: operations["preferences_global_get"];
-        /** Preferences global put */
-        put: operations["preferences_global_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/preferences/channel/{channel_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preferences channel get */
-        get: operations["preferences_channel_get"];
-        /** Preferences channel put */
-        put: operations["preferences_channel_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/preferences/room/{room_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preferences room get */
-        get: operations["preferences_room_get"];
-        /** Preferences room put */
-        put: operations["preferences_room_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/preferences/user/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Preferences user get */
-        get: operations["preferences_user_get"];
-        /** Preferences user put */
-        put: operations["preferences_user_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/public/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Public channels list (TODO) */
-        get: operations["public_channels"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/public/rooms": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Public rooms list (TODO) */
-        get: operations["public_rooms"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/push": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Push get
-         * @description Get web push subscription for this session
-         */
-        get: operations["push_get"];
-        put?: never;
-        /**
-         * Push register
-         * @description Register web push for this session
-         */
-        post: operations["push_register"];
-        /**
-         * Push delete
-         * @description Remove web push for this session
-         */
-        delete: operations["push_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ready": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Check ready
-         * @description is this server ready to accept requests?
-         */
-        get: operations["debug_ready"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room-template": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Room template list
-         * @description List room templates that the current user has created
-         */
-        get: operations["room_template_list"];
-        put?: never;
-        /**
-         * Room template create
-         * @description Create a new room template from an existing room
-         */
-        post: operations["room_template_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room-template/{code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room template get */
-        get: operations["room_template_get"];
-        put?: never;
-        post?: never;
-        /** Room template delete */
-        delete: operations["room_template_delete"];
-        options?: never;
-        head?: never;
-        /** Room template edit */
-        patch: operations["room_template_edit"];
-        trace?: never;
-    };
-    "/api/v1/room-template/{code}/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Room template sync */
-        post: operations["room_template_sync"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/analytics/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room analytics channels */
-        get: operations["room_analytics_channels"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/analytics/invites": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room analytics invites */
-        get: operations["room_analytics_invites"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/analytics/members-count": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room analytics members count */
-        get: operations["room_analytics_members_count"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/analytics/members-join": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room analytics members join */
-        get: operations["room_analytics_members_join"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/analytics/members-leave": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room analytics members leave */
-        get: operations["room_analytics_members_leave"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/analytics/overview": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Room analytics overview
-         * @description Aggregate all stats from all channels
-         */
-        get: operations["room_analytics_overview"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/automod/rule": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Automod rule list */
-        get: operations["automod_rule_list"];
-        put?: never;
-        /** Automod rule create */
-        post: operations["automod_rule_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/automod/rule/test": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Automod rule test */
-        post: operations["automod_rule_test"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/automod/rule/{rule_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Automod rule get */
-        get: operations["automod_rule_get"];
-        put?: never;
-        post?: never;
-        /** Automod rule delete */
-        delete: operations["automod_rule_delete"];
-        options?: never;
-        head?: never;
-        /** Automod rule update */
-        patch: operations["automod_rule_update"];
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/ban": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room ban list */
-        get: operations["room_ban_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/ban/bulk": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Room ban bulk create */
-        post: operations["room_ban_bulk_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/ban/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room ban search */
-        get: operations["room_ban_search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/ban/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room ban get */
-        get: operations["room_ban_get"];
-        /** Room ban create */
-        put: operations["room_ban_create"];
-        post?: never;
-        /** Room ban delete */
-        delete: operations["room_ban_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/emoji": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Emoji list
-         * @description List custom emoji in a room.
-         */
-        get: operations["emoji_list"];
-        put?: never;
-        /**
-         * Emoji create
-         * @description Create a custom emoji.
-         */
-        post: operations["emoji_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/emoji/{emoji_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Emoji get
-         * @description Get a custom emoji.
-         */
-        get: operations["emoji_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Emoji delete
-         * @description Delete a custom emoji.
-         */
-        delete: operations["emoji_delete"];
-        options?: never;
-        head?: never;
-        /**
-         * Emoji update
-         * @description Edit a custom emoji.
-         */
-        patch: operations["emoji_update"];
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/invite": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Invite list room */
-        get: operations["invite_room_list"];
-        put?: never;
-        /** Invite create */
-        post: operations["invite_room_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room member list */
-        get: operations["room_member_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/member/search": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room member search */
-        get: operations["room_member_search"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/member/search/advanced": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Room member search advanced */
-        post: operations["room_member_search_advanced"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/member/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Room member get */
-        get: operations["room_member_get"];
-        /** Room member add */
-        put: operations["room_member_add"];
-        post?: never;
-        /** Room member delete */
-        delete: operations["room_member_delete"];
-        options?: never;
-        head?: never;
-        /** Room member update */
-        patch: operations["room_member_update"];
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/pack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pack room list */
-        get: operations["pack_room_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/pack/{pack_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pack room install */
-        get: operations["pack_room_install"];
-        put?: never;
-        post?: never;
-        /** Pack room uninstall */
-        delete: operations["pack_room_uninstall"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/prune/begin": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Room prune begin */
-        post: operations["room_prune_begin"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Report create room
-         * @description Create and send a report to the room admins/moderators
-         */
-        post: operations["report_create_room"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/role": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Role list */
-        get: operations["role_list"];
-        put?: never;
-        /** Role create */
-        post: operations["role_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Role reorder */
-        patch: operations["role_reorder"];
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/role/{role_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Role get */
-        get: operations["role_get"];
-        put?: never;
-        post?: never;
-        /** Role delete */
-        delete: operations["role_delete"];
-        options?: never;
-        head?: never;
-        /** Role update */
-        patch: operations["role_update"];
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/role/{role_id}/member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Role member list */
-        get: operations["role_member_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        /** Role member bulk patch */
-        patch: operations["role_member_bulk_patch"];
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/role/{role_id}/member/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Role member add */
-        put: operations["role_member_add"];
-        post?: never;
-        /** Role member remove */
-        delete: operations["role_member_remove"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/thread": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Thread list room
-         * @description List all active threads in a room
-         */
-        get: operations["thread_list_room"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/room/{room_id}/webhook": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Webhook list room */
-        get: operations["webhook_list_room"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/search/channels": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Search channels */
-        post: operations["search_channels"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/search/message": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Search messages */
-        post: operations["search_messages"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/search/room": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Search rooms */
-        post: operations["search_rooms"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/@self": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Server information */
-        get: operations["server_info"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/@self/moderation": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Server moderation */
-        get: operations["server_moderation"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/@self/voice": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Server voice */
-        get: operations["server_voice"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/invite": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Invite server list */
-        get: operations["invite_server_list"];
-        put?: never;
-        /** Invite server create */
-        post: operations["invite_server_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/report": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Report create server
-         * @description Create and send a report to the server operators
-         */
-        post: operations["report_create_server"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/{hostname}/connect": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Server connect
-         * @description Start receiving sync events from a remote server.
-         *
-         *     Servers should send attempt to reconnect on startup, since remote servers may stop sending events to unreachable servers.
-         */
-        post: operations["server_connect"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/{hostname}/keys": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Server keys get
-         * @description Get the signing keys of a server
-         */
-        get: operations["server_keys_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/{hostname}/ping": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Server ping
-         * @description Check if a server is alive.
-         */
-        post: operations["server_ping"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/server/{hostname}/sync": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Server sync handle
-         * @description Handle MessageSync events. Used to proxy events to connected clients.
-         */
-        post: operations["server_sync_handle"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/session": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Session list */
-        get: operations["session_list"];
-        put?: never;
-        /** Session create */
-        post: operations["session_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/session/@all": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** Session delete all */
-        delete: operations["session_delete_all"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/session/{session_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Session get */
-        get: operations["session_get"];
-        put?: never;
-        post?: never;
-        /** Session delete */
-        delete: operations["session_delete"];
-        options?: never;
-        head?: never;
-        /** Session update */
-        patch: operations["session_update"];
-        trace?: never;
-    };
-    "/api/v1/thread/{thread_id}/member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Thread member list */
-        get: operations["thread_member_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/thread/{thread_id}/member/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Thread member get */
-        get: operations["thread_member_get"];
-        /** Thread member add */
-        put: operations["thread_member_add"];
-        post?: never;
-        /** Thread member delete */
-        delete: operations["thread_member_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/@self/app/{app_id}/connection-metadata": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User connection metadata get */
-        get: operations["user_connection_metadata_get"];
-        /** User connection metadata put */
-        put: operations["user_connection_metadata_put"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/@self/dm/{target_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Dm get
-         * @description Get a direct message room.
-         */
-        get: operations["dm_get"];
-        put?: never;
-        /**
-         * Dm initialize
-         * @description Get or create a direct message thread.
-         *     use channel_create_dm
-         */
-        post: operations["dm_init"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/connection": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** User connection list */
-        get: operations["user_connection_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/connection/{app_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post?: never;
-        /** User connection delete */
-        delete: operations["user_connection_delete"];
-        options?: never;
-        head?: never;
-        /** User connection update */
-        patch: operations["user_connection_update"];
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/dm": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Dm list
-         * @description List direct message channels.
-         */
-        get: operations["dm_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/email": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Email list */
-        get: operations["email_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/email/{addr}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /** Email add */
-        put: operations["email_add"];
-        post?: never;
-        /** Email delete */
-        delete: operations["email_delete"];
-        options?: never;
-        head?: never;
-        /** Email update */
-        patch: operations["email_update"];
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/email/{addr}/resend-verification": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Email verification resend */
-        post: operations["email_verification_resend"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/email/{addr}/verify/{code}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Email verify */
-        post: operations["email_verification_finish"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/invite": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Invite user list */
-        get: operations["invite_user_list"];
-        put?: never;
-        /** Invite user create */
-        post: operations["invite_user_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/pack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pack user list */
-        get: operations["pack_user_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/user/{user_id}/pack/{pack_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Pack user install */
-        get: operations["pack_user_install"];
-        put?: never;
-        post?: never;
-        /** Pack user uninstall */
-        delete: operations["pack_user_uninstall"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/call": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Voice call get */
-        get: operations["voice_call_get"];
-        put?: never;
-        /** Voice call create */
-        post: operations["voice_call_create"];
-        /** Voice call delete */
-        delete: operations["voice_call_delete"];
-        options?: never;
-        head?: never;
-        /** Voice call patch */
-        patch: operations["voice_call_patch"];
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/member": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Voice state list
-         * @description list all voice states in this channel
-         */
-        get: operations["voice_state_list"];
-        put?: never;
-        post?: never;
-        /** Voice state disconnect all */
-        delete: operations["voice_state_disconnect_all"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/member/{user_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Voice state get */
-        get: operations["voice_state_get"];
-        put?: never;
-        post?: never;
-        /** Voice state disconnect */
-        delete: operations["voice_state_disconnect"];
-        options?: never;
-        head?: never;
-        /** Voice state patch */
-        patch: operations["voice_state_patch"];
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/member/{user_id}/move": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Voice state move */
-        post: operations["voice_state_move"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/move": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Voice state move bulk */
-        post: operations["voice_state_move_bulk"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/ring": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Voice ring start
-         * @description Notifies people in a dm/gdm that there's a call. There must be an active call.
-         */
-        post: operations["voice_ring_start"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/ring/eligibility": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Voice ring eligibility
-         * @description check if this channel can be rung
-         */
-        get: operations["voice_ring_eligibility"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/voice/{channel_id}/ring/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Voice ring stop
-         * @description stop ringing channel participants
-         */
-        post: operations["voice_ring_stop"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhook/{webhook_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Webhook get */
-        get: operations["webhook_get"];
-        put?: never;
-        post?: never;
-        /** Webhook delete */
-        delete: operations["webhook_delete"];
-        options?: never;
-        head?: never;
-        /** Webhook update */
-        patch: operations["webhook_update"];
-        trace?: never;
-    };
-    "/api/v1/webhook/{webhook_id}/{token}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Webhook get with token */
-        get: operations["webhook_get_with_token"];
-        put?: never;
-        /** Webhook execute */
-        post: operations["webhook_execute"];
-        /** Webhook delete with token */
-        delete: operations["webhook_delete_with_token"];
-        options?: never;
-        head?: never;
-        /** Webhook update with token */
-        patch: operations["webhook_update_with_token"];
-        trace?: never;
-    };
-    "/api/v1/webhook/{webhook_id}/{token}/discord": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Webhook execute discord */
-        post: operations["webhook_execute_discord"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhook/{webhook_id}/{token}/github": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Webhook execute github (WIP) */
-        post: operations["webhook_execute_github"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhook/{webhook_id}/{token}/message/{message_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Webhook get message */
-        get: operations["webhook_message_get"];
-        put?: never;
-        post?: never;
-        /** Webhook delete message */
-        delete: operations["webhook_message_delete"];
-        options?: never;
-        head?: never;
-        /** Webhook edit message (TODO) */
-        patch: operations["webhook_message_edit"];
-        trace?: never;
-    };
-    "/api/v1/webhook/{webhook_id}/{token}/slack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Webhook execute slack (TODO) */
-        post: operations["webhook_execute_slack"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wiki/{channel_id}/graph": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Wiki graph (WIP)
-         * @description Query links between documents in this wiki
-         */
-        get: operations["wiki_graph"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/wiki/{channel_id}/history": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Wiki history
-         * @description Query edit history for all documents in this wiki
-         */
-        get: operations["wiki_history"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/.well-known/lamprey-mountain": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /** Get well known */
-        get: operations["well_known"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/ack": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Ack bulk */
-        post: operations["ack_bulk"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
     "/api/v1/auth/captcha": {
         parameters: {
             query?: never;
@@ -3891,6 +563,23 @@ export interface paths {
          * @description Remove an oauth provider
          */
         delete: operations["auth_oauth_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/oauth/{provider}/redirect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Auth oauth redirect */
+        get: operations["auth_oauth_redirect"];
+        put?: never;
+        post?: never;
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -4275,6 +964,173 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/calendar/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Calendar event list user
+         * @description List all events the current user can see
+         */
+        get: operations["calendar_event_list_user"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar event list */
+        get: operations["calendar_event_list"];
+        put?: never;
+        /** Calendar event create */
+        post: operations["calendar_event_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar event get */
+        get: operations["calendar_event_get"];
+        put?: never;
+        post?: never;
+        /** Calendar event delete */
+        delete: operations["calendar_event_delete"];
+        options?: never;
+        head?: never;
+        /** Calendar event update */
+        patch: operations["calendar_event_update"];
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}/instance/{seq}/rsvp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar instance RSVP list */
+        get: operations["calendar_instance_rsvp_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}/instance/{seq}/rsvp/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Calendar instance RSVP put */
+        put: operations["calendar_instance_rsvp_put"];
+        post?: never;
+        /** Calendar instance RSVP delete */
+        delete: operations["calendar_instance_rsvp_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}/overwrite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar overwrite list */
+        get: operations["calendar_overwrite_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}/overwrite/{seq}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar overwrite get */
+        get: operations["calendar_overwrite_get"];
+        /**
+         * Calendar overwrite put
+         * @description Create or replace an overwrite for a calendar event
+         */
+        put: operations["calendar_overwrite_update"];
+        post?: never;
+        /** Calendar overwrite delete */
+        delete: operations["calendar_overwrite_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}/rsvp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar event RSVP list */
+        get: operations["calendar_event_rsvp_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/calendar/{channel_id}/event/{event_id}/rsvp/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Calendar event RSVP get */
+        get: operations["calendar_event_rsvp_get"];
+        /** Calendar event RSVP put */
+        put: operations["calendar_event_rsvp_put"];
+        post?: never;
+        /** Calendar event RSVP delete */
+        delete: operations["calendar_event_rsvp_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channel": {
         parameters: {
             query?: never;
@@ -4333,6 +1189,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channel/{channel_id}/activity": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thread activity */
+        get: operations["thread_activity"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channel/{channel_id}/context/{message_id}": {
         parameters: {
             query?: never;
@@ -4345,6 +1218,154 @@ export interface paths {
          * @description More efficient than calling List messages twice
          */
         get: operations["message_context"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/flume": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flume create
+         * @description Create a live-updating message in a channel. Flumes allow real-time
+         *     content updates until committed.
+         */
+        post: operations["flume_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/flume/{message_id}/commit": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Flume commit
+         * @description Commit the flume content, creating a final message version. After commit,
+         *     no further updates can be applied to this flume.
+         */
+        put: operations["flume_commit"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/flume/{message_id}/delta": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Flume update
+         * @description Apply a patch to the flume's components. This can append, replace, update,
+         *     or delete components. The flume must be in the Live state.
+         */
+        patch: operations["flume_delta"];
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/flume/{message_id}/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Flume ping
+         * @description Keep a flume alive by resetting its autocommit timer. If no ping is
+         *     received within the autocommit window, the flume will be autocommitted.
+         */
+        post: operations["flume_ping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Channel hide dm
+         * @description Hide a direct message channel from the dm list. It will be shown again when
+         *     a message is sent, when it's searched for, or when a dm is started with the
+         *     other user.
+         */
+        put: operations["dm_hide"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite list channel */
+        get: operations["invite_channel_list"];
+        put?: never;
+        /** Invite channel create */
+        post: operations["invite_channel_create"];
+        /**
+         * Invite channel delete all
+         * @description Delete all invites that go to a channel
+         */
+        delete: operations["invite_channel_delete_all"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/member/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Channel member search
+         * @description If this is a thread, search thread members. Otherwise, search all room members who can view this thread.
+         */
+        get: operations["channel_member_search"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4478,6 +1499,91 @@ export interface paths {
         head?: never;
         /** Message edit */
         patch: operations["message_edit"];
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/message/{message_id}/reaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Reaction remove all
+         * @description Remove all reactions from a message.
+         */
+        delete: operations["reaction_remove_all"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/message/{message_id}/reaction/{reaction_key}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Reaction list
+         * @description List message reactions for a specific emoji.
+         */
+        get: operations["reaction_list"];
+        put?: never;
+        post?: never;
+        /**
+         * Reaction remove emoji
+         * @description Remove all reactions of a specific emoji from a message.
+         */
+        delete: operations["reaction_remove_emoji"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/message/{message_id}/reaction/{reaction_key}/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Reaction add
+         * @description Add a reaction to a message.
+         */
+        put: operations["reaction_add"];
+        post?: never;
+        /**
+         * Reaction remove
+         * @description Remove a user's reaction from a message.
+         */
+        delete: operations["reaction_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/message/{message_id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Thread create from message */
+        post: operations["thread_create_from_message"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/v1/channel/{channel_id}/message/{message_id}/version": {
@@ -4657,6 +1763,278 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channel/{channel_id}/redex": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex list
+         * @description List scripts in a channel
+         */
+        get: operations["redex_list"];
+        put?: never;
+        /**
+         * Redex create
+         * @description Create a new redex in a channel
+         */
+        post: operations["redex_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex get
+         * @description Get a redex by ID
+         */
+        get: operations["redex_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Redex delete
+         * @description Delete a redex
+         */
+        delete: operations["redex_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Redex content update
+         * @description Update the content of a redex (creates a new version)
+         */
+        put: operations["redex_content_update"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex dependency graph
+         * @description Get the dependency graph for a redex
+         */
+        get: operations["redex_depends"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends/update": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redex dependency update
+         * @description Update redex dependencies, creates a new version
+         */
+        post: operations["redex_depends_update"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex eval list
+         * @description List evals for a redex
+         */
+        get: operations["redex_eval_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex eval get
+         * @description Get a specific eval
+         */
+        get: operations["redex_eval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex eval log
+         * @description Get logs from a redex eval
+         */
+        get: operations["redex_eval_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redex eval stop
+         * @description Stop a evalning redex
+         */
+        post: operations["redex_eval_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redex trigger
+         * @description Run a redex with a trigger input
+         */
+        post: operations["redex_trigger"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex version list
+         * @description Get version history for a redex
+         */
+        get: operations["redex_version_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex version get
+         * @description Get a specific redex version
+         */
+        get: operations["redex_version_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Redex version delete
+         * @description Delete a specific redex version
+         */
+        delete: operations["redex_version_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redex version restore
+         * @description Restore a deleted redex version
+         */
+        post: operations["redex_version_restore"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/channel/{channel_id}/remove": {
         parameters: {
             query?: never;
@@ -4701,6 +2079,152 @@ export interface paths {
         };
         /** Message reply list */
         get: operations["message_reply_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/tag": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tag list */
+        get: operations["tag_list"];
+        put?: never;
+        /** Tag create */
+        post: operations["tag_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/tag/query": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Tag query
+         * @description Query a list of ids to full Tag objects
+         */
+        post: operations["tag_query"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/tag/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tag search */
+        get: operations["tag_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/tag/{tag_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Tag get */
+        get: operations["tag_get"];
+        put?: never;
+        post?: never;
+        /** Tag delete */
+        delete: operations["tag_delete"];
+        options?: never;
+        head?: never;
+        /** Tag update */
+        patch: operations["tag_update"];
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thread list */
+        get: operations["thread_list"];
+        put?: never;
+        /** Thread create */
+        post: operations["thread_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/thread.atom": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thread list atom/rss (TODO)
+         * @description Get an atom or rss feed of threads for this channel
+         */
+        get: operations["thread_list_atom"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/thread/archived": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thread list archived */
+        get: operations["thread_list_archived"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/thread/removed": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thread list removed */
+        get: operations["thread_list_removed"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4766,6 +2290,271 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/channel/{channel_id}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Webhook list channel */
+        get: operations["webhook_list_channel"];
+        put?: never;
+        /** Webhook create */
+        post: operations["webhook_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debug/info": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get server info
+         * @description in the future, this will become a stable route
+         */
+        get: operations["debug_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debug/lookup-ip/{ip}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Look up IP metadata
+         * @description Get geolocation metadata about an ip address
+         */
+        get: operations["debug_lookup_ip"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debug/panic": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Trigger a panic */
+        get: operations["debug_panic"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debug/test-permissions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Test permissions
+         * @description Get the resolved set of permissions for a user
+         */
+        post: operations["debug_test_permissions"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/debug/version": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get server version */
+        get: operations["debug_version"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/doctor": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check doctor
+         * @description what's wrong with this server and how do i fix it?
+         */
+        get: operations["debug_doctor"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document/{document_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Document get
+         * @description Get metadata for a live CRDT document
+         */
+        get: operations["document_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document/{document_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Document content get
+         * @description Get serialized live document content
+         */
+        get: operations["document_content_get"];
+        /**
+         * Document content put
+         * @description Replace live document content with serialized content
+         */
+        put: operations["document_content_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/document/{document_id}/crdt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Document CRDT diff
+         * @description Get a binary yrs diff from an optional state vector.
+         *     If `sv` is omitted, returns the full document state.
+         */
+        get: operations["document_crdt_diff"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Document CRDT apply
+         * @description Apply a raw binary yrs update to a live document
+         */
+        patch: operations["document_crdt_apply"];
+        trace?: never;
+    };
+    "/api/v1/document/{document_id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Document media attach
+         * @description Attach a piece of media to a document.
+         *     Media is linked to the owning repo so it survives bookmark merges.
+         *
+         *     This **MUST** be called when uploading media to a prose document,
+         *     otherwise the media may be garbage collected.
+         */
+        post: operations["document_media_attach"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emoji/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Emoji search
+         * @description Search for custom emoji.
+         */
+        get: operations["emoji_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/emoji/{emoji_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Emoji lookup
+         * @description Get info about an emoji.
+         */
+        get: operations["emoji_lookup"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/harvest/{harvest_id}": {
         parameters: {
             query?: never;
@@ -4775,6 +2564,1039 @@ export interface paths {
         };
         /** Harvest get */
         get: operations["harvest_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/health": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check health
+         * @description is this server alive?
+         */
+        get: operations["debug_health"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Inbox get
+         * @description Query notifications
+         */
+        get: operations["inbox_get"];
+        put?: never;
+        /**
+         * Inbox post
+         * @description Create a reminder for later
+         */
+        post: operations["inbox_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/flush": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Inbox flush
+         * @description Deletes read notifications from the inbox
+         */
+        post: operations["inbox_flush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/mark-read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inbox mark read */
+        post: operations["inbox_mark_read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/inbox/mark-unread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Inbox mark unread */
+        post: operations["inbox_mark_unread"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interaction": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Interaction create */
+        post: operations["interaction_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interaction/{interaction_id}/{token}/callback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Interaction respond
+         * @description Respond to an interaction
+         */
+        post: operations["interaction_respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interaction/{interaction_id}/{token}/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Interaction message create
+         * @description Send another message (aka followup message)
+         */
+        post: operations["interaction_message_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/interaction/{interaction_id}/{token}/message/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Interaction message get
+         * @description Get a message from an interaction
+         */
+        get: operations["interaction_message_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Interaction message delete
+         * @description Delete a message from an interaction
+         */
+        delete: operations["interaction_message_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Interaction message edit
+         * @description Edit a message from an interaction
+         */
+        patch: operations["interaction_message_edit"];
+        trace?: never;
+    };
+    "/api/v1/internal/media-upload/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        /**
+         * Media upload check (internal)
+         * @description Get headers useful for resuming an upload.
+         */
+        head: operations["media_check"];
+        /**
+         * Media upload (internal)
+         * @description Upload a chunk of a piece of media.
+         *
+         *     Always returns immediately, but will automatically begin processing media in
+         *     the background.
+         */
+        patch: operations["media_upload"];
+        trace?: never;
+    };
+    "/api/v1/internal/rpc": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Internal rpc */
+        get: operations["internal_rpc"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invite/{invite_code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite resolve */
+        get: operations["invite_resolve"];
+        put?: never;
+        /** Invite use */
+        post: operations["invite_use"];
+        /** Invite delete */
+        delete: operations["invite_delete"];
+        options?: never;
+        head?: never;
+        /** Invite update */
+        patch: operations["invite_update"];
+        trace?: never;
+    };
+    "/api/v1/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Media create */
+        post: operations["media_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Media search */
+        post: operations["media_search"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Media get */
+        get: operations["media_get"];
+        put?: never;
+        post?: never;
+        /** Media delete */
+        delete: operations["media_delete"];
+        options?: never;
+        head?: never;
+        /** Media patch */
+        patch: operations["media_patch"];
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}/clone": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Media clone */
+        post: operations["media_clone"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}/done": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Media done */
+        put: operations["media_done"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/media/{media_id}/quarantine": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Media quarantine */
+        post: operations["media_quarantine"];
+        /** Media unquarantine */
+        delete: operations["media_unquarantine"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Oauth info
+         * @description Fetch information about an OAuth application before authorization.
+         */
+        get: operations["oauth_info"];
+        put?: never;
+        /**
+         * Oauth authorize
+         * @description Grant an application access to some resources.
+         */
+        post: operations["oauth_authorize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/device": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Oauth device info
+         * @description Fetch information about a pending device authorization.
+         */
+        get: operations["oauth_device_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/device/authorize": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oauth device authorize
+         * @description Approve or deny a pending device authorization.
+         */
+        post: operations["oauth_device_authorize"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/device/start": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oauth device authorization
+         * @description Start the device authorization flow.
+         */
+        post: operations["oauth_device_authorization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/introspect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oauth introspect
+         * @description Validate an access token and retrieve its associated information and scopes.
+         */
+        post: operations["oauth_introspect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/register": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oauth register
+         * @description Register a new OAuth client (RFC 7591).
+         */
+        post: operations["oauth_register"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/revoke": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oauth revoke
+         * @description Invalidate an active access or refresh token, terminating the application's access.
+         */
+        post: operations["oauth_revoke"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Oauth token
+         * @description Exchange an authorization token for an access token.
+         */
+        post: operations["oauth_token"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/oauth/userinfo": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Oauth userinfo
+         * @description Retrieve profile information about the user currently authorized by an access token.
+         */
+        get: operations["oauth_userinfo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Pack create */
+        post: operations["pack_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pack/{pack_id}/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pack export */
+        get: operations["pack_export"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pack/{pack_id}/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pack import
+         * @description adds all of the emoji in the pack to this room
+         */
+        post: operations["pack_import"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/pack/{pack_id}/upgrade": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pack upgrade
+         * @description upgrade a room from `type = Pack` to `type = Default`
+         */
+        post: operations["pack_upgrade"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preferences": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences global get */
+        get: operations["preferences_global_get"];
+        /** Preferences global put */
+        put: operations["preferences_global_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preferences/channel/{channel_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences channel get */
+        get: operations["preferences_channel_get"];
+        /** Preferences channel put */
+        put: operations["preferences_channel_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preferences/room/{room_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences room get */
+        get: operations["preferences_room_get"];
+        /** Preferences room put */
+        put: operations["preferences_room_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/preferences/user/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Preferences user get */
+        get: operations["preferences_user_get"];
+        /** Preferences user put */
+        put: operations["preferences_user_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public channels list (TODO) */
+        get: operations["public_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/public/rooms": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Public rooms list (TODO) */
+        get: operations["public_rooms"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Push get
+         * @description Get web push subscription for this session
+         */
+        get: operations["push_get"];
+        put?: never;
+        /**
+         * Push register
+         * @description Register web push for this session
+         */
+        post: operations["push_register"];
+        /**
+         * Push delete
+         * @description Remove web push for this session
+         */
+        delete: operations["push_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/ready": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Check ready
+         * @description is this server ready to accept requests?
+         */
+        get: operations["debug_ready"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo get
+         * @description Get metadata for a version-controlled repo
+         */
+        get: operations["repo_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Repo update
+         * @description Update repo settings such as `default_bookmark_id`.
+         */
+        patch: operations["repo_update"];
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo bookmark list
+         * @description List bookmarks in a repo, including active branches, merged branches, and
+         *     pinned tags.
+         */
+        get: operations["repo_bookmark_list"];
+        put?: never;
+        /**
+         * Repo bookmark create
+         * @description Fork a live `Active` bookmark OR create a `Pinned` milestone/tag pointing at
+         *     a Change
+         */
+        post: operations["repo_bookmark_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark/{bookmark_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Repo bookmark get */
+        get: operations["repo_bookmark_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Repo bookmark delete
+         * @description Delete a non-default bookmark. Any live working documents owned by this
+         *     bookmark are marked read-only.
+         */
+        delete: operations["repo_bookmark_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Repo bookmark update
+         * @description Update bookmark metadata (`name`, `auto_name`, `description`,
+         *     `auto_description`, `private: false`). Also supports updating
+         *     `entrypoint_id` while the bookmark is `Active`.
+         */
+        patch: operations["repo_bookmark_update"];
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark/{bookmark_id}/file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo file list
+         * @description List hierarchical file inodes inside a bookmark.
+         *     Only available for `RepoKind::Files` repos.
+         */
+        get: operations["repo_file_list"];
+        put?: never;
+        /**
+         * Repo file create
+         * @description Create a file or directory inode in an `Active` bookmark
+         */
+        post: operations["repo_file_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark/{bookmark_id}/file/{file_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Repo file delete
+         * @description Delete an inode and any descendants from an `Active` bookmark.
+         */
+        delete: operations["repo_file_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Repo file update
+         * @description Move, rename, or replace the content of an inode in an `Active` bookmark.
+         */
+        patch: operations["repo_file_update"];
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark/{bookmark_id}/flush": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repo bookmark flush
+         * @description Explicitly flush live edits on a bookmark into a `Manual` immutable Change
+         */
+        post: operations["repo_bookmark_flush"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark/{bookmark_id}/merge": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repo bookmark merge
+         * @description Merge this bookmark into its parent or specified target bookmark and mark
+         *     it `Merged`.
+         */
+        post: operations["repo_bookmark_merge"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/bookmark/{bookmark_id}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Repo bookmark sync
+         * @description Pull changes from the parent or specified bookmark into this bookmark.
+         */
+        post: operations["repo_bookmark_sync"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/change": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo change list
+         * @description List raw immutable changes for a repo.
+         */
+        get: operations["repo_change_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/change/{change_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo change get
+         * @description Get an immutable Change including its frozen file tree
+         */
+        get: operations["repo_change_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/change/{change_id}/file/{file_id}/content": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo change file content
+         * @description Read frozen serialized content of a document file at an immutable Change
+         */
+        get: operations["repo_change_file_content"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/repo/{repo_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Repo history
+         * @description Paginated immutable change history for a repo.
+         *     Changes are dynamically grouped or split via query parameters.
+         */
+        get: operations["repo_history"];
         put?: never;
         post?: never;
         delete?: never;
@@ -4798,6 +3620,66 @@ export interface paths {
         put?: never;
         /** Room create */
         post: operations["room_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room-template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Room template list
+         * @description List room templates that the current user has created
+         */
+        get: operations["room_template_list"];
+        put?: never;
+        /**
+         * Room template create
+         * @description Create a new room template from an existing room
+         */
+        post: operations["room_template_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room-template/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room template get */
+        get: operations["room_template_get"];
+        put?: never;
+        post?: never;
+        /** Room template delete */
+        delete: operations["room_template_delete"];
+        options?: never;
+        head?: never;
+        /** Room template edit */
+        patch: operations["room_template_edit"];
+        trace?: never;
+    };
+    "/api/v1/room-template/{code}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Room template sync */
+        post: operations["room_template_sync"];
         delete?: never;
         options?: never;
         head?: never;
@@ -4860,6 +3742,111 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/room/{room_id}/analytics/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room analytics channels */
+        get: operations["room_analytics_channels"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/analytics/invites": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room analytics invites */
+        get: operations["room_analytics_invites"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/analytics/members-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room analytics members count */
+        get: operations["room_analytics_members_count"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/analytics/members-join": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room analytics members join */
+        get: operations["room_analytics_members_join"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/analytics/members-leave": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room analytics members leave */
+        get: operations["room_analytics_members_leave"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/analytics/overview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Room analytics overview
+         * @description Aggregate all stats from all channels
+         */
+        get: operations["room_analytics_overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/room/{room_id}/audit-logs": {
         parameters: {
             query?: never;
@@ -4872,6 +3859,130 @@ export interface paths {
         put?: never;
         post?: never;
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/automod/rule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Automod rule list */
+        get: operations["automod_rule_list"];
+        put?: never;
+        /** Automod rule create */
+        post: operations["automod_rule_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/automod/rule/test": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Automod rule test */
+        post: operations["automod_rule_test"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/automod/rule/{rule_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Automod rule get */
+        get: operations["automod_rule_get"];
+        put?: never;
+        post?: never;
+        /** Automod rule delete */
+        delete: operations["automod_rule_delete"];
+        options?: never;
+        head?: never;
+        /** Automod rule update */
+        patch: operations["automod_rule_update"];
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/ban": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room ban list */
+        get: operations["room_ban_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/ban/bulk": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Room ban bulk create */
+        post: operations["room_ban_bulk_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/ban/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room ban search */
+        get: operations["room_ban_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/ban/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room ban get */
+        get: operations["room_ban_get"];
+        /** Room ban create */
+        put: operations["room_ban_create"];
+        post?: never;
+        /** Room ban delete */
+        delete: operations["room_ban_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -4920,6 +4031,58 @@ export interface paths {
         options?: never;
         head?: never;
         patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/emoji": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Emoji list
+         * @description List custom emoji in a room.
+         */
+        get: operations["emoji_list"];
+        put?: never;
+        /**
+         * Emoji create
+         * @description Create a custom emoji.
+         */
+        post: operations["emoji_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/emoji/{emoji_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Emoji get
+         * @description Get a custom emoji.
+         */
+        get: operations["emoji_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Emoji delete
+         * @description Delete a custom emoji.
+         */
+        delete: operations["emoji_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Emoji update
+         * @description Edit a custom emoji.
+         */
+        patch: operations["emoji_update"];
         trace?: never;
     };
     "/api/v1/room/{room_id}/feature/{feature}": {
@@ -4978,6 +4141,151 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/room/{room_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite list room */
+        get: operations["invite_room_list"];
+        put?: never;
+        /** Invite create */
+        post: operations["invite_room_create"];
+        /**
+         * Invite room delete all
+         * @description Delete all invites that go to a room
+         */
+        delete: operations["invite_room_delete_all"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room member list */
+        get: operations["room_member_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/member/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room member search */
+        get: operations["room_member_search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/member/search/advanced": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Room member search advanced */
+        post: operations["room_member_search_advanced"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/member/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Room member get */
+        get: operations["room_member_get"];
+        /** Room member add */
+        put: operations["room_member_add"];
+        post?: never;
+        /** Room member delete */
+        delete: operations["room_member_delete"];
+        options?: never;
+        head?: never;
+        /** Room member update */
+        patch: operations["room_member_update"];
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pack room list */
+        get: operations["pack_room_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/pack/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pack room install */
+        get: operations["pack_room_install"];
+        put?: never;
+        post?: never;
+        /** Pack room uninstall */
+        delete: operations["pack_room_uninstall"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/prune/begin": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Room prune begin */
+        post: operations["room_prune_begin"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/room/{room_id}/quarantine": {
         parameters: {
             query?: never;
@@ -4996,6 +4304,100 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/room/{room_id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report create room
+         * @description Create and send a report to the room admins/moderators
+         */
+        post: operations["report_create_room"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/role": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Role list */
+        get: operations["role_list"];
+        put?: never;
+        /** Role create */
+        post: operations["role_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Role reorder */
+        patch: operations["role_reorder"];
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/role/{role_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Role get */
+        get: operations["role_get"];
+        put?: never;
+        post?: never;
+        /** Role delete */
+        delete: operations["role_delete"];
+        options?: never;
+        head?: never;
+        /** Role update */
+        patch: operations["role_update"];
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/role/{role_id}/member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Role member list */
+        get: operations["role_member_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Role member bulk patch */
+        patch: operations["role_member_bulk_patch"];
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/role/{role_id}/member/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Role member add */
+        put: operations["role_member_add"];
+        post?: never;
+        /** Role member remove */
+        delete: operations["role_member_remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/room/{room_id}/security": {
         parameters: {
             query?: never;
@@ -5006,6 +4408,26 @@ export interface paths {
         get?: never;
         /** Room security set */
         put: operations["room_security_set"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/thread": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Thread list room
+         * @description List all active threads in a room
+         */
+        get: operations["thread_list_room"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -5042,6 +4464,335 @@ export interface paths {
         /** Room undelete */
         post: operations["room_undelete"];
         delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/room/{room_id}/webhook": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Webhook list room */
+        get: operations["webhook_list_room"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/channels": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search channels */
+        post: operations["search_channels"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/message": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search messages */
+        post: operations["search_messages"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/search/room": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Search rooms */
+        post: operations["search_rooms"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/@self": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server information */
+        get: operations["server_info"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/@self/moderation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server moderation */
+        get: operations["server_moderation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/@self/voice": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Server voice */
+        get: operations["server_voice"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite server list */
+        get: operations["invite_server_list"];
+        put?: never;
+        /** Invite server create */
+        post: operations["invite_server_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Report create server
+         * @description Create and send a report to the server operators
+         */
+        post: operations["report_create_server"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/{hostname}/connect": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Server connect
+         * @description Start receiving sync events from a remote server.
+         *
+         *     Servers should send attempt to reconnect on startup, since remote servers may stop sending events to unreachable servers.
+         */
+        post: operations["server_connect"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/{hostname}/keys": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Server keys get
+         * @description Get the signing keys of a server
+         */
+        get: operations["server_keys_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/{hostname}/ping": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Server ping
+         * @description Check if a server is alive.
+         */
+        post: operations["server_ping"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/server/{hostname}/sync": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Server sync handle
+         * @description Handle MessageSync events. Used to proxy events to connected clients.
+         */
+        post: operations["server_sync_handle"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session list */
+        get: operations["session_list"];
+        put?: never;
+        /** Session create */
+        post: operations["session_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/@all": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Session delete all */
+        delete: operations["session_delete_all"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/session/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Session get */
+        get: operations["session_get"];
+        put?: never;
+        post?: never;
+        /** Session delete */
+        delete: operations["session_delete"];
+        options?: never;
+        head?: never;
+        /** Session update */
+        patch: operations["session_update"];
+        trace?: never;
+    };
+    "/api/v1/thread/{thread_id}/member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thread member list */
+        get: operations["thread_member_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/thread/{thread_id}/member/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Thread member get */
+        get: operations["thread_member_get"];
+        /** Thread member add */
+        put: operations["thread_member_add"];
+        post?: never;
+        /** Thread member delete */
+        delete: operations["thread_member_delete"];
         options?: never;
         head?: never;
         patch?: never;
@@ -5105,6 +4856,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/@self/app/{app_id}/connection-metadata": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User connection metadata get */
+        get: operations["user_connection_metadata_get"];
+        /** User connection metadata put */
+        put: operations["user_connection_metadata_put"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/@self/block/{target_id}": {
         parameters: {
             query?: never;
@@ -5129,6 +4898,31 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/@self/dm/{target_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dm get
+         * @description Get a direct message room.
+         */
+        get: operations["dm_get"];
+        put?: never;
+        /**
+         * Dm initialize
+         * @description Get or create a direct message thread.
+         *     use channel_create_dm
+         */
+        post: operations["dm_init"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/@self/friend/{target_id}": {
         parameters: {
             query?: never;
@@ -5140,6 +4934,8 @@ export interface paths {
         /**
          * Friend add
          * @description Send or accept a friend request.
+         *
+         *     Sending a new request requires FriendCreate.
          */
         put: operations["friend_add"];
         post?: never;
@@ -5258,6 +5054,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/{user_id}/connection": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** User connection list */
+        get: operations["user_connection_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/connection/{app_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** User connection delete */
+        delete: operations["user_connection_delete"];
+        options?: never;
+        head?: never;
+        /** User connection update */
+        patch: operations["user_connection_update"];
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/dm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Dm list
+         * @description List direct message channels.
+         */
+        get: operations["dm_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/email": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Email list */
+        get: operations["email_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/email/{addr}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Email add */
+        put: operations["email_add"];
+        post?: never;
+        /** Email delete */
+        delete: operations["email_delete"];
+        options?: never;
+        head?: never;
+        /** Email update */
+        patch: operations["email_update"];
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/email/{addr}/resend-verification": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email verification resend */
+        post: operations["email_verification_resend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/email/{addr}/verify/{code}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email verify */
+        post: operations["email_verification_finish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/{user_id}/friend": {
         parameters: {
             query?: never;
@@ -5342,6 +5263,63 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/user/{user_id}/invite": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Invite user list */
+        get: operations["invite_user_list"];
+        put?: never;
+        /** Invite user create */
+        post: operations["invite_user_create"];
+        /**
+         * Invite user delete all
+         * @description Delete all invites that go to a user
+         */
+        delete: operations["invite_user_delete_all"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/pack": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pack user list */
+        get: operations["pack_user_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/user/{user_id}/pack/{pack_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Pack user install */
+        get: operations["pack_user_install"];
+        put?: never;
+        post?: never;
+        /** Pack user uninstall */
+        delete: operations["pack_user_uninstall"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/user/{user_id}/presence": {
         parameters: {
             query?: never;
@@ -5416,6 +5394,258 @@ export interface paths {
          * @description Allows undeleting a user provided they haven't been garbage collected yet
          */
         post: operations["user_undelete"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/call": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice call get */
+        get: operations["voice_call_get"];
+        put?: never;
+        /** Voice call create */
+        post: operations["voice_call_create"];
+        /** Voice call delete */
+        delete: operations["voice_call_delete"];
+        options?: never;
+        head?: never;
+        /** Voice call patch */
+        patch: operations["voice_call_patch"];
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/member": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Voice state list
+         * @description list all voice states in this channel
+         */
+        get: operations["voice_state_list"];
+        put?: never;
+        post?: never;
+        /** Voice state disconnect all */
+        delete: operations["voice_state_disconnect_all"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/member/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Voice state get */
+        get: operations["voice_state_get"];
+        put?: never;
+        post?: never;
+        /** Voice state disconnect */
+        delete: operations["voice_state_disconnect"];
+        options?: never;
+        head?: never;
+        /** Voice state patch */
+        patch: operations["voice_state_patch"];
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/member/{user_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Voice state move */
+        post: operations["voice_state_move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Voice state move bulk */
+        post: operations["voice_state_move_bulk"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/ring": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Voice ring start
+         * @description Notifies people in a dm/gdm that there's a call. There must be an active call.
+         */
+        post: operations["voice_ring_start"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/ring/eligibility": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Voice ring eligibility
+         * @description check if this channel can be rung
+         */
+        get: operations["voice_ring_eligibility"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/voice/{channel_id}/ring/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Voice ring stop
+         * @description stop ringing channel participants
+         */
+        post: operations["voice_ring_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/webhook/{webhook_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Webhook get */
+        get: operations["webhook_get"];
+        put?: never;
+        post?: never;
+        /** Webhook delete */
+        delete: operations["webhook_delete"];
+        options?: never;
+        head?: never;
+        /** Webhook update */
+        patch: operations["webhook_update"];
+        trace?: never;
+    };
+    "/api/v1/webhook/{webhook_id}/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Webhook get with token */
+        get: operations["webhook_get_with_token"];
+        put?: never;
+        /** Webhook execute */
+        post: operations["webhook_execute"];
+        /** Webhook delete with token */
+        delete: operations["webhook_delete_with_token"];
+        options?: never;
+        head?: never;
+        /** Webhook update with token */
+        patch: operations["webhook_update_with_token"];
+        trace?: never;
+    };
+    "/api/v1/webhook/{webhook_id}/{token}/message/{message_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Webhook message get */
+        get: operations["webhook_message_get"];
+        put?: never;
+        post?: never;
+        /** Webhook message delete */
+        delete: operations["webhook_message_delete"];
+        options?: never;
+        head?: never;
+        /** Webhook message edit */
+        patch: operations["webhook_message_edit"];
+        trace?: never;
+    };
+    "/api/v1/wiki/{channel_id}/graph": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wiki graph (WIP)
+         * @description Query links between documents in this wiki
+         */
+        get: operations["wiki_graph"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/wiki/{channel_id}/history": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Wiki history
+         * @description Query aggregated edit history for all documents in this wiki
+         */
+        get: operations["wiki_history"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -5656,6 +5886,8 @@ export interface components {
             automod_message?: string | null;
             /** @description error code */
             code: components["schemas"]["ErrorCode"];
+            /** @description merge or sync conflicts in a repo */
+            conflicts?: components["schemas"]["MergeConflict"][];
             /** @description errors in the request body */
             fields?: components["schemas"]["ErrorField"][];
             /** @description human readable error message */
@@ -5685,6 +5917,12 @@ export interface components {
             owner_id: components["schemas"]["Id"];
             /** @description if anyone can use this */
             public: boolean;
+            /** @description url to this application's homepage */
+            url_homepage?: string | null;
+            /** @description url to this application's privacy policy */
+            url_privacy_policy?: string | null;
+            /** @description url to this application's terms of service */
+            url_terms_of_service?: string | null;
         };
         ApplicationConnectionProvider: {
             fields: components["schemas"]["ApplicationConnectionProviderField"][];
@@ -5704,6 +5942,12 @@ export interface components {
             oauth_redirect_uris?: string[];
             /** @description if anyone can use this */
             public?: boolean;
+            /** @description url to this application's homepage */
+            url_homepage?: string | null;
+            /** @description url to this application's privacy policy */
+            url_privacy_policy?: string | null;
+            /** @description url to this application's terms of service */
+            url_terms_of_service?: string | null;
         };
         ApplicationIdReq: null | components["schemas"]["Id"];
         ApplicationOauthClient: {
@@ -5734,6 +5978,12 @@ export interface components {
             oauth_redirect_uris?: string[] | null;
             /** @description if anyone can use this */
             public?: boolean | null;
+            /** @description url to this application's homepage */
+            url_homepage?: string | null;
+            /** @description url to this application's privacy policy */
+            url_privacy_policy?: string | null;
+            /** @description url to this application's terms of service */
+            url_terms_of_service?: string | null;
         };
         AuditLogChange: {
             key: string;
@@ -5891,6 +6141,13 @@ export interface components {
             };
             /** @enum {string} */
             type: "InviteDelete";
+        } | {
+            metadata: {
+                invites: components["schemas"]["InviteDeleteBulkItem"][];
+                target: components["schemas"]["InviteTargetId"];
+            };
+            /** @enum {string} */
+            type: "InviteDeleteBulk";
         } | {
             /** @description remove all reactions from a message */
             metadata: {
@@ -6133,6 +6390,7 @@ export interface components {
             metadata: {
                 changes: components["schemas"]["AuditLogChange"][];
                 session_id: components["schemas"]["Id"];
+                user_id?: components["schemas"]["Id"] | null;
             };
             /** @enum {string} */
             type: "SessionUpdate";
@@ -6140,10 +6398,14 @@ export interface components {
             metadata: {
                 changes?: components["schemas"]["AuditLogChange"][];
                 session_id: components["schemas"]["Id"];
+                user_id?: components["schemas"]["Id"] | null;
             };
             /** @enum {string} */
             type: "SessionDelete";
         } | {
+            metadata: {
+                user_id?: components["schemas"]["Id"] | null;
+            };
             /** @enum {string} */
             type: "SessionDeleteAll";
         } | {
@@ -6278,6 +6540,18 @@ export interface components {
             };
             /** @enum {string} */
             type: "RoomUnquarantine";
+        } | {
+            metadata: {
+                media_id: components["schemas"]["Id"];
+            };
+            /** @enum {string} */
+            type: "MediaQuarantine";
+        } | {
+            metadata: {
+                media_id: components["schemas"]["Id"];
+            };
+            /** @enum {string} */
+            type: "MediaUnquarantine";
         } | {
             metadata: {
                 channel_id: components["schemas"]["Id"];
@@ -6522,6 +6796,8 @@ export interface components {
              *     defaults to only `Success`
              */
             status?: components["schemas"]["AuditLogEntryStatus"][];
+            /** @description only return audit log entries targeting these applications */
+            target_application_id?: components["schemas"]["Id"][];
             /** @description only return audit log entries targeting these users */
             target_user_id?: components["schemas"]["Id"][];
             /** @description only return audit log entries with these types */
@@ -6591,11 +6867,18 @@ export interface components {
             /** @description whether the `iss` parameter is included in authorization responses (RFC 9207) */
             authorization_response_iss_parameter_supported: boolean;
             code_challenge_methods_supported: components["schemas"]["OauthCodeChallengeMethod"][];
+            /** Format: uri */
+            device_authorization_endpoint: string;
             grant_types_supported: components["schemas"]["OauthGrantType"][];
             /** Format: uri */
             issuer: string;
             /** Format: uri */
             jwks_uri: string;
+            /**
+             * Format: uri
+             * @description endpoint for dynamic client registration (RFC 7591)
+             */
+            registration_endpoint?: string | null;
             response_types_supported: components["schemas"]["OauthResponseType"][];
             scopes_supported: string[];
             /** Format: uri */
@@ -6809,6 +7092,120 @@ export interface components {
         };
         /** @description binary data */
         Binary: number[] | string;
+        /**
+         * @description a bookmark pointing into a repo's change history
+         *
+         *     subsumes live collaborative branches (`Active`), merged branches (`Merged`),
+         *     and pinned tags (`Pinned`).
+         */
+        Bookmark: {
+            /**
+             * @description automatically generated description
+             *
+             *     behaves the same as `Channel.auto_description`.
+             */
+            auto_description?: string | null;
+            /**
+             * @description automatically generated name
+             *
+             *     behaves the same as `Channel.auto_name`.
+             */
+            auto_name?: string | null;
+            created_at: components["schemas"]["Time"];
+            creator_id: components["schemas"]["Id"];
+            /**
+             * @description optional description
+             *
+             *     editable even when immutable.
+             */
+            description?: string | null;
+            entrypoint_id?: components["schemas"]["Id"] | null;
+            /**
+             * @description latest immutable change snapshot on this bookmark
+             *
+             *     frozen once `state.is_immutable()` is true.
+             */
+            head_id: components["schemas"]["Id"];
+            id: components["schemas"]["Id"];
+            /**
+             * @description optional user-provided name
+             *
+             *     duplicates are allowed. name is editable even when immutable.
+             */
+            name?: string | null;
+            parent_id?: components["schemas"]["Id"] | null;
+            /**
+             * @description whether this bookmark is private
+             *
+             *     private bookmarks are only visible to `creator_id` until made public.
+             */
+            private: boolean;
+            repo_id: components["schemas"]["Id"];
+            root_document_id?: components["schemas"]["Id"] | null;
+            state: components["schemas"]["BookmarkState"];
+            thread_id?: components["schemas"]["Id"] | null;
+        };
+        BookmarkCreate: {
+            auto_description?: string | null;
+            auto_name?: string | null;
+            description?: string | null;
+            name?: string | null;
+            /**
+             * @description whether to create a tag instead of a live branch
+             *
+             *     when true, creates a `Pinned` bookmark with no live documents.
+             *     when false, creates an `Active` collaborative branch.
+             */
+            pinned?: boolean;
+            private?: boolean;
+            /**
+             * @description starting point for the new bookmark
+             *
+             *     forks from an existing bookmark (flushing first if `Active`) or starts from an immutable change.
+             */
+            source: components["schemas"]["BookmarkSource"];
+        };
+        BookmarkFlush: {
+            description?: string | null;
+            summary?: string | null;
+        };
+        BookmarkListParams: {
+            state?: components["schemas"]["BookmarkState"][];
+        };
+        BookmarkMerge: {
+            description?: string | null;
+            resolutions?: components["schemas"]["MergeFileResolution"][];
+            summary?: string | null;
+            target_bookmark_id?: components["schemas"]["Id"] | null;
+        };
+        BookmarkPatch: {
+            auto_description?: string | null;
+            auto_name?: string | null;
+            description?: string | null;
+            entrypoint_id?: components["schemas"]["Id"] | null;
+            name?: string | null;
+            /**
+             * @description visibility toggle for private bookmarks
+             *
+             *     only allowed to transition from `true` to `false`.
+             */
+            private?: boolean | null;
+        };
+        BookmarkSource: {
+            bookmark_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Bookmark";
+        } | {
+            change_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Change";
+        };
+        /** @enum {string} */
+        BookmarkState: "Active" | "Merged" | "Pinned";
+        BookmarkSync: {
+            from_bookmark_id?: components["schemas"]["Id"] | null;
+            resolutions?: components["schemas"]["MergeFileResolution"][];
+        };
         /** @description where this application bridge content to */
         Bridge: {
             /** @description a description of this platform */
@@ -7040,7 +7437,7 @@ export interface components {
              *
              *     only used in dm and gdm channels
              */
-            ringing: components["schemas"]["Id"][];
+            ringing?: components["schemas"]["Id"][];
             topic?: string | null;
         };
         CallPatch: {
@@ -7063,36 +7460,93 @@ export interface components {
         CaptchaResponse: {
             code: string;
         };
-        /** @description a set of changes made to a document */
-        Changeset: {
-            /** @description every author that contributed to this change group */
+        /** @description an immutable snapshot of all files in a repo */
+        Change: {
+            /** @description every user who contributed edits since the parent change */
             authors: components["schemas"]["Id"][];
-            document_id?: components["schemas"]["Id"] | null;
+            auto_description?: string | null;
+            auto_summary?: string | null;
+            created_at: components["schemas"]["Time"];
+            creator_id?: components["schemas"]["Id"] | null;
+            description?: string | null;
+            entrypoint_id?: components["schemas"]["Id"] | null;
+            id: components["schemas"]["Id"];
             /**
-             * Format: int32
-             * @description the sequence number of the last update in this changeset
+             * @description parent changes in the history graph
+             *
+             *     empty for the initial root change, 1 for linear snapshots, and 2 for sync or merge snapshots.
              */
-            end_seq: number;
-            /** @description the created_at time of the last change */
-            end_time: components["schemas"]["Time"];
-            /**
-             * Format: int32
-             * @description the sequence number of the first update in this changeset
-             */
-            start_seq: number;
-            /** @description the created_at time of the first change */
-            start_time: components["schemas"]["Time"];
-            /**
-             * Format: int64
-             * @description number of graphemes added
-             */
+            parents: components["schemas"]["Id"][];
+            repo_id: components["schemas"]["Id"];
+            source: components["schemas"]["ChangeSource"];
+            /** Format: int64 */
             stat_added: number;
-            /**
-             * Format: int64
-             * @description number of graphemes removed
-             */
+            /** Format: int64 */
             stat_removed: number;
+            summary?: string | null;
         };
+        /** @description detailed view of an immutable change including its frozen file tree */
+        ChangeDetail: components["schemas"]["Change"] & {
+            files: components["schemas"]["ChangeFile"][];
+        };
+        ChangeFile: {
+            content: components["schemas"]["ChangeFileContent"];
+            id: components["schemas"]["Id"];
+            name: string;
+            parent_id?: components["schemas"]["Id"] | null;
+        };
+        ChangeFileContent: {
+            document_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Document";
+        } | {
+            media: components["schemas"]["Media"];
+            /** @enum {string} */
+            type: "Media";
+        } | {
+            /** @enum {string} */
+            type: "Directory";
+        };
+        /**
+         * @description grouped range of changes for history views
+         *
+         *     how changes are grouped or split is controlled on demand via `ChangeListParams`.
+         */
+        ChangeGroup: {
+            authors: components["schemas"]["Id"][];
+            auto_description?: string | null;
+            auto_summary?: string | null;
+            /** Format: int32 */
+            change_count: number;
+            description?: string | null;
+            /**
+             * @description newest change in this group
+             *
+             *     equals `start_change_id` for single-change groups.
+             */
+            end_change_id: components["schemas"]["Id"];
+            end_time: components["schemas"]["Time"];
+            /** @description distinct change sources represented in this group */
+            sources: components["schemas"]["ChangeSource"][];
+            /** @description oldest change in this group */
+            start_change_id: components["schemas"]["Id"];
+            start_time: components["schemas"]["Time"];
+            /** Format: int64 */
+            stat_added: number;
+            /** Format: int64 */
+            stat_removed: number;
+            summary?: string | null;
+        };
+        ChangeListParams: {
+            bookmark_id?: components["schemas"]["Id"] | null;
+            file_id?: components["schemas"]["Id"] | null;
+            source?: components["schemas"]["ChangeSource"][];
+        };
+        /**
+         * @description what triggered the creation of a change
+         * @enum {string}
+         */
+        ChangeSource: "Initial" | "Auto" | "Manual" | "Fork" | "Sync" | "Merge" | "Deploy";
         /** @description A channel */
         Channel: {
             archived_at?: components["schemas"]["Time"] | null;
@@ -7126,7 +7580,15 @@ export interface components {
             default_slowmode_message?: number | null;
             deleted_at?: components["schemas"]["Time"] | null;
             description?: string | null;
-            document?: components["schemas"]["Document"] | null;
+            /**
+             * @description whether this dm channel is hidden for the current user
+             *
+             *     a dm is hidden until a message is sent in it. users can hide a dm
+             *     themselves, and it becomes visible again when it's searched for or when
+             *     a new message is sent. only used by `Dm` channels.
+             */
+            dm_hidden?: boolean | null;
+            document?: components["schemas"]["ChannelDocument"] | null;
             icon?: components["schemas"]["Id"] | null;
             id: components["schemas"]["Id"];
             /** @description whether users without ThreadManage can add other members to this thread */
@@ -7169,6 +7631,13 @@ export interface components {
             parent_id?: components["schemas"]["Id"] | null;
             /** @description permission overwrites for this channel */
             permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+            /**
+             * @description threads pinned in this channel, in display order
+             *
+             *     only used by `Forum` and `Forum2` channels
+             */
+            pinned_thread_ids?: components["schemas"]["Id"][];
+            pins_read_at?: components["schemas"]["Time"] | null;
             /**
              * Format: int32
              * @description the position of this channel in the navbar
@@ -7293,6 +7762,24 @@ export interface components {
             /** Format: int64 */
             user_limit?: number | null;
         };
+        /** @description channel metadata for a prose document channel */
+        ChannelDocument: {
+            archived?: components["schemas"]["DocumentArchived"] | null;
+            default_bookmark_id: components["schemas"]["Id"];
+            default_document_id: components["schemas"]["Id"];
+            /**
+             * @description whether this document is a draft
+             *
+             *     drafts aren't shown publicly, and can only be seen by the user who created it.
+             */
+            draft: boolean;
+            published?: components["schemas"]["DocumentPublished"] | null;
+            repo_id: components["schemas"]["Id"];
+            /** @description custom url path to put this at */
+            slug?: string | null;
+            /** @description whether this document is a reusable template */
+            template: boolean;
+        };
         /** @description e2ee configuration for a channel */
         ChannelEncryption: {
             algorithm: components["schemas"]["ChannelEncryptionAlgorithm"];
@@ -7358,6 +7845,12 @@ export interface components {
             nsfw?: boolean | null;
             owner_id?: components["schemas"]["Id"] | null;
             parent_id?: components["schemas"]["Id"] | null;
+            /**
+             * @description pinned threads in this channel, in display order
+             *
+             *     only valid for `Forum` and `Forum2` channels. requires `ThreadManage`.
+             */
+            pinned_thread_ids?: components["schemas"]["Id"][] | null;
             /** Format: int64 */
             slowmode_message?: number | null;
             /** Format: int64 */
@@ -8016,23 +8509,31 @@ export interface components {
          */
         Doctype: "Message" | "Channel" | "Room" | "User" | "Media" | "AuditLogEntry" | "RoomMember" | "AnalyticsEvent" | "DocumentChange";
         /**
-         * @description channel metadata for a document
+         * @description a single live collaborative CRDT buffer
          *
-         *     these properties only exist for documents in wiki channels
+         *     backed by one `yrs::Doc` and identified globally by `id`.
          */
         Document: {
-            archived?: components["schemas"]["DocumentArchived"] | null;
+            /** @description bookmark that this document belongs to */
+            bookmark_id: components["schemas"]["Id"];
+            /** @description when this document was created */
+            created_at: components["schemas"]["Time"];
+            /** @description unique identifier for this document */
+            id: components["schemas"]["Id"];
+            /** @description CRDT root structure and editing mode for this document */
+            kind: components["schemas"]["DocumentKind"];
             /**
-             * @description whether this document is a draft
+             * @description whether edits to this document are rejected
              *
-             *     drafts aren't shown publicly, and can only be seen by the user who created it.
+             *     becomes true once the owning bookmark is merged or deleted, or when the file inode is deleted.
              */
-            draft: boolean;
-            published?: components["schemas"]["DocumentPublished"] | null;
-            /** @description custom url path to put this at */
-            slug?: string | null;
-            /** @description whether this document is a reusable template */
-            template: boolean;
+            read_only: boolean;
+            /**
+             * @description repo that owns this document
+             *
+             *     used to resolve channel permissions and sync scopes.
+             */
+            repo_id: components["schemas"]["Id"];
         };
         /** @description info about an archived document */
         DocumentArchived: {
@@ -8042,94 +8543,30 @@ export interface components {
         DocumentArchivedPatch: {
             reason?: string | null;
         };
-        /** @description a lightweight alternate editing context for a document */
-        DocumentBranch: {
-            /** @description when this branch was created */
-            created_at: components["schemas"]["Time"];
-            /** @description the user who created this branch */
-            creator_id: components["schemas"]["Id"];
-            /**
-             * @description Whether this is the default branch.
-             *
-             *     The default branch cannot be deleted and has the same id as the document
-             */
-            default: boolean;
-            document_id: components["schemas"]["Id"];
-            id: components["schemas"]["Id"];
-            /** @description the name of this branch */
-            name?: string | null;
-            parent_id?: components["schemas"]["DocumentRevisionId"] | null;
-            /**
-             * @description Whether this is a private branch.
-             *
-             *     Private branches are only visible to the user who created this branch, similar to draft documents.
-             */
-            private: boolean;
-            /** @description the current state of this branch */
-            state: components["schemas"]["DocumentBranchState"];
+        DocumentContent: {
+            components: components["schemas"]["Component"][];
+            /** @enum {string} */
+            type: "Prose";
+        } | {
+            content: string;
+            /** @enum {string} */
+            type: "Plain";
         };
-        DocumentBranchCreate: {
-            name?: string | null;
-            private?: boolean;
+        DocumentContentPut: {
+            components: components["schemas"]["Component"][];
+            /** @enum {string} */
+            type: "Prose";
+        } | {
+            content: string;
+            /** @enum {string} */
+            type: "Plain";
         };
-        DocumentBranchListParams: {
-            /**
-             * @description only include branches with these states
-             *
-             *     defaults to only Active
-             */
-            state?: components["schemas"]["DocumentBranchState"][];
-        };
-        DocumentBranchMerge: {
-            target_branch_id?: components["schemas"]["Id"] | null;
-        };
-        DocumentBranchMergeResult: {
-            status: components["schemas"]["DocumentBranchMergeResultStatus"];
-        };
-        /** @enum {string} */
-        DocumentBranchMergeResultStatus: "FastForward" | "Merged" | "Conflicted";
-        DocumentBranchPatch: {
-            name?: string | null;
-            /** @description once public, branches cannot be made private again */
-            private?: boolean;
-        };
-        /** @enum {string} */
-        DocumentBranchState: "Active" | "Closed" | "Merged";
-        DocumentBranchSync: {
-            sync_from_branch_id?: components["schemas"]["Id"] | null;
-        };
-        /** @description a single atomic change to a document */
-        DocumentChange: {
-            /** @description the user who created this change */
-            author: components["schemas"]["Id"];
-            /** @description the document this changeset applies to */
-            document_id: components["schemas"]["Id"];
-            /**
-             * Format: int32
-             * @description the sequence number of this change
-             */
-            seq: number;
-            /**
-             * Format: int64
-             * @description number of graphemes added
-             */
-            stat_added: number;
-            /**
-             * Format: int64
-             * @description number of graphemes removed
-             */
-            stat_removed: number;
-            /** @description the time this change was created */
-            time: components["schemas"]["Time"];
-        };
-        /** @description parameters for updating a crdt */
-        DocumentCrdtApply: {
-            update: components["schemas"]["DocumentUpdate"];
-        };
-        /** @description parameters for getting a crdt */
+        /** @description parameters for getting a crdt diff */
         DocumentCrdtDiffParams: {
             sv?: components["schemas"]["DocumentStateVector"] | null;
         };
+        /** @enum {string} */
+        DocumentKind: "Prose" | "Plain";
         DocumentMediaAttach: {
             media_id: components["schemas"]["Id"];
         };
@@ -8144,71 +8581,19 @@ export interface components {
         DocumentPosition: string;
         /** @description info about when a document was published */
         DocumentPublished: {
-            /** @description the revision of the document that was published */
-            revision: components["schemas"]["DocumentRevisionRef"];
+            /** @description the bookmark or change of the document that was published */
+            revision: components["schemas"]["BookmarkSource"];
             /** @description when this document was published */
             time: components["schemas"]["Time"];
             /** @description published but doesnt show up in any search results */
             unlisted?: boolean;
         };
         DocumentPublishedPatch: {
-            revision?: components["schemas"]["DocumentRevisionRef"] | null;
+            revision?: components["schemas"]["BookmarkSource"] | null;
             unlisted?: boolean | null;
         };
-        DocumentRevert: {
-            target_branch_id?: components["schemas"]["Id"] | null;
-        };
-        /**
-         * @description an exact version of a document at a point in time
-         *
-         *     serialized as `branch-uuid@seq`
-         */
-        DocumentRevisionId: {
-            branch_id: components["schemas"]["Id"];
-            /** Format: int64 */
-            seq: number;
-        };
-        /**
-         * @description A revision of a document at a point in time.
-         *
-         *     Serialized as:
-         *     - `branch-id` for the current head of a branch
-         *     - `branch-uuid@seq` for a specific revision
-         *     - `~tag` for a specific tag
-         */
-        DocumentRevisionRef: string;
         /** @description Base64 encoded state vector */
         DocumentStateVector: string;
-        /** @description a named version */
-        DocumentTag: {
-            branch_id: components["schemas"]["Id"];
-            /** @description when this tag was created */
-            created_at: components["schemas"]["Time"];
-            creator_id?: components["schemas"]["Id"] | null;
-            /** @description optional more detailed description */
-            description?: string | null;
-            /** @description the unique identifier for this tag */
-            id: components["schemas"]["Id"];
-            /** Format: int64 */
-            revision_seq: number;
-            /** @description one line description */
-            summary: string;
-            /** @description when this tag was last updated */
-            updated_at: components["schemas"]["Time"];
-        };
-        DocumentTagCreate: {
-            /** @description optional more detailed description */
-            description?: string | null;
-            revision: components["schemas"]["DocumentRevisionRef"];
-            /** @description one line description */
-            summary: string;
-        };
-        DocumentTagPatch: {
-            /** @description optional more detailed description */
-            description?: string | null;
-            /** @description one line description */
-            summary?: string | null;
-        };
         /** @description Base64 encoded update */
         DocumentUpdate: string;
         Email: Record<string, never>;
@@ -8616,6 +9001,60 @@ export interface components {
          *     intended to invalidate cache
          */
         FederationEpoch: number;
+        /**
+         * @description hierarchical inode inside an `Active` bookmark
+         *
+         *     any inode, including files, may have child inodes.
+         */
+        File: {
+            bookmark_id: components["schemas"]["Id"];
+            content: components["schemas"]["FileContent"];
+            id: components["schemas"]["Id"];
+            /**
+             * @description file or directory name
+             *
+             *     single path segment with no `/`
+             */
+            name: string;
+            parent_id?: components["schemas"]["Id"] | null;
+        };
+        /** @description content stored inside a file inode */
+        FileContent: {
+            document_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Document";
+        } | {
+            media: components["schemas"]["Media"];
+            /** @enum {string} */
+            type: "Media";
+        } | {
+            /** @enum {string} */
+            type: "Directory";
+        };
+        FileContentCreate: {
+            /** @enum {string} */
+            type: "Empty";
+        } | {
+            content: string;
+            /** @enum {string} */
+            type: "Text";
+        } | (components["schemas"]["MediaReference"] & {
+            /** @enum {string} */
+            type: "Media";
+        }) | {
+            /** @enum {string} */
+            type: "Directory";
+        };
+        FileCreate: {
+            content: components["schemas"]["FileContentCreate"];
+            name: string;
+            parent_id?: components["schemas"]["Id"] | null;
+        };
+        FilePatch: {
+            content?: components["schemas"]["FileContentCreate"] | null;
+            name?: string | null;
+            parent_id?: components["schemas"]["Id"] | null;
+        };
         /** @description append components to an existing component */
         FlumeAppendCanonical: {
             /** @description components to append */
@@ -8828,40 +9267,46 @@ export interface components {
         Hashes: {
             [key: string]: components["schemas"]["HashData"];
         };
+        /** @description paginated grouped history response */
         HistoryPagination: {
-            /** @description the resulting changesets, ordered oldest to newest */
-            changesets: components["schemas"]["Changeset"][];
-            /** @description document tags that are part of the range */
-            document_tags: components["schemas"]["DocumentTag"][];
-            /** @description a room member object for every referenced user_id */
+            changes: components["schemas"]["ChangeGroup"][];
+            /**
+             * @description cursor for the next page of history
+             *
+             *     present if more history is available.
+             */
+            cursor?: string | null;
             room_members: components["schemas"]["RoomMember"][];
-            /** @description a thread member object for every referenced user_id */
             thread_members: components["schemas"]["ThreadMember"][];
-            /** @description a user object for every referenced user_id */
             users: components["schemas"]["User"][];
         };
         HistoryParams: {
-            /** @description split group whenever author changes */
+            bookmark_id?: components["schemas"]["Id"] | null;
+            /** @description split group whenever the author changes */
             by_author?: boolean | null;
             /**
              * Format: int32
-             * @description every n changes
+             * @description split group every n changes
              */
             by_changes?: number | null;
-            /** @description split group whenever a tag is created */
+            /** @description split group whenever a redex deploy points at a change */
+            by_deploy?: boolean | null;
+            /** @description split group whenever a pinned tag bookmark points at a change */
             by_tag?: boolean | null;
             /**
              * Format: int32
-             * @description every n seconds
+             * @description group changes within every n seconds
              */
             by_time?: number | null;
             /** @description continue listing history from here */
             cursor?: string | null;
+            file_id?: components["schemas"]["Id"] | null;
             /**
              * Format: int32
-             * @description the maximum number of items to return.
+             * @description maximum number of items to return
              */
             limit?: number | null;
+            source?: components["schemas"]["ChangeSource"][];
         };
         /**
          * @description A hostname, used to identify a server
@@ -8974,6 +9419,10 @@ export interface components {
             /** @description which roles to apply when accepting the invite */
             role_ids?: components["schemas"]["Id"][] | null;
         };
+        InviteDeleteBulkItem: {
+            code: components["schemas"]["InviteCode"];
+            description?: string | null;
+        };
         InvitePatch: {
             /** @description a description for this invite */
             description?: string | null;
@@ -8985,6 +9434,20 @@ export interface components {
              */
             max_uses?: number | null;
             role_ids?: components["schemas"]["Id"][] | null;
+        };
+        /**
+         * @description the public preview of an invite
+         *
+         *     must not contain admin-only metadata such as `uses` or `max_uses`
+         */
+        InvitePreview: {
+            code: components["schemas"]["InviteCode"];
+            created_at: components["schemas"]["Time"];
+            creator: components["schemas"]["User"];
+            description?: string | null;
+            expires_at?: components["schemas"]["Time"] | null;
+            is_vanity: boolean;
+            target: components["schemas"]["InviteTarget"];
         };
         /** @description where this invite leads */
         InviteTarget: {
@@ -9338,10 +9801,9 @@ export interface components {
             type: "ScriptVersion";
             version_id: components["schemas"]["Id"];
         } | {
-            channel_id: components["schemas"]["Id"];
-            document_id: components["schemas"]["Id"];
+            repo_id: components["schemas"]["Id"];
             /** @enum {string} */
-            type: "Document";
+            type: "Repo";
         };
         /** @description Filetype-specific metadata */
         MediaMetadata: {
@@ -9401,13 +9863,6 @@ export interface components {
             alt?: string | null;
             /** @description The filename for this piece of media */
             filename?: string | null;
-            /**
-             * @description Whether to strip sensitive exif info, like location or camera make and model.
-             *
-             *     This can only be changed if the media status is not `Consumed`. Once
-             *     strip_exif is set to true, cannot be set to false.
-             */
-            strip_exif?: boolean | null;
         };
         MediaQuarantine: {
             /** @description why this media was quarantined */
@@ -9609,6 +10064,50 @@ export interface components {
             /** @description the resolved name (either the room member nickname or the user's name) */
             resolved_name: string;
         };
+        /**
+         * @description a tree or media conflict encountered during sync or merge
+         *
+         *     returned in `409 Conflict` responses when syncing or merging multi-file bookmarks.
+         */
+        MergeConflict: {
+            name: string;
+            parent_id?: components["schemas"]["Id"] | null;
+            source_file_id: components["schemas"]["Id"];
+            target_file_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "NameCollision";
+        } | {
+            file_id: components["schemas"]["Id"];
+            source_name: string;
+            source_parent_id?: components["schemas"]["Id"] | null;
+            target_name: string;
+            target_parent_id?: components["schemas"]["Id"] | null;
+            /** @enum {string} */
+            type: "MoveConflict";
+        } | {
+            deleted_in: components["schemas"]["MergeSide"];
+            file_id: components["schemas"]["Id"];
+            name: string;
+            /** @enum {string} */
+            type: "ModifyDelete";
+        } | {
+            file_id: components["schemas"]["Id"];
+            name: string;
+            /** @enum {string} */
+            type: "ContentConflict";
+        };
+        /** @description explicit resulting state for a conflicting inode */
+        MergeFileResolution: {
+            file_id: components["schemas"]["Id"];
+            state?: components["schemas"]["MergeFileState"] | null;
+        };
+        MergeFileState: {
+            content: components["schemas"]["FileContentCreate"];
+            name: string;
+            parent_id?: components["schemas"]["Id"] | null;
+        };
+        /** @enum {string} */
+        MergeSide: "Source" | "Target";
         /** @description a message */
         Message: {
             /** @description the id of who sent this message */
@@ -9742,26 +10241,21 @@ export interface components {
             /** @enum {string} */
             type: "MemberListSubscribe";
         } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
+            document_id: components["schemas"]["Id"];
             state_vector?: components["schemas"]["DocumentStateVector"] | null;
             /** @enum {string} */
             type: "DocumentSubscribe";
         } | {
-            branch_id: components["schemas"]["Id"];
             /** @description the document thats being edited */
-            channel_id: components["schemas"]["Id"];
-            redex_id?: components["schemas"]["Id"] | null;
+            document_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "DocumentEdit";
             /** @description the encoded update to this document */
             update: components["schemas"]["DocumentUpdate"];
         } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
-            cursor_head: string;
-            cursor_tail?: string | null;
-            redex_id?: components["schemas"]["Id"] | null;
+            cursor_head: components["schemas"]["DocumentPosition"];
+            cursor_tail?: components["schemas"]["DocumentPosition"] | null;
+            document_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "DocumentPresence";
         } | {
@@ -9817,20 +10311,20 @@ export interface components {
             reply_id?: components["schemas"]["Id"] | null;
         };
         MessageDocumentEdits: {
-            /** @description the last revision included in this summary */
-            revision_end: components["schemas"]["DocumentRevisionId"];
-            /** @description the first revision included in this summary */
-            revision_start: components["schemas"]["DocumentRevisionId"];
+            /** @description the last change included in this summary */
+            change_end: components["schemas"]["Id"];
+            /** @description the first change included in this summary */
+            change_start: components["schemas"]["Id"];
             /** @description summary of recent edits */
             summary: string;
         };
         MessageDocumentMerged: {
-            /** @description the id of the branch that was merged into this branch */
-            branch_id: components["schemas"]["Id"];
+            /** @description the id of the bookmark that was merged into this bookmark */
+            bookmark_id: components["schemas"]["Id"];
         };
         MessageDocumentTag: {
-            /** @description the tag that was created */
-            tag: components["schemas"]["DocumentTag"];
+            /** @description the pinned bookmark (milestone/tag) that was created */
+            bookmark: components["schemas"]["Bookmark"];
         };
         /** @description an encrypted message */
         MessageEncrypted: {
@@ -10166,6 +10660,11 @@ export interface components {
             /** @enum {string} */
             type: "InviteDelete";
         } | {
+            codes: components["schemas"]["InviteCode"][];
+            target: components["schemas"]["InviteTargetId"];
+            /** @enum {string} */
+            type: "InviteDeleteBulk";
+        } | {
             channel_id: components["schemas"]["Id"];
             key: components["schemas"]["ReactionKey"];
             message_id: components["schemas"]["Id"];
@@ -10463,59 +10962,30 @@ export interface components {
             type: "RatelimitUpdate";
             user_id: components["schemas"]["Id"];
         } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
             document_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "DocumentEdit";
             /** @description the encoded update to this document */
             update: components["schemas"]["DocumentUpdate"];
+            user_id: components["schemas"]["Id"];
         } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
-            cursor_head: string;
-            cursor_tail?: string | null;
+            cursor_head: components["schemas"]["DocumentPosition"];
+            cursor_tail?: components["schemas"]["DocumentPosition"] | null;
             document_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "DocumentPresence";
             user_id: components["schemas"]["Id"];
         } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
+            document_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "DocumentPresenceRemove";
+            user_id: components["schemas"]["Id"];
+        } | {
             /** @description the connection ID this subscription confirmation is sent to */
             connection_id: components["schemas"]["Id"];
             document_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "DocumentSubscribed";
-        } | {
-            channel_id: components["schemas"]["Id"];
-            tag: components["schemas"]["DocumentTag"];
-            /** @enum {string} */
-            type: "DocumentTagCreate";
-        } | {
-            channel_id: components["schemas"]["Id"];
-            tag: components["schemas"]["DocumentTag"];
-            /** @enum {string} */
-            type: "DocumentTagUpdate";
-        } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
-            tag_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "DocumentTagDelete";
-        } | {
-            branch: components["schemas"]["DocumentBranch"];
-            /** @enum {string} */
-            type: "DocumentBranchCreate";
-        } | {
-            branch: components["schemas"]["DocumentBranch"];
-            /** @enum {string} */
-            type: "DocumentBranchUpdate";
-        } | {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "DocumentBranchDelete";
         } | {
             media: components["schemas"]["Media"];
             session_id: components["schemas"]["Id"];
@@ -10969,7 +11439,7 @@ export interface components {
             providers: components["schemas"]["OauthProvider"][];
         };
         /** @enum {string} */
-        OauthAuthMethod: "client_secret_post" | "client_secret_basic";
+        OauthAuthMethod: "client_secret_post" | "client_secret_basic" | "none";
         /** @description information about an application that can be granted access to your account */
         OauthAuthorizeInfo: {
             /** @description the application itself */
@@ -10985,6 +11455,11 @@ export interface components {
             client_id: components["schemas"]["Id"];
             code_challenge?: string | null;
             code_challenge_method?: string | null;
+            /**
+             * Format: int64
+             * @description maximum allowed time since the user last authenticated, in seconds
+             */
+            max_age?: number | null;
             nonce?: string | null;
             prompt?: string | null;
             /** Format: uri */
@@ -10997,10 +11472,85 @@ export interface components {
             /** Format: uri */
             redirect_uri: string;
         };
+        /** @description dynamic client registration request (RFC 7591) */
+        OauthClientRegistrationRequest: {
+            client_name?: string | null;
+            /** @description url of the client's homepage (RFC 7591 `client_uri`) */
+            client_uri?: string | null;
+            grant_types?: components["schemas"]["OauthGrantType"][] | null;
+            /** @description url of the client's privacy policy (RFC 7591 `policy_uri`) */
+            policy_uri?: string | null;
+            /**
+             * @description redirection uris for redirect-based flows
+             *
+             *     may be empty when the client only uses grant types that do not redirect
+             */
+            redirect_uris?: string[];
+            response_types?: components["schemas"]["OauthResponseType"][] | null;
+            scope?: string | null;
+            token_endpoint_auth_method?: components["schemas"]["OauthAuthMethod"] | null;
+            /** @description url of the client's terms of service (RFC 7591 `tos_uri`) */
+            tos_uri?: string | null;
+        };
+        /** @description dynamic client registration response (RFC 7591) */
+        OauthClientRegistrationResponse: {
+            client_id: components["schemas"]["Id"];
+            /** Format: int64 */
+            client_id_issued_at: number;
+            client_name: string;
+            client_uri?: string | null;
+            grant_types: components["schemas"]["OauthGrantType"][];
+            policy_uri?: string | null;
+            redirect_uris: string[];
+            response_types: components["schemas"]["OauthResponseType"][];
+            scope?: string | null;
+            token_endpoint_auth_method: components["schemas"]["OauthAuthMethod"];
+            tos_uri?: string | null;
+        };
         /** @enum {string} */
-        OauthCodeChallengeMethod: "s256" | "plain";
+        OauthCodeChallengeMethod: "S256" | "plain";
+        /** @description device authorization request (RFC 8628) */
+        OauthDeviceAuthorizationRequest: {
+            client_id: string;
+            client_secret?: string | null;
+            /** @description space-separated scopes to request */
+            scope?: string | null;
+        };
+        /** @description device authorization response (RFC 8628) */
+        OauthDeviceAuthorizationResponse: {
+            device_code: string;
+            /** Format: int64 */
+            expires_in: number;
+            /** Format: int64 */
+            interval: number;
+            user_code: string;
+            /** Format: uri */
+            verification_uri: string;
+            /** Format: uri */
+            verification_uri_complete: string;
+        };
+        /** @description approve or deny a pending device authorization */
+        OauthDeviceDecision: {
+            approve?: boolean;
+            user_code: string;
+        };
+        /** @description information about a pending device authorization */
+        OauthDeviceInfo: {
+            /** @description the application requesting access */
+            application: components["schemas"]["Application"];
+            /** @description the user who requested this info */
+            auth_user: components["schemas"]["User"];
+            /** @description if the application is a bot, this is the bot user */
+            bot_user: components["schemas"]["User"];
+            /** @description the scopes the application is requesting */
+            scopes: components["schemas"]["Scopes"];
+        };
+        /** @description query for a pending device authorization */
+        OauthDeviceQuery: {
+            user_code: string;
+        };
         /** @enum {string} */
-        OauthGrantType: "authorization_code" | "refresh_token";
+        OauthGrantType: "authorization_code" | "client_credentials" | "urn:ietf:params:oauth:grant-type:device_code" | "refresh_token";
         OauthIntrospectResponse: {
             active: boolean;
             client_id: components["schemas"]["Id"];
@@ -11031,10 +11581,17 @@ export interface components {
             client_secret?: string | null;
             code?: string | null;
             code_verifier?: string | null;
+            device_code?: string | null;
             grant_type: components["schemas"]["OauthGrantType"];
             /** Format: uri */
             redirect_uri?: string | null;
             refresh_token?: string | null;
+            /**
+             * @description space-separated scopes to request
+             *
+             *     only used by the client credentials grant
+             */
+            scope?: string | null;
         };
         OauthTokenResponse: {
             access_token: string;
@@ -11061,6 +11618,8 @@ export interface components {
         OidcClaims: {
             aud: string;
             /** Format: int64 */
+            auth_time?: number | null;
+            /** Format: int64 */
             exp: number;
             /** Format: int64 */
             iat: number;
@@ -11076,12 +11635,19 @@ export interface components {
             authorization_response_iss_parameter_supported: boolean;
             claims_supported: string[];
             code_challenge_methods_supported: components["schemas"]["OauthCodeChallengeMethod"][];
+            /** Format: uri */
+            device_authorization_endpoint: string;
             grant_types_supported: components["schemas"]["OauthGrantType"][];
             id_token_signing_alg_values_supported: string[];
             /** Format: uri */
             issuer: string;
             /** Format: uri */
             jwks_uri: string;
+            /**
+             * Format: uri
+             * @description endpoint for dynamic client registration (RFC 7591)
+             */
+            registration_endpoint?: string | null;
             response_types_supported: components["schemas"]["OauthResponseType"][];
             scopes_supported: string[];
             subject_types_supported: string[];
@@ -11239,21 +11805,6 @@ export interface components {
             /** Format: int64 */
             total: number;
         };
-        PaginationResponse_Webhook: {
-            cursor?: string | null;
-            has_more: boolean;
-            items: {
-                avatar?: components["schemas"]["Id"] | null;
-                channel_id: components["schemas"]["Id"];
-                creator_id?: components["schemas"]["Id"] | null;
-                id: components["schemas"]["Id"];
-                name: string;
-                room_id?: components["schemas"]["Id"] | null;
-                token?: string | null;
-            }[];
-            /** Format: int64 */
-            total: number;
-        };
         /**
          * @description what mentions to parse from the message content
          *
@@ -11337,6 +11888,11 @@ export interface components {
         };
         /** @description config specific to the frontend for a channel */
         PreferencesChannelFrontend: {
+            /**
+             * @description whether the channel nav category is collapsed
+             * @default false
+             */
+            collapsed: boolean;
             /**
              * @description display voice streams in a grid
              * @default false
@@ -11753,22 +12309,35 @@ export interface components {
             server_key: string;
         };
         Ratelimit: {
+            /** @description opaque identifier for the bucket that was hit */
+            bucket: string;
             /**
-             * @description if this is a global ratelimit
-             *
-             *     if false, this only affects this bucket
+             * Format: int32
+             * @description maximum number of requests allowed in this bucket
              */
-            global: boolean;
+            limit: number;
+            /**
+             * Format: int32
+             * @description number of requests remaining in this bucket
+             */
+            remaining: number;
             /**
              * Format: double
              * @description how many seconds to wait until retrying
              */
             retry_after: number;
+            /** @description what this bucket is scoped to */
+            scope: components["schemas"]["RatelimitScope"];
         };
         RatelimitPut: {
             slowmode_message_expire_at?: components["schemas"]["Time"] | null;
             slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
         };
+        /**
+         * @description what a ratelimit bucket is scoped to
+         * @enum {string}
+         */
+        RatelimitScope: "global" | "shared" | "user" | "session";
         /** @description A reaction with its creation timestamp, returned in sync events. */
         Reaction: components["schemas"]["ReactionInfo"] & {
             created_at: components["schemas"]["Time"];
@@ -12192,6 +12761,34 @@ export interface components {
         };
         /** @description a response to a replies query */
         RepliesResponse: components["schemas"]["RepliesChildren"];
+        /** @description a version-controlled container of documents and files */
+        Repo: {
+            created_at: components["schemas"]["Time"];
+            /**
+             * @description primary active bookmark
+             *
+             *     this bookmark cannot be deleted.
+             */
+            default_bookmark_id: components["schemas"]["Id"];
+            id: components["schemas"]["Id"];
+            kind: components["schemas"]["RepoKind"];
+            owner: components["schemas"]["RepoOwner"];
+        };
+        /** @enum {string} */
+        RepoKind: "Prose" | "Files";
+        RepoOwner: {
+            channel_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Channel";
+        } | {
+            channel_id: components["schemas"]["Id"];
+            redex_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Redex";
+        };
+        RepoPatch: {
+            default_bookmark_id?: components["schemas"]["Id"] | null;
+        };
         /**
          * @description who the report is sent to
          * @enum {string}
@@ -12473,32 +13070,6 @@ export interface components {
             limit?: number | null;
             query: string;
         };
-        RoomMemberSearchAdvanced: {
-            create_after?: components["schemas"]["Time"] | null;
-            create_before?: components["schemas"]["Time"] | null;
-            /** @description return members who are/aren't room deafened */
-            deaf?: boolean | null;
-            /** @description return members who are/aren't server guests */
-            guest?: boolean | null;
-            invite?: components["schemas"]["InviteCode"] | null;
-            join_after?: components["schemas"]["Time"] | null;
-            join_before?: components["schemas"]["Time"] | null;
-            /**
-             * Format: int32
-             * @description maximum number of results to return
-             */
-            limit?: number | null;
-            /** @description return members who are/aren't room muted */
-            mute?: boolean | null;
-            /** @description return members who do/don't have a custom nickname */
-            nickname?: boolean | null;
-            /** @description user name, override_name, or id */
-            query?: string | null;
-            /** @description has all of these roles */
-            roles?: components["schemas"]["Id"][];
-            /** @description return members who are/aren't timed out */
-            timeout?: boolean | null;
-        };
         /** @enum {string} */
         RoomMemberSearchOrderField: "Joined" | "UserId";
         RoomMemberSearchRequest: components["schemas"]["SearchRequest"] & {
@@ -12764,10 +13335,6 @@ export interface components {
         Serdoc: {
             components: components["schemas"]["Component"][];
         };
-        /** @description update a serdoc */
-        SerdocPut: {
-            components: components["schemas"]["Component"][];
-        };
         ServerAuth: {
             oauth_providers: components["schemas"]["ServerAuthOauth"][];
             supports_totp: boolean;
@@ -12783,38 +13350,25 @@ export interface components {
             description: string;
             name: string;
         };
-        /** @description features that this server supports */
+        /** @description shows some parts of config */
         ServerFeatures: {
-            auth?: components["schemas"]["ServerAuth"] | null;
-            media?: components["schemas"]["ServerMedia"] | null;
-            redex?: components["schemas"]["ServerRedex"] | null;
-            registration?: components["schemas"]["ServerRegistration"] | null;
-            voice?: components["schemas"]["ServerVoice"] | null;
-            web_push?: components["schemas"]["ServerWebPush"] | null;
-            webtransport?: components["schemas"]["ServerWebtransport"] | null;
+            catptcha?: components["schemas"]["Captcha"] | null;
+            email?: components["schemas"]["Email"] | null;
+            experiments?: components["schemas"]["Experiments"] | null;
+            media?: components["schemas"]["Media"] | null;
+            oauth?: components["schemas"]["Oauth"] | null;
+            registration?: components["schemas"]["Registration"] | null;
+            url_embed?: components["schemas"]["UrlEmbed"] | null;
+            voice?: components["schemas"]["Voice"] | null;
         };
         ServerInfo: {
-            /**
-             * Format: uri
-             * @description the rest/http api base url
-             */
+            /** Format: uri */
             api_url: string;
-            /**
-             * Format: uri
-             * @description the cdn base url
-             */
+            /** Format: uri */
             cdn_url: string;
             features: components["schemas"]["ServerFeatures"];
-            /**
-             * Format: uri
-             * @description the html web ui base url
-             */
+            /** Format: uri */
             html_url: string;
-            /**
-             * Format: uri
-             * @description the websocket sync url
-             */
-            sync_url: string;
             version: components["schemas"]["ServerVersion"];
         };
         /** @description a server's signing key */
@@ -12865,12 +13419,13 @@ export interface components {
             enabled: boolean;
         };
         ServerVersion: {
-            /** @description the implementation thats being used */
-            implementation: string;
-            /** @description the semantic version of the implementation */
-            version: string;
-        } & {
-            [key: string]: string;
+            debug: boolean;
+            rev: string;
+            rustc_channel: string;
+            rustc_llvm: string;
+            rustc_rev: string;
+            rustc_semver: string;
+            target: string;
         };
         ServerVoice: Record<string, never>;
         /** @description voice (calls) service status for admins */
@@ -12962,7 +13517,8 @@ export interface components {
             /** @enum {string} */
             status: "Unauthorized";
         } | {
-            expires_at: components["schemas"]["Time"];
+            /** @description the second factor must be completed before this time */
+            bound_expires_at: components["schemas"]["Time"];
             /** @enum {string} */
             status: "Bound";
             user_id: components["schemas"]["Id"];
@@ -13129,7 +13685,7 @@ export interface components {
          *     client.
          * @enum {string}
          */
-        StreamHeader: "Hello" | "MemberList" | "Channel" | "Room" | "User" | "Redex" | "Invite" | "Voice" | "Document" | "Flume";
+        StreamHeader: "Hello" | "MemberList" | "Channel" | "Room" | "User" | "Redex" | "Invite" | "Repo" | "Voice" | "Document" | "Flume";
         /** @enum {string} */
         StreamKind: "Video" | "Audio";
         StreamQuery: {
@@ -13183,9 +13739,7 @@ export interface components {
             seq: number;
         };
         SyncSubscribeDocument: {
-            branch_id: components["schemas"]["Id"];
-            channel_id: components["schemas"]["Id"];
-            redex_id?: components["schemas"]["Id"] | null;
+            document_id: components["schemas"]["Id"];
             state_vector?: components["schemas"]["DocumentStateVector"] | null;
         };
         SyncSubscribeMemberList: {
@@ -13274,6 +13828,13 @@ export interface components {
             restricted?: boolean | null;
             spoiler?: boolean | null;
         };
+        /** @description query a list of tag ids into full tag objects */
+        TagQuery: {
+            tag_ids: components["schemas"]["Id"][];
+        };
+        TagQueryResponse: {
+            tags: components["schemas"]["Tag"][];
+        };
         TagSearchQuery: {
             /**
              * @description deny, allow, require tag to be archived
@@ -13285,6 +13846,7 @@ export interface components {
         };
         TestPermissionsRequest: {
             channel_id?: components["schemas"]["Id"] | null;
+            role_ids?: components["schemas"]["Id"][];
             room_id: components["schemas"]["Id"];
             user_id: components["schemas"]["Id"];
         };
@@ -13674,15 +14236,15 @@ export interface components {
             room_id?: components["schemas"]["Id"] | null;
         };
         Voice: Record<string, never>;
-        /** @description configuration for a voice call */
+        /** @description voice config the local user can set on someone else */
         VoiceConfig: {
+            /** @description whether to mute voice */
+            mute: boolean;
             /**
-             * Format: int64
-             * @description maximum bitrate for audio tracks
+             * Format: double
+             * @description defaults to 1 (aka 100% volume)
              */
-            bitrate: number;
-            /** @description the name of a voice channel, for debugging */
-            name: string;
+            volume: number;
         };
         /** @enum {string} */
         VoiceErrorCode: "UnknownMid";
@@ -13928,12 +14490,21 @@ export interface operations {
                     "application/json": {
                         /** Format: uri */
                         authorization_endpoint: string;
+                        /** @description whether the `iss` parameter is included in authorization responses (RFC 9207) */
+                        authorization_response_iss_parameter_supported: boolean;
                         code_challenge_methods_supported: components["schemas"]["OauthCodeChallengeMethod"][];
+                        /** Format: uri */
+                        device_authorization_endpoint: string;
                         grant_types_supported: components["schemas"]["OauthGrantType"][];
                         /** Format: uri */
                         issuer: string;
                         /** Format: uri */
                         jwks_uri: string;
+                        /**
+                         * Format: uri
+                         * @description endpoint for dynamic client registration (RFC 7591)
+                         */
+                        registration_endpoint?: string | null;
                         response_types_supported: components["schemas"]["OauthResponseType"][];
                         scopes_supported: string[];
                         /** Format: uri */
@@ -13962,14 +14533,23 @@ export interface operations {
                     "application/json": {
                         /** Format: uri */
                         authorization_endpoint: string;
+                        /** @description whether the `iss` parameter is included in authorization responses (RFC 9207) */
+                        authorization_response_iss_parameter_supported: boolean;
                         claims_supported: string[];
                         code_challenge_methods_supported: components["schemas"]["OauthCodeChallengeMethod"][];
+                        /** Format: uri */
+                        device_authorization_endpoint: string;
                         grant_types_supported: components["schemas"]["OauthGrantType"][];
                         id_token_signing_alg_values_supported: string[];
                         /** Format: uri */
                         issuer: string;
                         /** Format: uri */
                         jwks_uri: string;
+                        /**
+                         * Format: uri
+                         * @description endpoint for dynamic client registration (RFC 7591)
+                         */
+                        registration_endpoint?: string | null;
                         response_types_supported: components["schemas"]["OauthResponseType"][];
                         scopes_supported: string[];
                         subject_types_supported: string[];
@@ -13980,6 +14560,30 @@ export interface operations {
                         userinfo_endpoint: string;
                     };
                 };
+            };
+        };
+    };
+    ack_bulk: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    acks: components["schemas"]["AckBulkItem"][];
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -14342,6 +14946,12 @@ export interface operations {
                     oauth_redirect_uris?: string[];
                     /** @description if anyone can use this */
                     public?: boolean;
+                    /** @description url to this application's homepage */
+                    url_homepage?: string | null;
+                    /** @description url to this application's privacy policy */
+                    url_privacy_policy?: string | null;
+                    /** @description url to this application's terms of service */
+                    url_terms_of_service?: string | null;
                 };
             };
         };
@@ -14365,6 +14975,12 @@ export interface operations {
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
+                        /** @description url to this application's homepage */
+                        url_homepage?: string | null;
+                        /** @description url to this application's privacy policy */
+                        url_privacy_policy?: string | null;
+                        /** @description url to this application's terms of service */
+                        url_terms_of_service?: string | null;
                     };
                 };
             };
@@ -14400,6 +15016,12 @@ export interface operations {
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
+                        /** @description url to this application's homepage */
+                        url_homepage?: string | null;
+                        /** @description url to this application's privacy policy */
+                        url_privacy_policy?: string | null;
+                        /** @description url to this application's terms of service */
+                        url_terms_of_service?: string | null;
                     };
                 };
             };
@@ -14444,6 +15066,12 @@ export interface operations {
                     oauth_redirect_uris?: string[] | null;
                     /** @description if anyone can use this */
                     public?: boolean | null;
+                    /** @description url to this application's homepage */
+                    url_homepage?: string | null;
+                    /** @description url to this application's privacy policy */
+                    url_privacy_policy?: string | null;
+                    /** @description url to this application's terms of service */
+                    url_terms_of_service?: string | null;
                 };
             };
         };
@@ -14467,6 +15095,12 @@ export interface operations {
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
+                        /** @description url to this application's homepage */
+                        url_homepage?: string | null;
+                        /** @description url to this application's privacy policy */
+                        url_privacy_policy?: string | null;
+                        /** @description url to this application's terms of service */
+                        url_terms_of_service?: string | null;
                     };
                 };
             };
@@ -14625,6 +15259,12 @@ export interface operations {
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
+                        /** @description url to this application's homepage */
+                        url_homepage?: string | null;
+                        /** @description url to this application's privacy policy */
+                        url_privacy_policy?: string | null;
+                        /** @description url to this application's terms of service */
+                        url_terms_of_service?: string | null;
                     };
                 };
             };
@@ -14660,6 +15300,175 @@ export interface operations {
             };
         };
     };
+    auth_captcha_challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        code: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_captcha_init: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_captcha_submit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_email_exec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addr: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_email_complete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addr: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_email_reset: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                addr: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_oauth_init: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ready */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** Format: uri */
+                        url: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_oauth_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                provider: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     auth_oauth_redirect: {
         parameters: {
             query: {
@@ -14680,6 +15489,697 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    auth_password_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_password_exec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordExecIdent"] & {
+                    password: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_password_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_state: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_sudo_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_sudo_upgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_totp_exec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the totp code or recovery code */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the totp code or recovery code */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_totp_init: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        secret: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_recovery_exec: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the totp code or recovery code */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_recovery_codes_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        codes: components["schemas"]["TotpRecoveryCode"][];
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_recovery_codes_rotate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        codes: components["schemas"]["TotpRecoveryCode"][];
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_recovery_sudo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the totp code or recovery code */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_totp_sudo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the totp code or recovery code */
+                    code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_webauthn_authenticator_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        /** @description the raw webauthn credential id */
+                        credential_id: components["schemas"]["Binary"];
+                        id: components["schemas"]["Id"];
+                        last_used?: components["schemas"]["Time"] | null;
+                        name: string;
+                    }[];
+                };
+            };
+        };
+    };
+    auth_webauthn_authenticator_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                authenticator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_webauthn_authenticator_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                authenticator_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    name?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    auth_webauthn_auth_challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description public key credentials request as stringified json */
+                        challenge: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_webauthn_auth_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description public key credentials response as stringified json */
+                    credential: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
+            };
+        };
+    };
+    auth_webauthn_register_challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description public key credentials request as stringified json */
+                        challenge: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_webauthn_register_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description public key credentials response as stringified json */
+                    credential: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        /** @description the raw webauthn credential id */
+                        credential_id: components["schemas"]["Binary"];
+                        id: components["schemas"]["Id"];
+                        last_used?: components["schemas"]["Time"] | null;
+                        name: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_webauthn_sudo_challenge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description public key credentials request as stringified json */
+                        challenge: string;
+                    };
+                };
+            };
+        };
+    };
+    auth_webauthn_sudo_finish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description public key credentials response as stringified json */
+                    credential: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description registered webauthn authenticators */
+                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
+                        /**
+                         * @description if there is at least one verified and primary email address
+                         *
+                         *     this is used for magic links and password resets
+                         */
+                        has_email: boolean;
+                        /** @description if a password has been set */
+                        has_password: boolean;
+                        /** @description if the user has registered a totp provider */
+                        has_totp: boolean;
+                        /** @description the oauth providers this user has authenticated with */
+                        oauth_providers: string[];
+                    };
+                };
             };
         };
     };
@@ -15307,6 +16807,941 @@ export interface operations {
             };
         };
     };
+    channel_create_dm: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    auto_archive_duration?: number | null;
+                    /** @description automatically generated description */
+                    auto_description?: string | null;
+                    /** @description automatically generated name */
+                    auto_name?: string | null;
+                    /** Format: int64 */
+                    bitrate?: number | null;
+                    /**
+                     * Format: int64
+                     * @description default auto archive duration in seconds to copy to threads created in this channel
+                     *
+                     *     if unset, defaults to [`DEFAULT_AUTO_ARCHIVE_DURATION`]. set to `null` to disable.
+                     */
+                    default_auto_archive_duration?: number | null;
+                    /** Format: int64 */
+                    default_slowmode_message?: number | null;
+                    description?: string | null;
+                    icon?: components["schemas"]["Id"] | null;
+                    /** @description whether users without ThreadManage can add other members to this thread */
+                    invitable?: boolean;
+                    /**
+                     * @description the name of this channel
+                     *
+                     *     only optional for dm channels and threads or document branches that have
+                     *     an auto name instead.
+                     */
+                    name?: string | null;
+                    /** @description not safe for work */
+                    nsfw?: boolean;
+                    parent_id?: components["schemas"]["Id"] | null;
+                    permission_overwrites?: components["schemas"]["PermissionOverwrite"][];
+                    /** @description the recipient(s) for this dm/gdm */
+                    recipients?: components["schemas"]["Id"][] | null;
+                    /** Format: int64 */
+                    slowmode_message?: number | null;
+                    /** Format: int64 */
+                    slowmode_thread?: number | null;
+                    starter_message?: components["schemas"]["MessageCreate"] | null;
+                    /** @description tags to apply to this thread (overwrite, not append) */
+                    tags?: components["schemas"]["Id"][] | null;
+                    /** @description The type of this channel */
+                    type?: components["schemas"]["ChannelType"];
+                    /** Format: uri */
+                    url?: string | null;
+                    /** Format: int64 */
+                    user_limit?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Dm already exists */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+            /** @description Created channel */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
+    channel_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get thread success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
+    channel_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    archived?: boolean | null;
+                    /** Format: int64 */
+                    auto_archive_duration?: number | null;
+                    /** @description automatically generated description */
+                    auto_description?: string | null;
+                    /** @description automatically generated name */
+                    auto_name?: string | null;
+                    /** Format: int64 */
+                    bitrate?: number | null;
+                    calendar?: components["schemas"]["CalendarPatch"] | null;
+                    /** Format: int64 */
+                    default_auto_archive_duration?: number | null;
+                    /** Format: int64 */
+                    default_slowmode_message?: number | null;
+                    description?: string | null;
+                    document?: components["schemas"]["DocumentPatch"] | null;
+                    icon?: components["schemas"]["Id"] | null;
+                    invitable?: boolean | null;
+                    locked?: components["schemas"]["Locked"] | null;
+                    /**
+                     * @description the name of this channel
+                     *
+                     *     set to `null` to clear it, which is only allowed for threads and
+                     *     document branches that have an auto name.
+                     */
+                    name?: string | null;
+                    /** @description not safe for work */
+                    nsfw?: boolean | null;
+                    owner_id?: components["schemas"]["Id"] | null;
+                    parent_id?: components["schemas"]["Id"] | null;
+                    /**
+                     * @description pinned threads in this channel, in display order
+                     *
+                     *     only valid for `Forum` and `Forum2` channels. requires `ThreadManage`.
+                     */
+                    pinned_thread_ids?: components["schemas"]["Id"][] | null;
+                    /** Format: int64 */
+                    slowmode_message?: number | null;
+                    /** Format: int64 */
+                    slowmode_thread?: number | null;
+                    /** @description tags to apply to this thread (overwrite, not append) */
+                    tags?: components["schemas"]["Id"][] | null;
+                    ty?: components["schemas"]["ChannelType"] | null;
+                    /** Format: uri */
+                    url?: string | null;
+                    /** Format: int64 */
+                    user_limit?: number | null;
+                    wiki?: components["schemas"]["WikiPatch"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description edit message success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+            /** @description no change */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
+    channel_ack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: int64
+                     * @description The new mention count. Defaults to 0.
+                     */
+                    mention_count?: number;
+                    message_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AckType"] & {
+                        /** @description whether this is considered unread */
+                        unread: boolean;
+                    };
+                };
+            };
+        };
+    };
     thread_activity: {
         parameters: {
             query?: {
@@ -15334,6 +17769,39 @@ export interface operations {
                         room_members?: components["schemas"]["RoomMember"][];
                         thread_members?: components["schemas"]["ThreadMember"][];
                         users?: components["schemas"]["User"][];
+                    };
+                };
+            };
+        };
+    };
+    message_context: {
+        parameters: {
+            query?: {
+                to_start?: components["schemas"]["Id"] | null;
+                to_end?: components["schemas"]["Id"] | null;
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List thread messages success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        has_after: boolean;
+                        has_before: boolean;
+                        items: components["schemas"]["Message"][];
+                        /** Format: int64 */
+                        total: number;
                     };
                 };
             };
@@ -15513,6 +17981,170 @@ export interface operations {
             };
         };
     };
+    dm_hide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
     invite_channel_list: {
         parameters: {
             query?: {
@@ -15600,6 +18232,26 @@ export interface operations {
             };
         };
     };
+    invite_channel_delete_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     channel_member_search: {
         parameters: {
             query: {
@@ -15633,6 +18285,416 @@ export interface operations {
                         users: components["schemas"]["User"][];
                     };
                 };
+            };
+        };
+    };
+    message_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List thread messages success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Message"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    message_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string;
+                "x-timestamp"?: number;
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description message attachments */
+                    attachments?: components["schemas"]["MessageAttachmentCreate"][];
+                    components?: components["schemas"]["Components_Create"] | null;
+                    /** @description the message's content in markdown */
+                    content?: string | null;
+                    embeds?: components["schemas"]["EmbedCreate"][];
+                    /** @description whether to make this message ephemeral */
+                    ephemeral?: boolean;
+                    mentions?: components["schemas"]["ParseMentions"];
+                    metadata?: components["schemas"]["Metadata"] | null;
+                    reply_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Message already created */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
+                };
+            };
+            /** @description Message created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
+                };
+            };
+        };
+    };
+    message_moderate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description which messages to delete */
+                    delete?: components["schemas"]["Id"][];
+                    /** @description which messages to remove */
+                    remove?: components["schemas"]["Id"][];
+                    /** @description which messages to restore */
+                    restore?: components["schemas"]["Id"][];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_list_atom: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_list_deleted: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Message"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    message_move: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description which messages to move */
+                    message_ids?: components["schemas"]["Id"][];
+                    /**
+                     * @description the channel to move the messages to
+                     *
+                     *     must be in same room (for now...)
+                     */
+                    target_channel_id: components["schemas"]["Id"];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_list_removed: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Message"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    message_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get message success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
+                };
+            };
+        };
+    };
+    message_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description delete message success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_edit: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Timestamp"?: number;
+            };
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description message attachments */
+                    attachments?: components["schemas"]["MessageAttachmentCreate"][] | null;
+                    components?: components["schemas"]["Components_Create"] | null;
+                    /** @description the new message content in markdown */
+                    content?: string | null;
+                    embeds?: components["schemas"]["EmbedCreate"][] | null;
+                    metadata?: components["schemas"]["Metadata"] | null;
+                    reply_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description edit message success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
+                };
+            };
+            /** @description no change */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -15869,7 +18931,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -15912,6 +18982,13 @@ export interface operations {
                         parent_id?: components["schemas"]["Id"] | null;
                         /** @description permission overwrites for this channel */
                         permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
                         /**
                          * Format: int32
                          * @description the position of this channel in the navbar
@@ -15969,6 +19046,400 @@ export interface operations {
             };
             /** @description A thread for this message already exists */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_version_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["MessageVersion"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    message_version_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MessageType"] & {
+                        author_id?: components["schemas"]["Id"] | null;
+                        /** @description when this message version was created, use this as edited_at */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /** @description who this message mentioned */
+                        mentions?: components["schemas"]["Mentions"];
+                        version_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+        };
+    };
+    message_version_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+                version_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description delete message version success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_mirror: {
+        parameters: {
+            query: {
+                /** @description the sequence number to sync from (exclusive). use 0 to get all events. */
+                since: components["schemas"]["Seq"];
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description channel sync success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description sync events to apply to local state */
+                        events: components["schemas"]["MessageSync"][];
+                        /** @description not all events were returned. call this endpoint again with the new `seq` */
+                        partial: boolean;
+                        /** @description the new latest sequence number you have */
+                        seq: components["schemas"]["Seq"];
+                    };
+                };
+            };
+        };
+    };
+    message_nudge: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string;
+            };
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
+                };
+            };
+        };
+    };
+    permission_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                overwrite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description extra permissions allowed here */
+                    allow: components["schemas"]["Permission"][];
+                    /** @description permissions denied here */
+                    deny: components["schemas"]["Permission"][];
+                    /** @description whether this is for a user or role */
+                    type: components["schemas"]["PermissionOverwriteType"];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    permission_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                overwrite_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_pins_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Message"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    message_pins_reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the messages to reorder */
+                    messages?: components["schemas"]["PinsReorderItem"][];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_pin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_unpin: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_ratelimit_delete_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rate limit expired */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_ratelimit_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                    slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Rate limit updated */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_ratelimit_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Rate limit expired */
+            204: {
                 headers: {
                     [name: string]: unknown;
                 };
@@ -16520,6 +19991,113 @@ export interface operations {
             };
         };
     };
+    channel_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_restore: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    message_reply_roots: {
+        parameters: {
+            query?: {
+                /** @description how deeply to fetch replies */
+                depth?: number;
+                /** @description how many replies to fetch per branch */
+                breadth?: number | null;
+                /** @description which parent message to fetch replies from, where 0 is the message itself, 1 is its parent, and so on. */
+                context?: number | null;
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepliesChildren"];
+                };
+            };
+        };
+    };
+    message_reply_list: {
+        parameters: {
+            query?: {
+                /** @description how deeply to fetch replies */
+                depth?: number;
+                /** @description how many replies to fetch per branch */
+                breadth?: number | null;
+                /** @description which parent message to fetch replies from, where 0 is the message itself, 1 is its parent, and so on. */
+                context?: number | null;
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                channel_id: string;
+                message_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RepliesChildren"];
+                };
+            };
+        };
+    };
     tag_list: {
         parameters: {
             query?: {
@@ -16614,6 +20192,36 @@ export interface operations {
                          * @description total number of threads with this tag (including archived threads)
                          */
                         total_thread_count: number;
+                    };
+                };
+            };
+        };
+    };
+    tag_query: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    tag_ids: components["schemas"]["Id"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Query tags success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        tags: components["schemas"]["Tag"][];
                     };
                 };
             };
@@ -16928,7 +20536,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -16971,6 +20587,13 @@ export interface operations {
                         parent_id?: components["schemas"]["Id"] | null;
                         /** @description permission overwrites for this channel */
                         permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
                         /**
                          * Format: int32
                          * @description the position of this channel in the navbar
@@ -17125,6 +20748,271 @@ export interface operations {
             };
         };
     };
+    channel_transfer_ownership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": string;
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
+    channel_typing: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_upgrade: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
     webhook_list_channel: {
         parameters: {
             query?: {
@@ -17135,7 +21023,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description channel id */
                 channel_id: string;
             };
             cookie?: never;
@@ -17148,7 +21035,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginationResponse_Webhook"];
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Webhook"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
                 };
             };
         };
@@ -17156,16 +21049,20 @@ export interface operations {
     webhook_create: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "idempotency-key"?: string;
+            };
             path: {
-                /** @description channel id */
-                channel_id: components["schemas"]["Id"];
+                channel_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WebhookCreate"];
+                "application/json": {
+                    avatar?: components["schemas"]["Id"] | null;
+                    name: string;
+                };
             };
         };
         responses: {
@@ -17175,7 +21072,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Webhook"];
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        channel_id: components["schemas"]["Id"];
+                        creator_id?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        room_id?: components["schemas"]["Id"] | null;
+                        token?: string | null;
+                    };
                 };
             };
         };
@@ -17310,23 +21215,12 @@ export interface operations {
             };
         };
     };
-    document_branch_list: {
+    document_get: {
         parameters: {
-            query?: {
-                /**
-                 * @description only include branches with these states
-                 *
-                 *     defaults to only Active
-                 */
-                state?: components["schemas"]["DocumentBranchState"][];
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
+            query?: never;
             header?: never;
             path: {
-                channel_id: string;
+                document_id: string;
             };
             cookie?: never;
         };
@@ -17339,23 +21233,37 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["DocumentBranch"][];
-                        /** Format: int64 */
-                        total: number;
+                        /** @description bookmark that this document belongs to */
+                        bookmark_id: components["schemas"]["Id"];
+                        /** @description when this document was created */
+                        created_at: components["schemas"]["Time"];
+                        /** @description unique identifier for this document */
+                        id: components["schemas"]["Id"];
+                        /** @description CRDT root structure and editing mode for this document */
+                        kind: components["schemas"]["DocumentKind"];
+                        /**
+                         * @description whether edits to this document are rejected
+                         *
+                         *     becomes true once the owning bookmark is merged or deleted, or when the file inode is deleted.
+                         */
+                        read_only: boolean;
+                        /**
+                         * @description repo that owns this document
+                         *
+                         *     used to resolve channel permissions and sync scopes.
+                         */
+                        repo_id: components["schemas"]["Id"];
                     };
                 };
             };
         };
     };
-    document_branch_get: {
+    document_content_get: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
-                branch_id: string;
+                document_id: string;
             };
             cookie?: never;
         };
@@ -17368,131 +21276,13 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description when this branch was created */
-                        created_at: components["schemas"]["Time"];
-                        /** @description the user who created this branch */
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * @description Whether this is the default branch.
-                         *
-                         *     The default branch cannot be deleted and has the same id as the document
-                         */
-                        default: boolean;
-                        document_id: components["schemas"]["Id"];
-                        id: components["schemas"]["Id"];
-                        /** @description the name of this branch */
-                        name?: string | null;
-                        parent_id?: components["schemas"]["DocumentRevisionId"] | null;
-                        /**
-                         * @description Whether this is a private branch.
-                         *
-                         *     Private branches are only visible to the user who created this branch, similar to draft documents.
-                         */
-                        private: boolean;
-                        /** @description the current state of this branch */
-                        state: components["schemas"]["DocumentBranchState"];
-                    };
-                };
-            };
-        };
-    };
-    document_branch_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                branch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name?: string | null;
-                    /** @description once public, branches cannot be made private again */
-                    private?: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description when this branch was created */
-                        created_at: components["schemas"]["Time"];
-                        /** @description the user who created this branch */
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * @description Whether this is the default branch.
-                         *
-                         *     The default branch cannot be deleted and has the same id as the document
-                         */
-                        default: boolean;
-                        document_id: components["schemas"]["Id"];
-                        id: components["schemas"]["Id"];
-                        /** @description the name of this branch */
-                        name?: string | null;
-                        parent_id?: components["schemas"]["DocumentRevisionId"] | null;
-                        /**
-                         * @description Whether this is a private branch.
-                         *
-                         *     Private branches are only visible to the user who created this branch, similar to draft documents.
-                         */
-                        private: boolean;
-                        /** @description the current state of this branch */
-                        state: components["schemas"]["DocumentBranchState"];
-                    };
-                };
-            };
-        };
-    };
-    document_branch_close: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                branch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description when this branch was created */
-                        created_at: components["schemas"]["Time"];
-                        /** @description the user who created this branch */
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * @description Whether this is the default branch.
-                         *
-                         *     The default branch cannot be deleted and has the same id as the document
-                         */
-                        default: boolean;
-                        document_id: components["schemas"]["Id"];
-                        id: components["schemas"]["Id"];
-                        /** @description the name of this branch */
-                        name?: string | null;
-                        parent_id?: components["schemas"]["DocumentRevisionId"] | null;
-                        /**
-                         * @description Whether this is a private branch.
-                         *
-                         *     Private branches are only visible to the user who created this branch, similar to draft documents.
-                         */
-                        private: boolean;
-                        /** @description the current state of this branch */
-                        state: components["schemas"]["DocumentBranchState"];
+                        components: components["schemas"]["Component"][];
+                        /** @enum {string} */
+                        type: "Prose";
+                    } | {
+                        content: string;
+                        /** @enum {string} */
+                        type: "Plain";
                     };
                 };
             };
@@ -17503,8 +21293,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
-                branch_id: string;
+                document_id: string;
             };
             cookie?: never;
         };
@@ -17512,6 +21301,12 @@ export interface operations {
             content: {
                 "application/json": {
                     components: components["schemas"]["Component"][];
+                    /** @enum {string} */
+                    type: "Prose";
+                } | {
+                    content: string;
+                    /** @enum {string} */
+                    type: "Plain";
                 };
             };
         };
@@ -17528,12 +21323,16 @@ export interface operations {
     document_crdt_diff: {
         parameters: {
             query?: {
+                /**
+                 * @description yrs state vector
+                 *
+                 *     if omitted, returns the full document state.
+                 */
                 sv?: components["schemas"]["DocumentStateVector"] | null;
             };
             header?: never;
             path: {
-                channel_id: string;
-                branch_id: string;
+                document_id: string;
             };
             cookie?: never;
         };
@@ -17553,8 +21352,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
-                branch_id: string;
+                document_id: string;
             };
             cookie?: never;
         };
@@ -17573,167 +21371,12 @@ export interface operations {
             };
         };
     };
-    document_history: {
-        parameters: {
-            query?: {
-                /** @description split group whenever author changes */
-                by_author?: boolean | null;
-                /** @description split group whenever a tag is created */
-                by_tag?: boolean | null;
-                /** @description every n seconds */
-                by_time?: number | null;
-                /** @description every n changes */
-                by_changes?: number | null;
-                /** @description continue listing history from here */
-                cursor?: string | null;
-                /** @description the maximum number of items to return. */
-                limit?: number | null;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                branch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the resulting changesets, ordered oldest to newest */
-                        changesets: components["schemas"]["Changeset"][];
-                        /** @description document tags that are part of the range */
-                        document_tags: components["schemas"]["DocumentTag"][];
-                        /** @description a room member object for every referenced user_id */
-                        room_members: components["schemas"]["RoomMember"][];
-                        /** @description a thread member object for every referenced user_id */
-                        thread_members: components["schemas"]["ThreadMember"][];
-                        /** @description a user object for every referenced user_id */
-                        users: components["schemas"]["User"][];
-                    };
-                };
-            };
-        };
-    };
-    document_branch_merge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                branch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    target_branch_id?: components["schemas"]["Id"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    document_branch_sync: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                branch_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    sync_from_branch_id?: components["schemas"]["Id"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    document_branch_fork: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                parent_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name?: string | null;
-                    private?: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description when this branch was created */
-                        created_at: components["schemas"]["Time"];
-                        /** @description the user who created this branch */
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * @description Whether this is the default branch.
-                         *
-                         *     The default branch cannot be deleted and has the same id as the document
-                         */
-                        default: boolean;
-                        document_id: components["schemas"]["Id"];
-                        id: components["schemas"]["Id"];
-                        /** @description the name of this branch */
-                        name?: string | null;
-                        parent_id?: components["schemas"]["DocumentRevisionId"] | null;
-                        /**
-                         * @description Whether this is a private branch.
-                         *
-                         *     Private branches are only visible to the user who created this branch, similar to draft documents.
-                         */
-                        private: boolean;
-                        /** @description the current state of this branch */
-                        state: components["schemas"]["DocumentBranchState"];
-                    };
-                };
-            };
-        };
-    };
     document_media_attach: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
+                document_id: string;
             };
             cookie?: never;
         };
@@ -17751,204 +21394,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
-            };
-        };
-    };
-    document_content_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                revision_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        components: components["schemas"]["Component"][];
-                    };
-                };
-            };
-        };
-    };
-    document_tag_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        branch_id: components["schemas"]["Id"];
-                        /** @description when this tag was created */
-                        created_at: components["schemas"]["Time"];
-                        creator_id?: components["schemas"]["Id"] | null;
-                        /** @description optional more detailed description */
-                        description?: string | null;
-                        /** @description the unique identifier for this tag */
-                        id: components["schemas"]["Id"];
-                        /** Format: int64 */
-                        revision_seq: number;
-                        /** @description one line description */
-                        summary: string;
-                        /** @description when this tag was last updated */
-                        updated_at: components["schemas"]["Time"];
-                    }[];
-                };
-            };
-        };
-    };
-    document_tag_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description optional more detailed description */
-                    description?: string | null;
-                    revision: components["schemas"]["DocumentRevisionRef"];
-                    /** @description one line description */
-                    summary: string;
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    document_tag_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                tag_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        branch_id: components["schemas"]["Id"];
-                        /** @description when this tag was created */
-                        created_at: components["schemas"]["Time"];
-                        creator_id?: components["schemas"]["Id"] | null;
-                        /** @description optional more detailed description */
-                        description?: string | null;
-                        /** @description the unique identifier for this tag */
-                        id: components["schemas"]["Id"];
-                        /** Format: int64 */
-                        revision_seq: number;
-                        /** @description one line description */
-                        summary: string;
-                        /** @description when this tag was last updated */
-                        updated_at: components["schemas"]["Time"];
-                    };
-                };
-            };
-        };
-    };
-    document_tag_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                tag_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ok */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    document_tag_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                tag_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description optional more detailed description */
-                    description?: string | null;
-                    /** @description one line description */
-                    summary?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        branch_id: components["schemas"]["Id"];
-                        /** @description when this tag was created */
-                        created_at: components["schemas"]["Time"];
-                        creator_id?: components["schemas"]["Id"] | null;
-                        /** @description optional more detailed description */
-                        description?: string | null;
-                        /** @description the unique identifier for this tag */
-                        id: components["schemas"]["Id"];
-                        /** Format: int64 */
-                        revision_seq: number;
-                        /** @description one line description */
-                        summary: string;
-                        /** @description when this tag was last updated */
-                        updated_at: components["schemas"]["Time"];
-                    };
-                };
             };
         };
     };
@@ -18009,6 +21454,34 @@ export interface operations {
                         media_id: components["schemas"]["Id"];
                         name: string;
                         owner?: components["schemas"]["EmojiOwner"] | null;
+                    };
+                };
+            };
+        };
+    };
+    harvest_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                harvest_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
+                        id: components["schemas"]["Id"];
+                        /** @description when this archive was created */
+                        queued_at: components["schemas"]["Time"];
+                        /** @description user who requested this harvest to be generated */
+                        requester_id: components["schemas"]["Id"];
                     };
                 };
             };
@@ -18486,6 +21959,53 @@ export interface operations {
             };
         };
     };
+    media_check: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Upload headers */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    media_upload: {
+        parameters: {
+            query?: never;
+            header: {
+                "upload-offset": number;
+                "content-length": number;
+            };
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Upload success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     internal_rpc: {
         parameters: {
             query?: never;
@@ -18821,13 +22341,6 @@ export interface operations {
                     alt?: string | null;
                     /** @description The filename for this piece of media */
                     filename?: string | null;
-                    /**
-                     * @description Whether to strip sensitive exif info, like location or camera make and model.
-                     *
-                     *     This can only be changed if the media status is not `Consumed`. Once
-                     *     strip_exif is set to true, cannot be set to false.
-                     */
-                    strip_exif?: boolean | null;
                 };
             };
         };
@@ -19043,6 +22556,136 @@ export interface operations {
             };
         };
     };
+    media_quarantine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media quarantine success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Descriptive alt text. */
+                        alt?: string | null;
+                        channel_id?: components["schemas"]["Id"] | null;
+                        /** @description The mime type of this piece of media. */
+                        content_type: components["schemas"]["Mime"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        filename: string;
+                        /** @description Whether this media can be fetched through the `/gifv/{media_id}` cdn route. */
+                        has_gifv: boolean;
+                        /** @description Whether this media can be fetched through the `/thumb/{media_id}` cdn route. */
+                        has_thumbnail: boolean;
+                        /** @description the hashes of this file */
+                        hashes?: components["schemas"]["Hashes"];
+                        id: components["schemas"]["Id"];
+                        /** @description what this piece of media is linked to (admin only) */
+                        links?: components["schemas"]["MediaLinkType"][];
+                        /** @description Additional filetype-specific metadata for the file */
+                        metadata: components["schemas"]["MediaMetadata"];
+                        quarantine?: components["schemas"]["MediaQuarantine"] | null;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** @description The results of automated scans. */
+                        scans?: components["schemas"]["MediaScan"][];
+                        /**
+                         * Format: int64
+                         * @description The underlying blob's length in bytes.
+                         */
+                        size: number;
+                        /**
+                         * Format: uri
+                         * @description Where this piece of media was downloaded from, if it was downloaded instead of uploaded.
+                         */
+                        source_url?: string | null;
+                        status: components["schemas"]["MediaStatus"];
+                        /**
+                         * @description Whether sensitive exif info has been stripped from this media.
+                         *
+                         *     Once set to `true`, this cannot be unset.
+                         */
+                        strip_exif?: boolean;
+                        user_id?: components["schemas"]["Id"] | null;
+                        version_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+        };
+    };
+    media_unquarantine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                media_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Media unquarantine success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description Descriptive alt text. */
+                        alt?: string | null;
+                        channel_id?: components["schemas"]["Id"] | null;
+                        /** @description The mime type of this piece of media. */
+                        content_type: components["schemas"]["Mime"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        filename: string;
+                        /** @description Whether this media can be fetched through the `/gifv/{media_id}` cdn route. */
+                        has_gifv: boolean;
+                        /** @description Whether this media can be fetched through the `/thumb/{media_id}` cdn route. */
+                        has_thumbnail: boolean;
+                        /** @description the hashes of this file */
+                        hashes?: components["schemas"]["Hashes"];
+                        id: components["schemas"]["Id"];
+                        /** @description what this piece of media is linked to (admin only) */
+                        links?: components["schemas"]["MediaLinkType"][];
+                        /** @description Additional filetype-specific metadata for the file */
+                        metadata: components["schemas"]["MediaMetadata"];
+                        quarantine?: components["schemas"]["MediaQuarantine"] | null;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** @description The results of automated scans. */
+                        scans?: components["schemas"]["MediaScan"][];
+                        /**
+                         * Format: int64
+                         * @description The underlying blob's length in bytes.
+                         */
+                        size: number;
+                        /**
+                         * Format: uri
+                         * @description Where this piece of media was downloaded from, if it was downloaded instead of uploaded.
+                         */
+                        source_url?: string | null;
+                        status: components["schemas"]["MediaStatus"];
+                        /**
+                         * @description Whether sensitive exif info has been stripped from this media.
+                         *
+                         *     Once set to `true`, this cannot be unset.
+                         */
+                        strip_exif?: boolean;
+                        user_id?: components["schemas"]["Id"] | null;
+                        version_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+        };
+    };
     oauth_info: {
         parameters: {
             query: {
@@ -19055,6 +22698,8 @@ export interface operations {
                 code_challenge?: string | null;
                 code_challenge_method?: string | null;
                 nonce?: string | null;
+                /** @description maximum allowed time since the user last authenticated, in seconds */
+                max_age?: number | null;
             };
             header?: never;
             path?: never;
@@ -19094,6 +22739,8 @@ export interface operations {
                 code_challenge?: string | null;
                 code_challenge_method?: string | null;
                 nonce?: string | null;
+                /** @description maximum allowed time since the user last authenticated, in seconds */
+                max_age?: number | null;
             };
             header?: never;
             path?: never;
@@ -19110,6 +22757,102 @@ export interface operations {
                     "application/json": {
                         /** Format: uri */
                         redirect_uri: string;
+                    };
+                };
+            };
+        };
+    };
+    oauth_device_info: {
+        parameters: {
+            query: {
+                user_code: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the application requesting access */
+                        application: components["schemas"]["Application"];
+                        /** @description the user who requested this info */
+                        auth_user: components["schemas"]["User"];
+                        /** @description if the application is a bot, this is the bot user */
+                        bot_user: components["schemas"]["User"];
+                        /** @description the scopes the application is requesting */
+                        scopes: components["schemas"]["Scopes"];
+                    };
+                };
+            };
+        };
+    };
+    oauth_device_authorize: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    approve?: boolean;
+                    user_code: string;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    oauth_device_authorization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/x-www-form-urlencoded": {
+                    client_id: string;
+                    client_secret?: string | null;
+                    /** @description space-separated scopes to request */
+                    scope?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        device_code: string;
+                        /** Format: int64 */
+                        expires_in: number;
+                        /** Format: int64 */
+                        interval: number;
+                        user_code: string;
+                        /** Format: uri */
+                        verification_uri: string;
+                        /** Format: uri */
+                        verification_uri_complete: string;
                     };
                 };
             };
@@ -19147,6 +22890,61 @@ export interface operations {
                          *     simpler and more useful to return the unique id of the user
                          */
                         username: components["schemas"]["Id"];
+                    };
+                };
+            };
+        };
+    };
+    oauth_register: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    client_name?: string | null;
+                    /** @description url of the client's homepage (RFC 7591 `client_uri`) */
+                    client_uri?: string | null;
+                    grant_types?: components["schemas"]["OauthGrantType"][] | null;
+                    /** @description url of the client's privacy policy (RFC 7591 `policy_uri`) */
+                    policy_uri?: string | null;
+                    /**
+                     * @description redirection uris for redirect-based flows
+                     *
+                     *     may be empty when the client only uses grant types that do not redirect
+                     */
+                    redirect_uris?: string[];
+                    response_types?: components["schemas"]["OauthResponseType"][] | null;
+                    scope?: string | null;
+                    token_endpoint_auth_method?: components["schemas"]["OauthAuthMethod"] | null;
+                    /** @description url of the client's terms of service (RFC 7591 `tos_uri`) */
+                    tos_uri?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description registered */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        client_id: components["schemas"]["Id"];
+                        /** Format: int64 */
+                        client_id_issued_at: number;
+                        client_name: string;
+                        client_uri?: string | null;
+                        grant_types: components["schemas"]["OauthGrantType"][];
+                        policy_uri?: string | null;
+                        redirect_uris: string[];
+                        response_types: components["schemas"]["OauthResponseType"][];
+                        scope?: string | null;
+                        token_endpoint_auth_method: components["schemas"]["OauthAuthMethod"];
+                        tos_uri?: string | null;
                     };
                 };
             };
@@ -19196,10 +22994,17 @@ export interface operations {
                     client_secret?: string | null;
                     code?: string | null;
                     code_verifier?: string | null;
+                    device_code?: string | null;
                     grant_type: components["schemas"]["OauthGrantType"];
                     /** Format: uri */
                     redirect_uri?: string | null;
                     refresh_token?: string | null;
+                    /**
+                     * @description space-separated scopes to request
+                     *
+                     *     only used by the client credentials grant
+                     */
+                    scope?: string | null;
                 };
             };
         };
@@ -19898,6 +23703,1039 @@ export interface operations {
             };
         };
     };
+    repo_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        /**
+                         * @description primary active bookmark
+                         *
+                         *     this bookmark cannot be deleted.
+                         */
+                        default_bookmark_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        kind: components["schemas"]["RepoKind"];
+                        owner: components["schemas"]["RepoOwner"];
+                    };
+                };
+            };
+        };
+    };
+    repo_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    default_bookmark_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        /**
+                         * @description primary active bookmark
+                         *
+                         *     this bookmark cannot be deleted.
+                         */
+                        default_bookmark_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        kind: components["schemas"]["RepoKind"];
+                        owner: components["schemas"]["RepoOwner"];
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_list: {
+        parameters: {
+            query?: {
+                state?: components["schemas"]["BookmarkState"][];
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Bookmark"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    auto_description?: string | null;
+                    auto_name?: string | null;
+                    description?: string | null;
+                    name?: string | null;
+                    /**
+                     * @description whether to create a tag instead of a live branch
+                     *
+                     *     when true, creates a `Pinned` bookmark with no live documents.
+                     *     when false, creates an `Active` collaborative branch.
+                     */
+                    pinned?: boolean;
+                    private?: boolean;
+                    /**
+                     * @description starting point for the new bookmark
+                     *
+                     *     forks from an existing bookmark (flushing first if `Active`) or starts from an immutable change.
+                     */
+                    source: components["schemas"]["BookmarkSource"];
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description automatically generated description
+                         *
+                         *     behaves the same as `Channel.auto_description`.
+                         */
+                        auto_description?: string | null;
+                        /**
+                         * @description automatically generated name
+                         *
+                         *     behaves the same as `Channel.auto_name`.
+                         */
+                        auto_name?: string | null;
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * @description optional description
+                         *
+                         *     editable even when immutable.
+                         */
+                        description?: string | null;
+                        entrypoint_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description latest immutable change snapshot on this bookmark
+                         *
+                         *     frozen once `state.is_immutable()` is true.
+                         */
+                        head_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description optional user-provided name
+                         *
+                         *     duplicates are allowed. name is editable even when immutable.
+                         */
+                        name?: string | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description whether this bookmark is private
+                         *
+                         *     private bookmarks are only visible to `creator_id` until made public.
+                         */
+                        private: boolean;
+                        repo_id: components["schemas"]["Id"];
+                        root_document_id?: components["schemas"]["Id"] | null;
+                        state: components["schemas"]["BookmarkState"];
+                        thread_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description automatically generated description
+                         *
+                         *     behaves the same as `Channel.auto_description`.
+                         */
+                        auto_description?: string | null;
+                        /**
+                         * @description automatically generated name
+                         *
+                         *     behaves the same as `Channel.auto_name`.
+                         */
+                        auto_name?: string | null;
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * @description optional description
+                         *
+                         *     editable even when immutable.
+                         */
+                        description?: string | null;
+                        entrypoint_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description latest immutable change snapshot on this bookmark
+                         *
+                         *     frozen once `state.is_immutable()` is true.
+                         */
+                        head_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description optional user-provided name
+                         *
+                         *     duplicates are allowed. name is editable even when immutable.
+                         */
+                        name?: string | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description whether this bookmark is private
+                         *
+                         *     private bookmarks are only visible to `creator_id` until made public.
+                         */
+                        private: boolean;
+                        repo_id: components["schemas"]["Id"];
+                        root_document_id?: components["schemas"]["Id"] | null;
+                        state: components["schemas"]["BookmarkState"];
+                        thread_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    repo_bookmark_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    auto_description?: string | null;
+                    auto_name?: string | null;
+                    description?: string | null;
+                    entrypoint_id?: components["schemas"]["Id"] | null;
+                    name?: string | null;
+                    /**
+                     * @description visibility toggle for private bookmarks
+                     *
+                     *     only allowed to transition from `true` to `false`.
+                     */
+                    private?: boolean | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description automatically generated description
+                         *
+                         *     behaves the same as `Channel.auto_description`.
+                         */
+                        auto_description?: string | null;
+                        /**
+                         * @description automatically generated name
+                         *
+                         *     behaves the same as `Channel.auto_name`.
+                         */
+                        auto_name?: string | null;
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * @description optional description
+                         *
+                         *     editable even when immutable.
+                         */
+                        description?: string | null;
+                        entrypoint_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description latest immutable change snapshot on this bookmark
+                         *
+                         *     frozen once `state.is_immutable()` is true.
+                         */
+                        head_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description optional user-provided name
+                         *
+                         *     duplicates are allowed. name is editable even when immutable.
+                         */
+                        name?: string | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description whether this bookmark is private
+                         *
+                         *     private bookmarks are only visible to `creator_id` until made public.
+                         */
+                        private: boolean;
+                        repo_id: components["schemas"]["Id"];
+                        root_document_id?: components["schemas"]["Id"] | null;
+                        state: components["schemas"]["BookmarkState"];
+                        thread_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    repo_file_list: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookmark_id: components["schemas"]["Id"];
+                        content: components["schemas"]["FileContent"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description file or directory name
+                         *
+                         *     single path segment with no `/`
+                         */
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                    }[];
+                };
+            };
+        };
+    };
+    repo_file_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content: components["schemas"]["FileContentCreate"];
+                    name: string;
+                    parent_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookmark_id: components["schemas"]["Id"];
+                        content: components["schemas"]["FileContent"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description file or directory name
+                         *
+                         *     single path segment with no `/`
+                         */
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    repo_file_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    repo_file_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    content?: components["schemas"]["FileContentCreate"] | null;
+                    name?: string | null;
+                    parent_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        bookmark_id: components["schemas"]["Id"];
+                        content: components["schemas"]["FileContent"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description file or directory name
+                         *
+                         *     single path segment with no `/`
+                         */
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_flush: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description?: string | null;
+                    summary?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description every user who contributed edits since the parent change */
+                        authors: components["schemas"]["Id"][];
+                        auto_description?: string | null;
+                        auto_summary?: string | null;
+                        created_at: components["schemas"]["Time"];
+                        creator_id?: components["schemas"]["Id"] | null;
+                        description?: string | null;
+                        entrypoint_id?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description parent changes in the history graph
+                         *
+                         *     empty for the initial root change, 1 for linear snapshots, and 2 for sync or merge snapshots.
+                         */
+                        parents: components["schemas"]["Id"][];
+                        repo_id: components["schemas"]["Id"];
+                        source: components["schemas"]["ChangeSource"];
+                        /** Format: int64 */
+                        stat_added: number;
+                        /** Format: int64 */
+                        stat_removed: number;
+                        summary?: string | null;
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_merge: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description?: string | null;
+                    resolutions?: components["schemas"]["MergeFileResolution"][];
+                    summary?: string | null;
+                    target_bookmark_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /**
+                         * @description automatically generated description
+                         *
+                         *     behaves the same as `Channel.auto_description`.
+                         */
+                        auto_description?: string | null;
+                        /**
+                         * @description automatically generated name
+                         *
+                         *     behaves the same as `Channel.auto_name`.
+                         */
+                        auto_name?: string | null;
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * @description optional description
+                         *
+                         *     editable even when immutable.
+                         */
+                        description?: string | null;
+                        entrypoint_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description latest immutable change snapshot on this bookmark
+                         *
+                         *     frozen once `state.is_immutable()` is true.
+                         */
+                        head_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description optional user-provided name
+                         *
+                         *     duplicates are allowed. name is editable even when immutable.
+                         */
+                        name?: string | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description whether this bookmark is private
+                         *
+                         *     private bookmarks are only visible to `creator_id` until made public.
+                         */
+                        private: boolean;
+                        repo_id: components["schemas"]["Id"];
+                        root_document_id?: components["schemas"]["Id"] | null;
+                        state: components["schemas"]["BookmarkState"];
+                        thread_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+            /** @description merge conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description moderator-set message for automod */
+                        automod_message?: string | null;
+                        /** @description error code */
+                        code: components["schemas"]["ErrorCode"];
+                        /** @description merge or sync conflicts in a repo */
+                        conflicts?: components["schemas"]["MergeConflict"][];
+                        /** @description errors in the request body */
+                        fields?: components["schemas"]["ErrorField"][];
+                        /** @description human readable error message */
+                        message: string;
+                        ratelimit?: components["schemas"]["Ratelimit"] | null;
+                        /** @description required room permissions */
+                        required_permissions?: components["schemas"]["Permission"][];
+                        /** @description required server permissions */
+                        required_permissions_server?: components["schemas"]["Permission"][];
+                        /** @description missing oauth scopes that are required */
+                        required_scopes?: components["schemas"]["Scope"][];
+                        /** @description errors with your script */
+                        script?: components["schemas"]["RedexError"][];
+                        /** @description unacknowledged warnings */
+                        warnings?: components["schemas"]["Warning"][];
+                    };
+                };
+            };
+        };
+    };
+    repo_bookmark_sync: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                bookmark_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    from_bookmark_id?: components["schemas"]["Id"] | null;
+                    resolutions?: components["schemas"]["MergeFileResolution"][];
+                };
+            };
+        };
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description every user who contributed edits since the parent change */
+                        authors: components["schemas"]["Id"][];
+                        auto_description?: string | null;
+                        auto_summary?: string | null;
+                        created_at: components["schemas"]["Time"];
+                        creator_id?: components["schemas"]["Id"] | null;
+                        description?: string | null;
+                        entrypoint_id?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /**
+                         * @description parent changes in the history graph
+                         *
+                         *     empty for the initial root change, 1 for linear snapshots, and 2 for sync or merge snapshots.
+                         */
+                        parents: components["schemas"]["Id"][];
+                        repo_id: components["schemas"]["Id"];
+                        source: components["schemas"]["ChangeSource"];
+                        /** Format: int64 */
+                        stat_added: number;
+                        /** Format: int64 */
+                        stat_removed: number;
+                        summary?: string | null;
+                    };
+                };
+            };
+            /** @description merge conflicts */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description moderator-set message for automod */
+                        automod_message?: string | null;
+                        /** @description error code */
+                        code: components["schemas"]["ErrorCode"];
+                        /** @description merge or sync conflicts in a repo */
+                        conflicts?: components["schemas"]["MergeConflict"][];
+                        /** @description errors in the request body */
+                        fields?: components["schemas"]["ErrorField"][];
+                        /** @description human readable error message */
+                        message: string;
+                        ratelimit?: components["schemas"]["Ratelimit"] | null;
+                        /** @description required room permissions */
+                        required_permissions?: components["schemas"]["Permission"][];
+                        /** @description required server permissions */
+                        required_permissions_server?: components["schemas"]["Permission"][];
+                        /** @description missing oauth scopes that are required */
+                        required_scopes?: components["schemas"]["Scope"][];
+                        /** @description errors with your script */
+                        script?: components["schemas"]["RedexError"][];
+                        /** @description unacknowledged warnings */
+                        warnings?: components["schemas"]["Warning"][];
+                    };
+                };
+            };
+        };
+    };
+    repo_change_list: {
+        parameters: {
+            query?: {
+                /**
+                 * @description bookmark whose changes to list
+                 *
+                 *     defaults to `default_bookmark_id`.
+                 */
+                bookmark_id?: components["schemas"]["Id"] | null;
+                /** @description only include changes that touched this inode */
+                file_id?: components["schemas"]["Id"] | null;
+                source?: components["schemas"]["ChangeSource"][];
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Change"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    repo_change_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                change_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Change"] & {
+                        files: components["schemas"]["ChangeFile"][];
+                    };
+                };
+            };
+        };
+    };
+    repo_change_file_content: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                repo_id: string;
+                change_id: string;
+                file_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        components: components["schemas"]["Component"][];
+                        /** @enum {string} */
+                        type: "Prose";
+                    } | {
+                        content: string;
+                        /** @enum {string} */
+                        type: "Plain";
+                    };
+                };
+            };
+        };
+    };
+    repo_history: {
+        parameters: {
+            query?: {
+                /**
+                 * @description bookmark whose history to walk
+                 *
+                 *     defaults to `default_bookmark_id`.
+                 */
+                bookmark_id?: components["schemas"]["Id"] | null;
+                /** @description only include changes that touched this inode */
+                file_id?: components["schemas"]["Id"] | null;
+                source?: components["schemas"]["ChangeSource"][];
+                /** @description split group whenever the author changes */
+                by_author?: boolean | null;
+                /** @description split group whenever a pinned tag bookmark points at a change */
+                by_tag?: boolean | null;
+                /** @description split group whenever a redex deploy points at a change */
+                by_deploy?: boolean | null;
+                /** @description group changes within every n seconds */
+                by_time?: number | null;
+                /** @description split group every n changes */
+                by_changes?: number | null;
+                /** @description continue listing history from here */
+                cursor?: string | null;
+                /** @description maximum number of items to return */
+                limit?: number | null;
+            };
+            header?: never;
+            path: {
+                repo_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description ok */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        changes: components["schemas"]["ChangeGroup"][];
+                        /**
+                         * @description cursor for the next page of history
+                         *
+                         *     present if more history is available.
+                         */
+                        cursor?: string | null;
+                        room_members: components["schemas"]["RoomMember"][];
+                        thread_members: components["schemas"]["ThreadMember"][];
+                        users: components["schemas"]["User"][];
+                    };
+                };
+            };
+        };
+    };
+    room_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Paginate room success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Room"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    room_create: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    banner?: components["schemas"]["Id"] | null;
+                    description?: string | null;
+                    icon?: components["schemas"]["Id"] | null;
+                    name: string;
+                    public?: boolean | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
     room_template_list: {
         parameters: {
             query?: {
@@ -20135,6 +24973,275 @@ export interface operations {
             };
         };
     };
+    room_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"] & {
+                    /** @description field to sort by */
+                    sort_field?: components["schemas"]["RoomSearchOrderField"];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description current page cursor */
+                        cursor?: string | null;
+                        /** @description whether there are more threads */
+                        has_more: boolean;
+                        /** @description the ids of the matched rooms */
+                        results: components["schemas"]["Id"][];
+                        /** @description the rooms */
+                        rooms: components["schemas"]["Room"][];
+                        /**
+                         * Format: int64
+                         * @description approximate count of total results that match this query
+                         */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    room_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "if-none-match"?: string;
+            };
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get room success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+            /** @description Not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    room_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    room_edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    afk_channel_id?: components["schemas"]["Id"] | null;
+                    /**
+                     * Format: int64
+                     * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                     */
+                    afk_channel_timeout?: number | null;
+                    banner?: components["schemas"]["Id"] | null;
+                    description?: string | null;
+                    icon?: components["schemas"]["Id"] | null;
+                    invites_paused_until?: components["schemas"]["Time"] | null;
+                    name?: string | null;
+                    public?: boolean | null;
+                    welcome_channel_id?: components["schemas"]["Id"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description edit success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+            /** @description no change */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    room_ack: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     room_analytics_channels: {
         parameters: {
             query: {
@@ -20363,6 +25470,74 @@ export interface operations {
                          */
                         message_count: number;
                     }[];
+                };
+            };
+        };
+    };
+    room_audit_logs: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+                /** @description only return audit log entries from these users */
+                user_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries from these channels */
+                channel_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries targeting these users */
+                target_user_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries targeting these applications */
+                target_application_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries with these types */
+                type?: string[];
+                /**
+                 * @description only return audit log entries with these statuses
+                 *
+                 *     defaults to only `Success`
+                 */
+                status?: components["schemas"]["AuditLogEntryStatus"][];
+            };
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description fetch audit logs success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the audit log entries themselves */
+                        audit_log_entries: components["schemas"]["AuditLogEntry"][];
+                        /** @description pagination cursor */
+                        cursor?: string | null;
+                        /** @description whether there are more audit log events that can be fetched */
+                        has_more: boolean;
+                        /**
+                         * @description room members referenced in the audit log entries
+                         *
+                         *     this includes actors (ie. room members who did actions) and targets (ie. room members who were affected by actions)
+                         */
+                        room_members: components["schemas"]["RoomMember"][];
+                        /** @description tags referenced in the audit log entries */
+                        tags: components["schemas"]["Tag"][];
+                        /** @description threads referenced in the audit log entries */
+                        threads: components["schemas"]["Channel"][];
+                        /**
+                         * @description users referenced in the audit log entries
+                         *
+                         *     this includes actors (ie. users who did actions) and targets (ie. users who were affected by actions)
+                         */
+                        users: components["schemas"]["User"][];
+                        /** @description webhooks referenced in the audit log entries */
+                        webhooks: components["schemas"]["Webhook"][];
+                    };
                 };
             };
         };
@@ -20797,6 +25972,318 @@ export interface operations {
             };
         };
     };
+    channel_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List room channels success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Channel"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    channel_create_room: {
+        parameters: {
+            query?: never;
+            header?: {
+                "idempotency-key"?: string;
+            };
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** Format: int64 */
+                    auto_archive_duration?: number | null;
+                    /** @description automatically generated description */
+                    auto_description?: string | null;
+                    /** @description automatically generated name */
+                    auto_name?: string | null;
+                    /** Format: int64 */
+                    bitrate?: number | null;
+                    /**
+                     * Format: int64
+                     * @description default auto archive duration in seconds to copy to threads created in this channel
+                     *
+                     *     if unset, defaults to [`DEFAULT_AUTO_ARCHIVE_DURATION`]. set to `null` to disable.
+                     */
+                    default_auto_archive_duration?: number | null;
+                    /** Format: int64 */
+                    default_slowmode_message?: number | null;
+                    description?: string | null;
+                    icon?: components["schemas"]["Id"] | null;
+                    /** @description whether users without ThreadManage can add other members to this thread */
+                    invitable?: boolean;
+                    /**
+                     * @description the name of this channel
+                     *
+                     *     only optional for dm channels and threads or document branches that have
+                     *     an auto name instead.
+                     */
+                    name?: string | null;
+                    /** @description not safe for work */
+                    nsfw?: boolean;
+                    parent_id?: components["schemas"]["Id"] | null;
+                    permission_overwrites?: components["schemas"]["PermissionOverwrite"][];
+                    /** @description the recipient(s) for this dm/gdm */
+                    recipients?: components["schemas"]["Id"][] | null;
+                    /** Format: int64 */
+                    slowmode_message?: number | null;
+                    /** Format: int64 */
+                    slowmode_thread?: number | null;
+                    starter_message?: components["schemas"]["MessageCreate"] | null;
+                    /** @description tags to apply to this thread (overwrite, not append) */
+                    tags?: components["schemas"]["Id"][] | null;
+                    /** @description The type of this channel */
+                    type?: components["schemas"]["ChannelType"];
+                    /** Format: uri */
+                    url?: string | null;
+                    /** Format: int64 */
+                    user_limit?: number | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Create thread success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
+    channel_reorder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description the channels to reorder */
+                    channels?: components["schemas"]["ChannelReorderItem"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Reorder channels success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    channel_list_removed: {
+        parameters: {
+            query?: {
+                parent_id?: components["schemas"]["Id"] | null;
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List removed room channels success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Channel"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
     emoji_list: {
         parameters: {
             query?: {
@@ -20959,6 +26446,273 @@ export interface operations {
             };
         };
     };
+    room_feature_enable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    room_feature_disable: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    harvest_room_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
+                        id: components["schemas"]["Id"];
+                        /** @description when this archive was created */
+                        queued_at: components["schemas"]["Time"];
+                        /** @description user who requested this harvest to be generated */
+                        requester_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description no harvest found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harvest_room_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description include all members in this room */
+                    include_members: boolean;
+                    /** @description include all messages in this room */
+                    include_messages: boolean;
+                    /**
+                     * @description include all individual reactions
+                     *
+                     *     otherwise only include counts
+                     */
+                    include_reactions: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description harvest has been queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
+                        id: components["schemas"]["Id"];
+                        /** @description when this archive was created */
+                        queued_at: components["schemas"]["Time"];
+                        /** @description user who requested this harvest to be generated */
+                        requester_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+        };
+    };
+    room_integration_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Integration"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
     invite_room_list: {
         parameters: {
             query?: {
@@ -21046,6 +26800,26 @@ export interface operations {
             };
         };
     };
+    invite_room_delete_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     room_member_list: {
         parameters: {
             query?: {
@@ -21118,31 +26892,9 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    create_after?: components["schemas"]["Time"] | null;
-                    create_before?: components["schemas"]["Time"] | null;
-                    /** @description return members who are/aren't room deafened */
-                    deaf?: boolean | null;
-                    /** @description return members who are/aren't server guests */
-                    guest?: boolean | null;
-                    invite?: components["schemas"]["InviteCode"] | null;
-                    join_after?: components["schemas"]["Time"] | null;
-                    join_before?: components["schemas"]["Time"] | null;
-                    /**
-                     * Format: int32
-                     * @description maximum number of results to return
-                     */
-                    limit?: number | null;
-                    /** @description return members who are/aren't room muted */
-                    mute?: boolean | null;
-                    /** @description return members who do/don't have a custom nickname */
-                    nickname?: boolean | null;
-                    /** @description user name, override_name, or id */
-                    query?: string | null;
-                    /** @description has all of these roles */
-                    roles?: components["schemas"]["Id"][];
-                    /** @description return members who are/aren't timed out */
-                    timeout?: boolean | null;
+                "application/json": components["schemas"]["SearchRequest"] & {
+                    /** @description field to sort by */
+                    sort_field?: components["schemas"]["RoomMemberSearchOrderField"];
                 };
             };
         };
@@ -21475,6 +27227,160 @@ export interface operations {
             };
         };
     };
+    room_quarantine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    room_unquarantine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
     report_create_room: {
         parameters: {
             query?: never;
@@ -21730,6 +27636,13 @@ export interface operations {
                 };
                 content?: never;
             };
+            /** @description role still has members and no fallback role was provided */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
         };
     };
     role_update: {
@@ -21939,6 +27852,90 @@ export interface operations {
             };
         };
     };
+    room_security_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    require_mfa?: boolean | null;
+                    require_sudo?: boolean | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
     thread_list_room: {
         parameters: {
             query?: never;
@@ -21970,6 +27967,109 @@ export interface operations {
             };
         };
     };
+    room_transfer_ownership: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    owner_id: components["schemas"]["Id"];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        afk_channel_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
+                         */
+                        afk_channel_timeout: number;
+                        archived_at?: components["schemas"]["Time"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /**
+                         * Format: int64
+                         * @deprecated
+                         * @description number of active channels
+                         */
+                        channel_count: number;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        /**
+                         * Format: int64
+                         * @description number of emojis in room
+                         */
+                        emoji_count: number;
+                        /** @description features enabled for this room */
+                        features: components["schemas"]["RoomFeatures"];
+                        icon?: components["schemas"]["Id"] | null;
+                        /** @description A unique identifier for this room */
+                        id: components["schemas"]["Id"];
+                        invites_paused_until?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        name: string;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesRoom"] | null;
+                        /** @description anyone can view and join */
+                        public: boolean;
+                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
+                        quarantined: boolean;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        /** @description security configuration for this room */
+                        security: components["schemas"]["RoomSecurity"];
+                        type: components["schemas"]["RoomType"];
+                        /**
+                         * Format: uuid
+                         * @description A monotonically increasing id that is updated every time this room is modified.
+                         */
+                        version_id: string;
+                        welcome_channel_id?: components["schemas"]["Id"] | null;
+                    };
+                };
+            };
+        };
+    };
+    room_undelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                room_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     webhook_list_room: {
         parameters: {
             query?: {
@@ -21980,7 +28080,6 @@ export interface operations {
             };
             header?: never;
             path: {
-                /** @description Room id */
                 room_id: string;
             };
             cookie?: never;
@@ -21993,7 +28092,13 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["PaginationResponse_Webhook"];
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Webhook"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
                 };
             };
         };
@@ -22768,6 +28873,161 @@ export interface operations {
             };
         };
     };
+    unfurler_debug: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * Format: uri
+                     * @description the url to try to unfurl
+                     */
+                    url: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the generated embeds */
+                        embeds: components["schemas"]["Embed"][];
+                        /** @description unfurler log */
+                        log: components["schemas"]["Entry"][];
+                    };
+                };
+            };
+        };
+    };
+    unfurler_unfurl: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    urls: string[];
+                };
+            };
+        };
+        responses: {
+            /** @description Success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        embeds: components["schemas"]["Embed"][];
+                    };
+                };
+            };
+        };
+    };
+    user_list: {
+        parameters: {
+            query?: {
+                /** @description the key to start paginating from. not inclusive. optional. */
+                from?: components["schemas"]["Id"] | null;
+                /** @description the key to stop paginating at. not inclusive. optional. */
+                to?: components["schemas"]["Id"] | null;
+                /** @description whether to paginate forwards or backwards. defaults to forwards. */
+                dir?: components["schemas"]["PaginationDirection"] | null;
+                /** @description the maximum number of items to return. */
+                limit?: number | null;
+                /** @description only return users matching this filter */
+                filter?: components["schemas"]["UserListFilter"] | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["User"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    user_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    description?: string | null;
+                    invite_code?: components["schemas"]["InviteCode"] | null;
+                    name: string;
+                };
+            };
+        };
+        responses: {
+            /** @description user created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /** @description whether this user is a bot */
+                        bot: boolean;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        emails?: components["schemas"]["EmailInfo"][] | null;
+                        /**
+                         * @description whether this user is considered to have mutifactor authentication enabled on their account
+                         *
+                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
+                         */
+                        has_mfa?: boolean | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesUser"] | null;
+                        presence: components["schemas"]["Presence"];
+                        puppet?: components["schemas"]["Puppet"] | null;
+                        registered_at?: components["schemas"]["Time"] | null;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        suspended?: components["schemas"]["Suspended"] | null;
+                        /** @description whether this user is an official system user */
+                        system: boolean;
+                        version_id: components["schemas"]["Id"];
+                        webhook?: components["schemas"]["UserWebhook"] | null;
+                    };
+                };
+            };
+        };
+    };
     user_connection_metadata_get: {
         parameters: {
             query?: never;
@@ -22822,6 +29082,46 @@ export interface operations {
             };
         };
     };
+    block_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    block_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     dm_get: {
         parameters: {
             query?: never;
@@ -22871,7 +29171,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -22914,6 +29222,13 @@ export interface operations {
                         parent_id?: components["schemas"]["Id"] | null;
                         /** @description permission overwrites for this channel */
                         permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
                         /**
                          * Format: int32
                          * @description the position of this channel in the navbar
@@ -23020,7 +29335,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -23063,6 +29386,13 @@ export interface operations {
                         parent_id?: components["schemas"]["Id"] | null;
                         /** @description permission overwrites for this channel */
                         permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
                         /**
                          * Format: int32
                          * @description the position of this channel in the navbar
@@ -23156,7 +29486,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
+                        /**
+                         * @description whether this dm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm
+                         *     themselves, and it becomes visible again when it's searched for or when
+                         *     a new message is sent. only used by `Dm` channels.
+                         */
+                        dm_hidden?: boolean | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -23199,6 +29537,13 @@ export interface operations {
                         parent_id?: components["schemas"]["Id"] | null;
                         /** @description permission overwrites for this channel */
                         permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
                         /**
                          * Format: int32
                          * @description the position of this channel in the navbar
@@ -23251,6 +29596,342 @@ export interface operations {
                         /** @description only updates when the channel itself is updated, not the stuff in the channel */
                         version_id: components["schemas"]["Id"];
                         wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
+            };
+        };
+    };
+    friend_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    friend_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ignore_add: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    until?: components["schemas"]["Time"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    ignore_remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                target_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_search: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SearchRequest"] & {
+                    sort_field?: components["schemas"]["UserSearchOrderField"];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description current page cursor */
+                        cursor?: string | null;
+                        /** @description whether there are more threads */
+                        has_more: boolean;
+                        /** @description the ids of the matched users */
+                        results: components["schemas"]["Id"][];
+                        /**
+                         * Format: int64
+                         * @description approximate count of total results that match this query
+                         */
+                        total: number;
+                        /** @description the users */
+                        users: components["schemas"]["User"][];
+                    };
+                };
+            };
+        };
+    };
+    user_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["User"] & {
+                        relationship: components["schemas"]["Relationship"];
+                    };
+                };
+            };
+        };
+    };
+    user_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    avatar?: components["schemas"]["Id"] | null;
+                    banner?: components["schemas"]["Id"] | null;
+                    description?: string | null;
+                    name?: string | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /** @description whether this user is a bot */
+                        bot: boolean;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        emails?: components["schemas"]["EmailInfo"][] | null;
+                        /**
+                         * @description whether this user is considered to have mutifactor authentication enabled on their account
+                         *
+                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
+                         */
+                        has_mfa?: boolean | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesUser"] | null;
+                        presence: components["schemas"]["Presence"];
+                        puppet?: components["schemas"]["Puppet"] | null;
+                        registered_at?: components["schemas"]["Time"] | null;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        suspended?: components["schemas"]["Suspended"] | null;
+                        /** @description whether this user is an official system user */
+                        system: boolean;
+                        version_id: components["schemas"]["Id"];
+                        webhook?: components["schemas"]["UserWebhook"] | null;
+                    };
+                };
+            };
+            /** @description not modified */
+            304: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_audit_logs: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+                /** @description only return audit log entries from these users */
+                user_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries from these channels */
+                channel_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries targeting these users */
+                target_user_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries targeting these applications */
+                target_application_id?: components["schemas"]["Id"][];
+                /** @description only return audit log entries with these types */
+                type?: string[];
+                /**
+                 * @description only return audit log entries with these statuses
+                 *
+                 *     defaults to only `Success`
+                 */
+                status?: components["schemas"]["AuditLogEntryStatus"][];
+            };
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description the audit log entries themselves */
+                        audit_log_entries: components["schemas"]["AuditLogEntry"][];
+                        /** @description pagination cursor */
+                        cursor?: string | null;
+                        /** @description whether there are more audit log events that can be fetched */
+                        has_more: boolean;
+                        /**
+                         * @description room members referenced in the audit log entries
+                         *
+                         *     this includes actors (ie. room members who did actions) and targets (ie. room members who were affected by actions)
+                         */
+                        room_members: components["schemas"]["RoomMember"][];
+                        /** @description tags referenced in the audit log entries */
+                        tags: components["schemas"]["Tag"][];
+                        /** @description threads referenced in the audit log entries */
+                        threads: components["schemas"]["Channel"][];
+                        /**
+                         * @description users referenced in the audit log entries
+                         *
+                         *     this includes actors (ie. users who did actions) and targets (ie. users who were affected by actions)
+                         */
+                        users: components["schemas"]["User"][];
+                        /** @description webhooks referenced in the audit log entries */
+                        webhooks: components["schemas"]["Webhook"][];
+                    };
+                };
+            };
+        };
+    };
+    block_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["RelationshipWithUserId"][];
+                        /** Format: int64 */
+                        total: number;
                     };
                 };
             };
@@ -23539,6 +30220,177 @@ export interface operations {
             };
         };
     };
+    friend_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["RelationshipWithUserId"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    friend_list_pending: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["RelationshipWithUserId"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    harvest_user_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
+                        id: components["schemas"]["Id"];
+                        /** @description when this archive was created */
+                        queued_at: components["schemas"]["Time"];
+                        /** @description user who requested this harvest to be generated */
+                        requester_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+            /** @description no harvest found */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    harvest_user_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description include all messages you have sent */
+                    include_messages: boolean;
+                    /** @description include all reactions you have sent */
+                    include_reactions: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description harvest has been queued */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
+                        id: components["schemas"]["Id"];
+                        /** @description when this archive was created */
+                        queued_at: components["schemas"]["Time"];
+                        /** @description user who requested this harvest to be generated */
+                        requester_id: components["schemas"]["Id"];
+                    };
+                };
+            };
+        };
+    };
+    ignore_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["RelationshipWithUserId"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
     invite_user_list: {
         parameters: {
             query?: {
@@ -23626,6 +30478,26 @@ export interface operations {
             };
         };
     };
+    invite_user_delete_all: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     pack_user_list: {
         parameters: {
             query?: {
@@ -23691,6 +30563,189 @@ export interface operations {
             path: {
                 user_id: string;
                 pack_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_presence_set: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    activities: components["schemas"]["Activity"][];
+                    status: components["schemas"]["Status"];
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    user_room_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        members: components["schemas"]["RoomMember"][];
+                        rooms: components["schemas"]["Room"][];
+                    };
+                };
+            };
+        };
+    };
+    user_suspend: {
+        parameters: {
+            query?: never;
+            header?: {
+                reason?: string;
+            };
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    expires_at?: components["schemas"]["Time"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /** @description whether this user is a bot */
+                        bot: boolean;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        emails?: components["schemas"]["EmailInfo"][] | null;
+                        /**
+                         * @description whether this user is considered to have mutifactor authentication enabled on their account
+                         *
+                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
+                         */
+                        has_mfa?: boolean | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesUser"] | null;
+                        presence: components["schemas"]["Presence"];
+                        puppet?: components["schemas"]["Puppet"] | null;
+                        registered_at?: components["schemas"]["Time"] | null;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        suspended?: components["schemas"]["Suspended"] | null;
+                        /** @description whether this user is an official system user */
+                        system: boolean;
+                        version_id: components["schemas"]["Id"];
+                        webhook?: components["schemas"]["UserWebhook"] | null;
+                    };
+                };
+            };
+        };
+    };
+    user_unsuspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        banner?: components["schemas"]["Id"] | null;
+                        /** @description whether this user is a bot */
+                        bot: boolean;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        emails?: components["schemas"]["EmailInfo"][] | null;
+                        /**
+                         * @description whether this user is considered to have mutifactor authentication enabled on their account
+                         *
+                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
+                         */
+                        has_mfa?: boolean | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        preferences?: components["schemas"]["PreferencesUser"] | null;
+                        presence: components["schemas"]["Presence"];
+                        puppet?: components["schemas"]["Puppet"] | null;
+                        registered_at?: components["schemas"]["Time"] | null;
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        suspended?: components["schemas"]["Suspended"] | null;
+                        /** @description whether this user is an official system user */
+                        system: boolean;
+                        version_id: components["schemas"]["Id"];
+                        webhook?: components["schemas"]["UserWebhook"] | null;
+                    };
+                };
+            };
+        };
+    };
+    user_undelete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
             };
             cookie?: never;
         };
@@ -24177,7 +31232,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
                 webhook_id: string;
             };
             cookie?: never;
@@ -24190,7 +31244,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Webhook"];
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        channel_id: components["schemas"]["Id"];
+                        creator_id?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        room_id?: components["schemas"]["Id"] | null;
+                        token?: string | null;
+                    };
                 };
             };
         };
@@ -24200,7 +31262,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
                 webhook_id: string;
             };
             cookie?: never;
@@ -24221,14 +31282,18 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
+                webhook_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WebhookUpdate"];
+                "application/json": {
+                    avatar?: components["schemas"]["Id"] | null;
+                    channel_id?: components["schemas"]["Id"] | null;
+                    name?: string | null;
+                    rotate_token?: boolean;
+                };
             };
         };
         responses: {
@@ -24238,7 +31303,15 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Webhook"];
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        channel_id: components["schemas"]["Id"];
+                        creator_id?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        room_id?: components["schemas"]["Id"] | null;
+                        token?: string | null;
+                    };
                 };
             };
         };
@@ -24248,9 +31321,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
             };
             cookie?: never;
@@ -24263,7 +31334,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["WebhookInfo"];
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        channel_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        room_id?: components["schemas"]["Id"] | null;
+                        token?: string | null;
+                    };
                 };
             };
         };
@@ -24273,26 +31351,58 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MessageCreate"];
+                "application/json": {
+                    /** @description message attachments */
+                    attachments?: components["schemas"]["MessageAttachmentCreate"][];
+                    components?: components["schemas"]["Components_Create"] | null;
+                    /** @description the message's content in markdown */
+                    content?: string | null;
+                    embeds?: components["schemas"]["EmbedCreate"][];
+                    /** @description whether to make this message ephemeral */
+                    ephemeral?: boolean;
+                    mentions?: components["schemas"]["ParseMentions"];
+                    metadata?: components["schemas"]["Metadata"] | null;
+                    reply_id?: components["schemas"]["Id"] | null;
+                };
             };
         };
         responses: {
-            /** @description Execute webhook success, returns created message */
+            /** @description Execute webhook success */
             201: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Message"];
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
                 };
             };
         };
@@ -24302,9 +31412,7 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
             };
             cookie?: never;
@@ -24325,16 +31433,19 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["WebhookUpdate"];
+                "application/json": {
+                    avatar?: components["schemas"]["Id"] | null;
+                    channel_id?: components["schemas"]["Id"] | null;
+                    name?: string | null;
+                    rotate_token?: boolean;
+                };
             };
         };
         responses: {
@@ -24344,71 +31455,16 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Webhook"];
+                    "application/json": {
+                        avatar?: components["schemas"]["Id"] | null;
+                        channel_id: components["schemas"]["Id"];
+                        creator_id?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        name: string;
+                        room_id?: components["schemas"]["Id"] | null;
+                        token?: string | null;
+                    };
                 };
-            };
-        };
-    };
-    webhook_execute_discord: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
-                token: string;
-                /** @description Wait for message to be sent and return it */
-                wait: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "multipart/form-data": string;
-            };
-        };
-        responses: {
-            /** @description Execute webhook success with message */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-            /** @description Execute webhook success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    webhook_execute_github: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": unknown;
-            };
-        };
-        responses: {
-            /** @description Execute webhook success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -24417,12 +31473,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
-                /** @description Message id */
-                message_id: components["schemas"]["Id"];
+                message_id: string;
             };
             cookie?: never;
         };
@@ -24434,7 +31487,29 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Message"];
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
                 };
             };
         };
@@ -24444,12 +31519,9 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
-                /** @description Message id */
-                message_id: components["schemas"]["Id"];
+                message_id: string;
             };
             cookie?: never;
         };
@@ -24469,18 +31541,24 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
+                webhook_id: string;
                 token: string;
-                /** @description Message id */
-                message_id: components["schemas"]["Id"];
+                message_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["MessagePatch"];
+                "application/json": {
+                    /** @description message attachments */
+                    attachments?: components["schemas"]["MessageAttachmentCreate"][] | null;
+                    components?: components["schemas"]["Components_Create"] | null;
+                    /** @description the new message content in markdown */
+                    content?: string | null;
+                    embeds?: components["schemas"]["EmbedCreate"][] | null;
+                    metadata?: components["schemas"]["Metadata"] | null;
+                    reply_id?: components["schemas"]["Id"] | null;
+                };
             };
         };
         responses: {
@@ -24490,31 +31568,30 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Message"];
+                    "application/json": {
+                        /** @description the id of who sent this message */
+                        author_id: components["schemas"]["Id"];
+                        channel_id: components["schemas"]["Id"];
+                        /** @description when this message was created */
+                        created_at: components["schemas"]["Time"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * @description whether this message is ephemeral
+                         *
+                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
+                         */
+                        ephemeral?: boolean;
+                        flume?: components["schemas"]["MessageFlume"] | null;
+                        id: components["schemas"]["Id"];
+                        interaction?: components["schemas"]["MessageInteraction"] | null;
+                        latest_version: components["schemas"]["MessageVersion"];
+                        pinned?: components["schemas"]["Pinned"] | null;
+                        reactions?: components["schemas"]["ReactionCounts"];
+                        removed_at?: components["schemas"]["Time"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        thread?: components["schemas"]["Channel"] | null;
+                    };
                 };
-            };
-        };
-    };
-    webhook_execute_slack: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                /** @description Webhook id */
-                webhook_id: components["schemas"]["Id"];
-                /** @description Webhook token */
-                token: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Execute webhook success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
@@ -24554,17 +31631,28 @@ export interface operations {
     wiki_history: {
         parameters: {
             query?: {
-                /** @description split group whenever author changes */
+                /**
+                 * @description bookmark whose history to walk
+                 *
+                 *     defaults to `default_bookmark_id`.
+                 */
+                bookmark_id?: components["schemas"]["Id"] | null;
+                /** @description only include changes that touched this inode */
+                file_id?: components["schemas"]["Id"] | null;
+                source?: components["schemas"]["ChangeSource"][];
+                /** @description split group whenever the author changes */
                 by_author?: boolean | null;
-                /** @description split group whenever a tag is created */
+                /** @description split group whenever a pinned tag bookmark points at a change */
                 by_tag?: boolean | null;
-                /** @description every n seconds */
+                /** @description split group whenever a redex deploy points at a change */
+                by_deploy?: boolean | null;
+                /** @description group changes within every n seconds */
                 by_time?: number | null;
-                /** @description every n changes */
+                /** @description split group every n changes */
                 by_changes?: number | null;
                 /** @description continue listing history from here */
                 cursor?: string | null;
-                /** @description the maximum number of items to return. */
+                /** @description maximum number of items to return */
                 limit?: number | null;
             };
             header?: never;
@@ -24582,5228 +31670,18 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        /** @description the resulting changesets, ordered oldest to newest */
-                        changesets: components["schemas"]["Changeset"][];
-                        /** @description document tags that are part of the range */
-                        document_tags: components["schemas"]["DocumentTag"][];
-                        /** @description a room member object for every referenced user_id */
+                        changes: components["schemas"]["ChangeGroup"][];
+                        /**
+                         * @description cursor for the next page of history
+                         *
+                         *     present if more history is available.
+                         */
+                        cursor?: string | null;
                         room_members: components["schemas"]["RoomMember"][];
-                        /** @description a thread member object for every referenced user_id */
                         thread_members: components["schemas"]["ThreadMember"][];
-                        /** @description a user object for every referenced user_id */
                         users: components["schemas"]["User"][];
                     };
                 };
-            };
-        };
-    };
-    well_known: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uri */
-                        api_url: string;
-                        /** Format: uri */
-                        cdn_url: string;
-                    };
-                };
-            };
-        };
-    };
-    ack_bulk: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    acks: components["schemas"]["AckBulkItem"][];
-                };
-            };
-        };
-        responses: {
-            /** @description ok */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_captcha_challenge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        code: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_captcha_init: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_captcha_submit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_email_exec: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                addr: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_email_complete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                addr: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_email_reset: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                addr: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_oauth_init: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description ready */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** Format: uri */
-                        url: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_oauth_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                provider: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_password_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    password: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_password_exec: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PasswordExecIdent"] & {
-                    password: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_password_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_state: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_sudo_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_sudo_upgrade: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_totp_exec: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the totp code or recovery code */
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_enable: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the totp code or recovery code */
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_totp_init: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        secret: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_recovery_exec: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the totp code or recovery code */
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_recovery_codes_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        codes: components["schemas"]["TotpRecoveryCode"][];
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_recovery_codes_rotate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        codes: components["schemas"]["TotpRecoveryCode"][];
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_recovery_sudo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the totp code or recovery code */
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_totp_sudo: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the totp code or recovery code */
-                    code: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_webauthn_authenticator_list: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        /** @description the raw webauthn credential id */
-                        credential_id: components["schemas"]["Binary"];
-                        id: components["schemas"]["Id"];
-                        last_used?: components["schemas"]["Time"] | null;
-                        name: string;
-                    }[];
-                };
-            };
-        };
-    };
-    auth_webauthn_authenticator_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                authenticator_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_webauthn_authenticator_patch: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                authenticator_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    name?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    auth_webauthn_auth_challenge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description public key credentials request as stringified json */
-                        challenge: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_webauthn_auth_finish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description public key credentials response as stringified json */
-                    credential: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    auth_webauthn_register_challenge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description public key credentials request as stringified json */
-                        challenge: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_webauthn_register_finish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description public key credentials response as stringified json */
-                    credential: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        /** @description the raw webauthn credential id */
-                        credential_id: components["schemas"]["Binary"];
-                        id: components["schemas"]["Id"];
-                        last_used?: components["schemas"]["Time"] | null;
-                        name: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_webauthn_sudo_challenge: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description public key credentials request as stringified json */
-                        challenge: string;
-                    };
-                };
-            };
-        };
-    };
-    auth_webauthn_sudo_finish: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description public key credentials response as stringified json */
-                    credential: string;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description registered webauthn authenticators */
-                        authenticators: components["schemas"]["WebauthnAuthenticator"][];
-                        /**
-                         * @description if there is at least one verified and primary email address
-                         *
-                         *     this is used for magic links and password resets
-                         */
-                        has_email: boolean;
-                        /** @description if a password has been set */
-                        has_password: boolean;
-                        /** @description if the user has registered a totp provider */
-                        has_totp: boolean;
-                        /** @description the oauth providers this user has authenticated with */
-                        oauth_providers: string[];
-                    };
-                };
-            };
-        };
-    };
-    channel_create_dm: {
-        parameters: {
-            query?: never;
-            header?: {
-                "idempotency-key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: int64 */
-                    auto_archive_duration?: number | null;
-                    /** @description automatically generated description */
-                    auto_description?: string | null;
-                    /** @description automatically generated name */
-                    auto_name?: string | null;
-                    /** Format: int64 */
-                    bitrate?: number | null;
-                    /**
-                     * Format: int64
-                     * @description default auto archive duration in seconds to copy to threads created in this channel
-                     *
-                     *     if unset, defaults to [`DEFAULT_AUTO_ARCHIVE_DURATION`]. set to `null` to disable.
-                     */
-                    default_auto_archive_duration?: number | null;
-                    /** Format: int64 */
-                    default_slowmode_message?: number | null;
-                    description?: string | null;
-                    icon?: components["schemas"]["Id"] | null;
-                    /** @description whether users without ThreadManage can add other members to this thread */
-                    invitable?: boolean;
-                    /**
-                     * @description the name of this channel
-                     *
-                     *     only optional for dm channels and threads or document branches that have
-                     *     an auto name instead.
-                     */
-                    name?: string | null;
-                    /** @description not safe for work */
-                    nsfw?: boolean;
-                    parent_id?: components["schemas"]["Id"] | null;
-                    permission_overwrites?: components["schemas"]["PermissionOverwrite"][];
-                    /** @description the recipient(s) for this dm/gdm */
-                    recipients?: components["schemas"]["Id"][] | null;
-                    /** Format: int64 */
-                    slowmode_message?: number | null;
-                    /** Format: int64 */
-                    slowmode_thread?: number | null;
-                    starter_message?: components["schemas"]["MessageCreate"] | null;
-                    /** @description tags to apply to this thread (overwrite, not append) */
-                    tags?: components["schemas"]["Id"][] | null;
-                    /** @description The type of this channel */
-                    type?: components["schemas"]["ChannelType"];
-                    /** Format: uri */
-                    url?: string | null;
-                    /** Format: int64 */
-                    user_limit?: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Dm already exists */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-            /** @description Created channel */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-        };
-    };
-    channel_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get thread success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-        };
-    };
-    channel_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    archived?: boolean | null;
-                    /** Format: int64 */
-                    auto_archive_duration?: number | null;
-                    /** @description automatically generated description */
-                    auto_description?: string | null;
-                    /** @description automatically generated name */
-                    auto_name?: string | null;
-                    /** Format: int64 */
-                    bitrate?: number | null;
-                    calendar?: components["schemas"]["CalendarPatch"] | null;
-                    /** Format: int64 */
-                    default_auto_archive_duration?: number | null;
-                    /** Format: int64 */
-                    default_slowmode_message?: number | null;
-                    description?: string | null;
-                    document?: components["schemas"]["DocumentPatch"] | null;
-                    icon?: components["schemas"]["Id"] | null;
-                    invitable?: boolean | null;
-                    locked?: components["schemas"]["Locked"] | null;
-                    /**
-                     * @description the name of this channel
-                     *
-                     *     set to `null` to clear it, which is only allowed for threads and
-                     *     document branches that have an auto name.
-                     */
-                    name?: string | null;
-                    /** @description not safe for work */
-                    nsfw?: boolean | null;
-                    owner_id?: components["schemas"]["Id"] | null;
-                    parent_id?: components["schemas"]["Id"] | null;
-                    /** Format: int64 */
-                    slowmode_message?: number | null;
-                    /** Format: int64 */
-                    slowmode_thread?: number | null;
-                    /** @description tags to apply to this thread (overwrite, not append) */
-                    tags?: components["schemas"]["Id"][] | null;
-                    ty?: components["schemas"]["ChannelType"] | null;
-                    /** Format: uri */
-                    url?: string | null;
-                    /** Format: int64 */
-                    user_limit?: number | null;
-                    wiki?: components["schemas"]["WikiPatch"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description edit message success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-            /** @description no change */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-        };
-    };
-    channel_ack: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /**
-                     * Format: int64
-                     * @description The new mention count. Defaults to 0.
-                     */
-                    mention_count?: number;
-                    message_id?: components["schemas"]["Id"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["AckType"] & {
-                        /** @description whether this is considered unread */
-                        unread: boolean;
-                    };
-                };
-            };
-        };
-    };
-    message_context: {
-        parameters: {
-            query?: {
-                to_start?: components["schemas"]["Id"] | null;
-                to_end?: components["schemas"]["Id"] | null;
-                limit?: number | null;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List thread messages success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        has_after: boolean;
-                        has_before: boolean;
-                        items: components["schemas"]["Message"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    message_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List thread messages success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Message"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    message_create: {
-        parameters: {
-            query?: never;
-            header?: {
-                "idempotency-key"?: string;
-                "x-timestamp"?: number;
-            };
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description message attachments */
-                    attachments?: components["schemas"]["MessageAttachmentCreate"][];
-                    components?: components["schemas"]["Components_Create"] | null;
-                    /** @description the message's content in markdown */
-                    content?: string | null;
-                    embeds?: components["schemas"]["EmbedCreate"][];
-                    /** @description whether to make this message ephemeral */
-                    ephemeral?: boolean;
-                    mentions?: components["schemas"]["ParseMentions"];
-                    metadata?: components["schemas"]["Metadata"] | null;
-                    reply_id?: components["schemas"]["Id"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Message already created */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the id of who sent this message */
-                        author_id: components["schemas"]["Id"];
-                        channel_id: components["schemas"]["Id"];
-                        /** @description when this message was created */
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * @description whether this message is ephemeral
-                         *
-                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
-                         */
-                        ephemeral?: boolean;
-                        flume?: components["schemas"]["MessageFlume"] | null;
-                        id: components["schemas"]["Id"];
-                        interaction?: components["schemas"]["MessageInteraction"] | null;
-                        latest_version: components["schemas"]["MessageVersion"];
-                        pinned?: components["schemas"]["Pinned"] | null;
-                        reactions?: components["schemas"]["ReactionCounts"];
-                        removed_at?: components["schemas"]["Time"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        thread?: components["schemas"]["Channel"] | null;
-                    };
-                };
-            };
-            /** @description Message created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the id of who sent this message */
-                        author_id: components["schemas"]["Id"];
-                        channel_id: components["schemas"]["Id"];
-                        /** @description when this message was created */
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * @description whether this message is ephemeral
-                         *
-                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
-                         */
-                        ephemeral?: boolean;
-                        flume?: components["schemas"]["MessageFlume"] | null;
-                        id: components["schemas"]["Id"];
-                        interaction?: components["schemas"]["MessageInteraction"] | null;
-                        latest_version: components["schemas"]["MessageVersion"];
-                        pinned?: components["schemas"]["Pinned"] | null;
-                        reactions?: components["schemas"]["ReactionCounts"];
-                        removed_at?: components["schemas"]["Time"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        thread?: components["schemas"]["Channel"] | null;
-                    };
-                };
-            };
-        };
-    };
-    message_moderate: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description which messages to delete */
-                    delete?: components["schemas"]["Id"][];
-                    /** @description which messages to remove */
-                    remove?: components["schemas"]["Id"][];
-                    /** @description which messages to restore */
-                    restore?: components["schemas"]["Id"][];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_list_atom: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_list_deleted: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Message"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    message_move: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description which messages to move */
-                    message_ids?: components["schemas"]["Id"][];
-                    /**
-                     * @description the channel to move the messages to
-                     *
-                     *     must be in same room (for now...)
-                     */
-                    target_channel_id: components["schemas"]["Id"];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_list_removed: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Message"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    message_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get message success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the id of who sent this message */
-                        author_id: components["schemas"]["Id"];
-                        channel_id: components["schemas"]["Id"];
-                        /** @description when this message was created */
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * @description whether this message is ephemeral
-                         *
-                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
-                         */
-                        ephemeral?: boolean;
-                        flume?: components["schemas"]["MessageFlume"] | null;
-                        id: components["schemas"]["Id"];
-                        interaction?: components["schemas"]["MessageInteraction"] | null;
-                        latest_version: components["schemas"]["MessageVersion"];
-                        pinned?: components["schemas"]["Pinned"] | null;
-                        reactions?: components["schemas"]["ReactionCounts"];
-                        removed_at?: components["schemas"]["Time"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        thread?: components["schemas"]["Channel"] | null;
-                    };
-                };
-            };
-        };
-    };
-    message_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description delete message success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_edit: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Timestamp"?: number;
-            };
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description message attachments */
-                    attachments?: components["schemas"]["MessageAttachmentCreate"][] | null;
-                    components?: components["schemas"]["Components_Create"] | null;
-                    /** @description the new message content in markdown */
-                    content?: string | null;
-                    embeds?: components["schemas"]["EmbedCreate"][] | null;
-                    metadata?: components["schemas"]["Metadata"] | null;
-                    reply_id?: components["schemas"]["Id"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description edit message success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the id of who sent this message */
-                        author_id: components["schemas"]["Id"];
-                        channel_id: components["schemas"]["Id"];
-                        /** @description when this message was created */
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * @description whether this message is ephemeral
-                         *
-                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
-                         */
-                        ephemeral?: boolean;
-                        flume?: components["schemas"]["MessageFlume"] | null;
-                        id: components["schemas"]["Id"];
-                        interaction?: components["schemas"]["MessageInteraction"] | null;
-                        latest_version: components["schemas"]["MessageVersion"];
-                        pinned?: components["schemas"]["Pinned"] | null;
-                        reactions?: components["schemas"]["ReactionCounts"];
-                        removed_at?: components["schemas"]["Time"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        thread?: components["schemas"]["Channel"] | null;
-                    };
-                };
-            };
-            /** @description no change */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_version_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["MessageVersion"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    message_version_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["MessageType"] & {
-                        author_id?: components["schemas"]["Id"] | null;
-                        /** @description when this message version was created, use this as edited_at */
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /** @description who this message mentioned */
-                        mentions?: components["schemas"]["Mentions"];
-                        version_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    message_version_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description delete message version success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_mirror: {
-        parameters: {
-            query: {
-                /** @description the sequence number to sync from (exclusive). use 0 to get all events. */
-                since: components["schemas"]["Seq"];
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description channel sync success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description sync events to apply to local state */
-                        events: components["schemas"]["MessageSync"][];
-                        /** @description not all events were returned. call this endpoint again with the new `seq` */
-                        partial: boolean;
-                        /** @description the new latest sequence number you have */
-                        seq: components["schemas"]["Seq"];
-                    };
-                };
-            };
-        };
-    };
-    message_nudge: {
-        parameters: {
-            query?: never;
-            header?: {
-                "idempotency-key"?: string;
-            };
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the id of who sent this message */
-                        author_id: components["schemas"]["Id"];
-                        channel_id: components["schemas"]["Id"];
-                        /** @description when this message was created */
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * @description whether this message is ephemeral
-                         *
-                         *     ephemeral messages are only visible to the user who created an interaction and aren't stored
-                         */
-                        ephemeral?: boolean;
-                        flume?: components["schemas"]["MessageFlume"] | null;
-                        id: components["schemas"]["Id"];
-                        interaction?: components["schemas"]["MessageInteraction"] | null;
-                        latest_version: components["schemas"]["MessageVersion"];
-                        pinned?: components["schemas"]["Pinned"] | null;
-                        reactions?: components["schemas"]["ReactionCounts"];
-                        removed_at?: components["schemas"]["Time"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        thread?: components["schemas"]["Channel"] | null;
-                    };
-                };
-            };
-        };
-    };
-    permission_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                overwrite_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description extra permissions allowed here */
-                    allow: components["schemas"]["Permission"][];
-                    /** @description permissions denied here */
-                    deny: components["schemas"]["Permission"][];
-                    /** @description whether this is for a user or role */
-                    type: components["schemas"]["PermissionOverwriteType"];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    permission_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                overwrite_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_pins_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Message"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    message_pins_reorder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the messages to reorder */
-                    messages?: components["schemas"]["PinsReorderItem"][];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_pin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_unpin: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_ratelimit_delete_all: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Rate limit expired */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_ratelimit_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                    slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Rate limit updated */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_ratelimit_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                user_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Rate limit expired */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_restore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    message_reply_roots: {
-        parameters: {
-            query?: {
-                /** @description how deeply to fetch replies */
-                depth?: number;
-                /** @description how many replies to fetch per branch */
-                breadth?: number | null;
-                /** @description which parent message to fetch replies from, where 0 is the message itself, 1 is its parent, and so on. */
-                context?: number | null;
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepliesChildren"];
-                };
-            };
-        };
-    };
-    message_reply_list: {
-        parameters: {
-            query?: {
-                /** @description how deeply to fetch replies */
-                depth?: number;
-                /** @description how many replies to fetch per branch */
-                breadth?: number | null;
-                /** @description which parent message to fetch replies from, where 0 is the message itself, 1 is its parent, and so on. */
-                context?: number | null;
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                message_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["RepliesChildren"];
-                };
-            };
-        };
-    };
-    channel_transfer_ownership: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string;
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-        };
-    };
-    channel_typing: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_upgrade: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    harvest_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                harvest_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
-                        id: components["schemas"]["Id"];
-                        /** @description when this archive was created */
-                        queued_at: components["schemas"]["Time"];
-                        /** @description user who requested this harvest to be generated */
-                        requester_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    room_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Paginate room success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Room"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    room_create: {
-        parameters: {
-            query?: never;
-            header?: {
-                "idempotency-key"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    banner?: components["schemas"]["Id"] | null;
-                    description?: string | null;
-                    icon?: components["schemas"]["Id"] | null;
-                    name: string;
-                    public?: boolean | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    room_search: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SearchRequest"] & {
-                    /** @description field to sort by */
-                    sort_field?: components["schemas"]["RoomSearchOrderField"];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description current page cursor */
-                        cursor?: string | null;
-                        /** @description whether there are more threads */
-                        has_more: boolean;
-                        /** @description the ids of the matched rooms */
-                        results: components["schemas"]["Id"][];
-                        /** @description the rooms */
-                        rooms: components["schemas"]["Room"][];
-                        /**
-                         * Format: int64
-                         * @description approximate count of total results that match this query
-                         */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    room_get: {
-        parameters: {
-            query?: never;
-            header?: {
-                "if-none-match"?: string;
-            };
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get room success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-            /** @description Not modified */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    room_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    room_edit: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    afk_channel_id?: components["schemas"]["Id"] | null;
-                    /**
-                     * Format: int64
-                     * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                     */
-                    afk_channel_timeout?: number | null;
-                    banner?: components["schemas"]["Id"] | null;
-                    description?: string | null;
-                    icon?: components["schemas"]["Id"] | null;
-                    invites_paused_until?: components["schemas"]["Time"] | null;
-                    name?: string | null;
-                    public?: boolean | null;
-                    welcome_channel_id?: components["schemas"]["Id"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description edit success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-            /** @description no change */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    room_ack: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    room_audit_logs: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-                /** @description only return audit log entries from these users */
-                user_id?: components["schemas"]["Id"][];
-                /** @description only return audit log entries from these channels */
-                channel_id?: components["schemas"]["Id"][];
-                /** @description only return audit log entries targeting these users */
-                target_user_id?: components["schemas"]["Id"][];
-                /** @description only return audit log entries with these types */
-                type?: string[];
-                /**
-                 * @description only return audit log entries with these statuses
-                 *
-                 *     defaults to only `Success`
-                 */
-                status?: components["schemas"]["AuditLogEntryStatus"][];
-            };
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description fetch audit logs success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the audit log entries themselves */
-                        audit_log_entries: components["schemas"]["AuditLogEntry"][];
-                        /** @description pagination cursor */
-                        cursor?: string | null;
-                        /** @description whether there are more audit log events that can be fetched */
-                        has_more: boolean;
-                        /**
-                         * @description room members referenced in the audit log entries
-                         *
-                         *     this includes actors (ie. room members who did actions) and targets (ie. room members who were affected by actions)
-                         */
-                        room_members: components["schemas"]["RoomMember"][];
-                        /** @description tags referenced in the audit log entries */
-                        tags: components["schemas"]["Tag"][];
-                        /** @description threads referenced in the audit log entries */
-                        threads: components["schemas"]["Channel"][];
-                        /**
-                         * @description users referenced in the audit log entries
-                         *
-                         *     this includes actors (ie. users who did actions) and targets (ie. users who were affected by actions)
-                         */
-                        users: components["schemas"]["User"][];
-                        /** @description webhooks referenced in the audit log entries */
-                        webhooks: components["schemas"]["Webhook"][];
-                    };
-                };
-            };
-        };
-    };
-    channel_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List room channels success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Channel"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    channel_create_room: {
-        parameters: {
-            query?: never;
-            header?: {
-                "idempotency-key"?: string;
-            };
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** Format: int64 */
-                    auto_archive_duration?: number | null;
-                    /** @description automatically generated description */
-                    auto_description?: string | null;
-                    /** @description automatically generated name */
-                    auto_name?: string | null;
-                    /** Format: int64 */
-                    bitrate?: number | null;
-                    /**
-                     * Format: int64
-                     * @description default auto archive duration in seconds to copy to threads created in this channel
-                     *
-                     *     if unset, defaults to [`DEFAULT_AUTO_ARCHIVE_DURATION`]. set to `null` to disable.
-                     */
-                    default_auto_archive_duration?: number | null;
-                    /** Format: int64 */
-                    default_slowmode_message?: number | null;
-                    description?: string | null;
-                    icon?: components["schemas"]["Id"] | null;
-                    /** @description whether users without ThreadManage can add other members to this thread */
-                    invitable?: boolean;
-                    /**
-                     * @description the name of this channel
-                     *
-                     *     only optional for dm channels and threads or document branches that have
-                     *     an auto name instead.
-                     */
-                    name?: string | null;
-                    /** @description not safe for work */
-                    nsfw?: boolean;
-                    parent_id?: components["schemas"]["Id"] | null;
-                    permission_overwrites?: components["schemas"]["PermissionOverwrite"][];
-                    /** @description the recipient(s) for this dm/gdm */
-                    recipients?: components["schemas"]["Id"][] | null;
-                    /** Format: int64 */
-                    slowmode_message?: number | null;
-                    /** Format: int64 */
-                    slowmode_thread?: number | null;
-                    starter_message?: components["schemas"]["MessageCreate"] | null;
-                    /** @description tags to apply to this thread (overwrite, not append) */
-                    tags?: components["schemas"]["Id"][] | null;
-                    /** @description The type of this channel */
-                    type?: components["schemas"]["ChannelType"];
-                    /** Format: uri */
-                    url?: string | null;
-                    /** Format: int64 */
-                    user_limit?: number | null;
-                };
-            };
-        };
-        responses: {
-            /** @description Create thread success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        archived_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description when to automatically archive this thread due to inactivity, in seconds
-                         */
-                        auto_archive_duration?: number | null;
-                        /** @description automatically generated description */
-                        auto_description?: string | null;
-                        /** @description automatically generated name */
-                        auto_name?: string | null;
-                        /**
-                         * Format: int64
-                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
-                         */
-                        bitrate?: number | null;
-                        calendar?: components["schemas"]["Calendar"] | null;
-                        creator_id: components["schemas"]["Id"];
-                        /**
-                         * Format: int64
-                         * @description the default auto archive duration in seconds to copy to threads created in this channel
-                         */
-                        default_auto_archive_duration?: number | null;
-                        /**
-                         * Format: int64
-                         * @description default slowmode_message for new threads
-                         *
-                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        default_slowmode_message?: number | null;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        document?: components["schemas"]["Document"] | null;
-                        icon?: components["schemas"]["Id"] | null;
-                        id: components["schemas"]["Id"];
-                        /** @description whether users without ThreadManage can add other members to this thread */
-                        invitable?: boolean;
-                        is_unread?: boolean | null;
-                        last_message_id?: components["schemas"]["Id"] | null;
-                        last_pin_timestamp?: components["schemas"]["Time"] | null;
-                        last_read_id?: components["schemas"]["Id"] | null;
-                        last_version_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * @description monotonic sync sequence number, incremented on every action.
-                         *     used for incremental channel sync.
-                         */
-                        latest_seq?: components["schemas"]["Seq"];
-                        locked?: components["schemas"]["Locked"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        /** Format: int64 */
-                        mention_count?: number | null;
-                        /** Format: int64 */
-                        message_count?: number | null;
-                        /**
-                         * @description the name of this channel
-                         *
-                         *     is `None` for dm channels, can be `None` for threads and document
-                         *     branches that have an auto name
-                         */
-                        name?: string | null;
-                        /** @description not safe for work */
-                        nsfw?: boolean;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        /** @description permission overwrites for this channel */
-                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
-                        /**
-                         * Format: int32
-                         * @description the position of this channel in the navbar
-                         *
-                         *     - lower numbers come first (0 is the first channel)
-                         *     - channels with the same position are tiebroken by id
-                         *     - channels without a position come last, ordered by newest first
-                         */
-                        position?: number | null;
-                        preferences?: components["schemas"]["PreferencesChannel"] | null;
-                        /** @description for dm and gdm channels, this is who the dm is with */
-                        recipients?: components["schemas"]["User"][];
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        room_id?: components["schemas"]["Id"] | null;
-                        /** Format: int64 */
-                        root_message_count?: number | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new messages
-                         *
-                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
-                         */
-                        slowmode_message?: number | null;
-                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description minimum delay in seconds between creating new threads
-                         *
-                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
-                         */
-                        slowmode_thread?: number | null;
-                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of tags in this Forum, Forum2, or Ticket channel
-                         */
-                        tag_count?: number;
-                        /** @description tags that are applied to this thread */
-                        tags?: components["schemas"]["Id"][] | null;
-                        thread_member?: components["schemas"]["ThreadMember"] | null;
-                        /** @description type specific data for this channel */
-                        type: components["schemas"]["ChannelType"];
-                        /** @description url that this info channel should link to */
-                        url?: string | null;
-                        /**
-                         * Format: int64
-                         * @description maximum number of users who can be in this voice channel
-                         */
-                        user_limit?: number | null;
-                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
-                        version_id: components["schemas"]["Id"];
-                        wiki?: components["schemas"]["Wiki"] | null;
-                    };
-                };
-            };
-        };
-    };
-    channel_reorder: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description the channels to reorder */
-                    channels?: components["schemas"]["ChannelReorderItem"][];
-                };
-            };
-        };
-        responses: {
-            /** @description Reorder channels success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    channel_list_removed: {
-        parameters: {
-            query?: {
-                parent_id?: components["schemas"]["Id"] | null;
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List removed room channels success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Channel"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    room_feature_enable: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    room_feature_disable: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    harvest_room_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
-                        id: components["schemas"]["Id"];
-                        /** @description when this archive was created */
-                        queued_at: components["schemas"]["Time"];
-                        /** @description user who requested this harvest to be generated */
-                        requester_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-            /** @description no harvest found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    harvest_room_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description include all members in this room */
-                    include_members: boolean;
-                    /** @description include all messages in this room */
-                    include_messages: boolean;
-                    /**
-                     * @description include all individual reactions
-                     *
-                     *     otherwise only include counts
-                     */
-                    include_reactions: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description harvest has been queued */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    room_integration_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Integration"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    room_quarantine: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    room_unquarantine: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    room_security_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    require_mfa?: boolean | null;
-                    require_sudo?: boolean | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    room_transfer_ownership: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    owner_id: components["schemas"]["Id"];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        afk_channel_id?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @description how long to wait before moving idle people to the afk channel, in milliseconds
-                         */
-                        afk_channel_timeout: number;
-                        archived_at?: components["schemas"]["Time"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /**
-                         * Format: int64
-                         * @deprecated
-                         * @description number of active channels
-                         */
-                        channel_count: number;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        /**
-                         * Format: int64
-                         * @description number of emojis in room
-                         */
-                        emoji_count: number;
-                        /** @description features enabled for this room */
-                        features: components["schemas"]["RoomFeatures"];
-                        icon?: components["schemas"]["Id"] | null;
-                        /** @description A unique identifier for this room */
-                        id: components["schemas"]["Id"];
-                        invites_paused_until?: components["schemas"]["Time"] | null;
-                        /**
-                         * Format: int64
-                         * @description number of people in this room
-                         */
-                        member_count: number;
-                        name: string;
-                        /**
-                         * Format: int64
-                         * @description number of people who are online in this room
-                         */
-                        online_count: number;
-                        owner_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesRoom"] | null;
-                        /** @description anyone can view and join */
-                        public: boolean;
-                        /** @description whether this room is read-only. permissions for all room members (including owner) will be masked to View and ViewAuditLog, similar to timing out a single user. */
-                        quarantined: boolean;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        /** @description security configuration for this room */
-                        security: components["schemas"]["RoomSecurity"];
-                        type: components["schemas"]["RoomType"];
-                        /**
-                         * Format: uuid
-                         * @description A monotonically increasing id that is updated every time this room is modified.
-                         */
-                        version_id: string;
-                        welcome_channel_id?: components["schemas"]["Id"] | null;
-                    };
-                };
-            };
-        };
-    };
-    room_undelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                room_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    unfurler_debug: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /**
-                     * Format: uri
-                     * @description the url to try to unfurl
-                     */
-                    url: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the generated embeds */
-                        embeds: components["schemas"]["Embed"][];
-                        /** @description unfurler log */
-                        log: components["schemas"]["Entry"][];
-                    };
-                };
-            };
-        };
-    };
-    unfurler_unfurl: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    urls: string[];
-                };
-            };
-        };
-        responses: {
-            /** @description Success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        embeds: components["schemas"]["Embed"][];
-                    };
-                };
-            };
-        };
-    };
-    user_list: {
-        parameters: {
-            query?: {
-                /** @description the key to start paginating from. not inclusive. optional. */
-                from?: components["schemas"]["Id"] | null;
-                /** @description the key to stop paginating at. not inclusive. optional. */
-                to?: components["schemas"]["Id"] | null;
-                /** @description whether to paginate forwards or backwards. defaults to forwards. */
-                dir?: components["schemas"]["PaginationDirection"] | null;
-                /** @description the maximum number of items to return. */
-                limit?: number | null;
-                /** @description only return users matching this filter */
-                filter?: components["schemas"]["UserListFilter"] | null;
-            };
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["User"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    user_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    description?: string | null;
-                    invite_code?: components["schemas"]["InviteCode"] | null;
-                    name: string;
-                };
-            };
-        };
-        responses: {
-            /** @description user created */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        avatar?: components["schemas"]["Id"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /** @description whether this user is a bot */
-                        bot: boolean;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        emails?: components["schemas"]["EmailInfo"][] | null;
-                        /**
-                         * @description whether this user is considered to have mutifactor authentication enabled on their account
-                         *
-                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
-                         */
-                        has_mfa?: boolean | null;
-                        id: components["schemas"]["Id"];
-                        name: string;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesUser"] | null;
-                        presence: components["schemas"]["Presence"];
-                        puppet?: components["schemas"]["Puppet"] | null;
-                        registered_at?: components["schemas"]["Time"] | null;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        suspended?: components["schemas"]["Suspended"] | null;
-                        /** @description whether this user is an official system user */
-                        system: boolean;
-                        version_id: components["schemas"]["Id"];
-                        webhook?: components["schemas"]["UserWebhook"] | null;
-                    };
-                };
-            };
-        };
-    };
-    block_add: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    block_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    friend_add: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    friend_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ignore_add: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    until?: components["schemas"]["Time"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ignore_remove: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                target_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    user_search: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["SearchRequest"] & {
-                    sort_field?: components["schemas"]["UserSearchOrderField"];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description current page cursor */
-                        cursor?: string | null;
-                        /** @description whether there are more threads */
-                        has_more: boolean;
-                        /** @description the ids of the matched users */
-                        results: components["schemas"]["Id"][];
-                        /**
-                         * Format: int64
-                         * @description approximate count of total results that match this query
-                         */
-                        total: number;
-                        /** @description the users */
-                        users: components["schemas"]["User"][];
-                    };
-                };
-            };
-        };
-    };
-    user_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["User"] & {
-                        relationship: components["schemas"]["Relationship"];
-                    };
-                };
-            };
-        };
-    };
-    user_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    user_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    avatar?: components["schemas"]["Id"] | null;
-                    banner?: components["schemas"]["Id"] | null;
-                    description?: string | null;
-                    name?: string | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        avatar?: components["schemas"]["Id"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /** @description whether this user is a bot */
-                        bot: boolean;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        emails?: components["schemas"]["EmailInfo"][] | null;
-                        /**
-                         * @description whether this user is considered to have mutifactor authentication enabled on their account
-                         *
-                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
-                         */
-                        has_mfa?: boolean | null;
-                        id: components["schemas"]["Id"];
-                        name: string;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesUser"] | null;
-                        presence: components["schemas"]["Presence"];
-                        puppet?: components["schemas"]["Puppet"] | null;
-                        registered_at?: components["schemas"]["Time"] | null;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        suspended?: components["schemas"]["Suspended"] | null;
-                        /** @description whether this user is an official system user */
-                        system: boolean;
-                        version_id: components["schemas"]["Id"];
-                        webhook?: components["schemas"]["UserWebhook"] | null;
-                    };
-                };
-            };
-            /** @description not modified */
-            304: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    user_audit_logs: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-                /** @description only return audit log entries from these users */
-                user_id?: components["schemas"]["Id"][];
-                /** @description only return audit log entries from these channels */
-                channel_id?: components["schemas"]["Id"][];
-                /** @description only return audit log entries targeting these users */
-                target_user_id?: components["schemas"]["Id"][];
-                /** @description only return audit log entries with these types */
-                type?: string[];
-                /**
-                 * @description only return audit log entries with these statuses
-                 *
-                 *     defaults to only `Success`
-                 */
-                status?: components["schemas"]["AuditLogEntryStatus"][];
-            };
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description the audit log entries themselves */
-                        audit_log_entries: components["schemas"]["AuditLogEntry"][];
-                        /** @description pagination cursor */
-                        cursor?: string | null;
-                        /** @description whether there are more audit log events that can be fetched */
-                        has_more: boolean;
-                        /**
-                         * @description room members referenced in the audit log entries
-                         *
-                         *     this includes actors (ie. room members who did actions) and targets (ie. room members who were affected by actions)
-                         */
-                        room_members: components["schemas"]["RoomMember"][];
-                        /** @description tags referenced in the audit log entries */
-                        tags: components["schemas"]["Tag"][];
-                        /** @description threads referenced in the audit log entries */
-                        threads: components["schemas"]["Channel"][];
-                        /**
-                         * @description users referenced in the audit log entries
-                         *
-                         *     this includes actors (ie. users who did actions) and targets (ie. users who were affected by actions)
-                         */
-                        users: components["schemas"]["User"][];
-                        /** @description webhooks referenced in the audit log entries */
-                        webhooks: components["schemas"]["Webhook"][];
-                    };
-                };
-            };
-        };
-    };
-    block_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["RelationshipWithUserId"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    friend_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["RelationshipWithUserId"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    friend_list_pending: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["RelationshipWithUserId"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    harvest_user_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": components["schemas"]["HarvestStatus"] & components["schemas"]["HarvestType"] & {
-                        id: components["schemas"]["Id"];
-                        /** @description when this archive was created */
-                        queued_at: components["schemas"]["Time"];
-                        /** @description user who requested this harvest to be generated */
-                        requester_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-            /** @description no harvest found */
-            404: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    harvest_user_create: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /** @description include all messages you have sent */
-                    include_messages: boolean;
-                    /** @description include all reactions you have sent */
-                    include_reactions: boolean;
-                };
-            };
-        };
-        responses: {
-            /** @description harvest has been queued */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    ignore_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["RelationshipWithUserId"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    user_presence_set: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    activities: components["schemas"]["Activity"][];
-                    status: components["schemas"]["Status"];
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    user_room_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        members: components["schemas"]["RoomMember"][];
-                        rooms: components["schemas"]["Room"][];
-                    };
-                };
-            };
-        };
-    };
-    user_suspend: {
-        parameters: {
-            query?: never;
-            header?: {
-                reason?: string;
-            };
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    expires_at?: components["schemas"]["Time"] | null;
-                };
-            };
-        };
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        avatar?: components["schemas"]["Id"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /** @description whether this user is a bot */
-                        bot: boolean;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        emails?: components["schemas"]["EmailInfo"][] | null;
-                        /**
-                         * @description whether this user is considered to have mutifactor authentication enabled on their account
-                         *
-                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
-                         */
-                        has_mfa?: boolean | null;
-                        id: components["schemas"]["Id"];
-                        name: string;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesUser"] | null;
-                        presence: components["schemas"]["Presence"];
-                        puppet?: components["schemas"]["Puppet"] | null;
-                        registered_at?: components["schemas"]["Time"] | null;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        suspended?: components["schemas"]["Suspended"] | null;
-                        /** @description whether this user is an official system user */
-                        system: boolean;
-                        version_id: components["schemas"]["Id"];
-                        webhook?: components["schemas"]["UserWebhook"] | null;
-                    };
-                };
-            };
-        };
-    };
-    user_unsuspend: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        avatar?: components["schemas"]["Id"] | null;
-                        banner?: components["schemas"]["Id"] | null;
-                        /** @description whether this user is a bot */
-                        bot: boolean;
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        description?: string | null;
-                        emails?: components["schemas"]["EmailInfo"][] | null;
-                        /**
-                         * @description whether this user is considered to have mutifactor authentication enabled on their account
-                         *
-                         *     this allows using certain restricted endpoints if a room requires it via `security.require_mfa`
-                         */
-                        has_mfa?: boolean | null;
-                        id: components["schemas"]["Id"];
-                        name: string;
-                        parent_id?: components["schemas"]["Id"] | null;
-                        preferences?: components["schemas"]["PreferencesUser"] | null;
-                        presence: components["schemas"]["Presence"];
-                        puppet?: components["schemas"]["Puppet"] | null;
-                        registered_at?: components["schemas"]["Time"] | null;
-                        remote?: components["schemas"]["Remote_Id"] | null;
-                        suspended?: components["schemas"]["Suspended"] | null;
-                        /** @description whether this user is an official system user */
-                        system: boolean;
-                        version_id: components["schemas"]["Id"];
-                        webhook?: components["schemas"]["UserWebhook"] | null;
-                    };
-                };
-            };
-        };
-    };
-    user_undelete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                user_id: null | Record<string, never>[] | components["schemas"]["Id"];
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
             };
         };
     };
