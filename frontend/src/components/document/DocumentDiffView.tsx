@@ -20,39 +20,53 @@ import { createEditorNodeViews } from "../features/editor/node-views";
 import { schema } from "../features/editor/schema";
 import { useDocument } from "./context";
 import { computeDiffMarks, serdocToDoc } from "./diff";
-import type { ChangesetSelection } from "./types";
+import type { ChangeSelection } from "./types";
 
 const domParser = DOMParser.fromSchema(schema);
 
 export type DocumentDiffViewProps = {
-	channelId: string;
-	changeset: ChangesetSelection;
+	repoId: string;
+	/** Diff range of changes (old = parent of startChangeId, new = endChangeId) */
+	change?: ChangeSelection;
+	/** Single read-only frozen change snapshot (no diff highlights) */
+	snapshotChangeId?: string;
 	placeholder?: string;
 };
-
-// FIXME: if two history items are selected, it shouldn't matter which one is hovered and which one is selected
-// diff highlighting seems to only work in one direction?
 
 export const DocumentDiffView = (props: DocumentDiffViewProps) => {
 	const api = useApi();
 	const doc = useDocument();
 
+	const targetChangeId = () =>
+		props.change?.endChangeId ?? props.snapshotChangeId;
+
 	const [newSerdoc] = createResource(
-		() => [props.channelId, props.changeset.end_seq] as const,
-		async ([channelId, endSeq]) =>
-			api.documents.getRevisionContent(channelId, `${channelId}@${endSeq}`),
+		() => {
+			const changeId = targetChangeId();
+			return changeId ? ([props.repoId, changeId] as const) : null;
+		},
+		async ([repoId, changeId]) =>
+			api.repos.getChangeProseContent(repoId, changeId),
 	);
 
 	const [oldSerdoc] = createResource(
-		() => [props.channelId, props.changeset.start_seq] as const,
-		async ([channelId, startSeq]) => {
-			if (startSeq > 0) {
-				return await api.documents.getRevisionContent(
-					channelId,
-					`${channelId}@${startSeq - 1}`,
+		() => {
+			const startChangeId = props.change?.startChangeId;
+			return startChangeId ? ([props.repoId, startChangeId] as const) : null;
+		},
+		async ([repoId, startChangeId]) => {
+			try {
+				const detail = await api.repos.getChange(repoId, startChangeId);
+				const parentId = detail.parents[0];
+				if (!parentId) {
+					return { components: [] };
+				}
+				return (
+					(await api.repos.getChangeProseContent(repoId, parentId)) ?? {
+						components: [],
+					}
 				);
-			} else {
-				// empty doc for first changeset
+			} catch {
 				return { components: [] };
 			}
 		},
@@ -78,12 +92,22 @@ export const DocumentDiffView = (props: DocumentDiffViewProps) => {
 	const revisionDocs = createMemo(() => {
 		const markdown = parser();
 		const ns = newSerdoc();
-		const os = oldSerdoc();
-		if (!markdown || !ns || !os) return null;
+		if (!markdown || !ns) return null;
 
-		const oldDoc = serdocToDoc(os, markdown, resolveMentionName);
 		const newDoc = serdocToDoc(ns, markdown, resolveMentionName);
 
+		if (!props.change) {
+			return {
+				oldDoc: newDoc,
+				newDoc,
+				marks: [],
+			};
+		}
+
+		const os = oldSerdoc();
+		if (!os) return null;
+
+		const oldDoc = serdocToDoc(os, markdown, resolveMentionName);
 		return {
 			oldDoc,
 			newDoc,
@@ -94,11 +118,11 @@ export const DocumentDiffView = (props: DocumentDiffViewProps) => {
 	const diffMarks = createMemo(() => revisionDocs()?.marks ?? []);
 
 	const createState = () => {
-		const doc =
+		const initialDoc =
 			revisionDocs()?.newDoc ?? domParser.parse(document.createElement("div"));
 
 		return EditorState.create({
-			doc,
+			doc: initialDoc,
 			schema,
 			plugins: [
 				createPlaceholderPlugin(),

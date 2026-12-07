@@ -1,5 +1,11 @@
-import type { Channel, HistoryPagination } from "sdk";
-import { createEffect, createSignal, For, on, Show } from "solid-js";
+import type {
+	ChangeGroup,
+	Channel,
+	DocumentContentPut,
+	HistoryPagination,
+	User,
+} from "sdk";
+import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
 import { useApi } from "@/api";
 import { Icon } from "@/atoms/Icon";
 import { Time } from "@/atoms/Time.tsx";
@@ -13,10 +19,7 @@ type DocumentHistoryProps = {
 	channel: Channel;
 };
 
-const AvatarWithTooltip = (props: {
-	user?: import("sdk").User;
-	name: string;
-}) => {
+const AvatarWithTooltip = (props: { user?: User; name: string }) => {
 	let wrap: HTMLDivElement | undefined;
 	let tipEl: HTMLDivElement | undefined;
 	const [visible, setVisible] = createSignal(false);
@@ -74,47 +77,94 @@ const AvatarWithTooltip = (props: {
 	);
 };
 
-export const DocumentHistory = (props: DocumentHistoryProps) => {
+function mergeUsers(existing: User[], incoming: User[]): User[] {
+	const seen = new Map<string, User>();
+	for (const u of existing) seen.set(u.id, u);
+	for (const u of incoming) seen.set(u.id, u);
+	return Array.from(seen.values());
+}
+
+export const DocumentHistory = (_props: DocumentHistoryProps) => {
 	const api = useApi();
 	const [, setCh] = useChannel()!;
 	const [history, setHistory] = createSignal<HistoryPagination | null>(null);
 	const [loading, setLoading] = createSignal(false);
+	const [loadingMore, setLoadingMore] = createSignal(false);
+	const [restoring, setRestoring] = createSignal(false);
 	const [error, setError] = createSignal<string | null>(null);
 	const doc = useDocument();
 
-	const isRevertShown = () => doc.selectedSeq();
+	const isRevertShown = () => doc.selectedChange();
 
-	const loadHistory = async () => {
-		setLoading(true);
+	const activeDocumentId = createMemo(() => {
+		const bookmark = api.repos.bookmarks.get(doc.bookmarkId());
+		if (bookmark) {
+			if (bookmark.state !== "Active") return undefined;
+			return (
+				bookmark.root_document_id ??
+				(bookmark.id === doc.defaultBookmarkId()
+					? doc.defaultDocumentId()
+					: undefined)
+			);
+		}
+		return doc.bookmarkId() === doc.defaultBookmarkId()
+			? doc.defaultDocumentId()
+			: undefined;
+	});
+
+	const loadHistory = async (cursor?: string) => {
+		if (cursor) {
+			setLoadingMore(true);
+		} else {
+			setLoading(true);
+		}
 		setError(null);
 		try {
-			const data = await api.documents.history(
-				props.channel.id,
-				doc.branchId(),
-				{
-					limit: 50,
-					by_author: false,
-					by_changes: 100,
-					by_tag: true,
-					by_time: 60 * 5,
-				},
-			);
-			setHistory(data);
+			const data = await api.repos.history(doc.repoId(), {
+				bookmark_id: doc.bookmarkId(),
+				limit: 50,
+				by_author: false,
+				by_changes: 100,
+				by_tag: true,
+				by_time: 60 * 5,
+				cursor,
+			});
+			if (cursor) {
+				setHistory((prev) =>
+					prev
+						? {
+								changes: [...prev.changes, ...data.changes],
+								users: mergeUsers(prev.users, data.users),
+								room_members: [...prev.room_members, ...data.room_members],
+								thread_members: [
+									...prev.thread_members,
+									...data.thread_members,
+								],
+								cursor: data.cursor,
+							}
+						: data,
+				);
+			} else {
+				setHistory(data);
+			}
 		} catch (e) {
 			console.error("Failed to load document history:", e);
 			setError("Failed to load history");
 		} finally {
 			setLoading(false);
+			setLoadingMore(false);
 		}
 	};
 
 	createEffect(
 		on(
 			() => ({
-				branchId: doc.branchId(),
-				channelId: props.channel.id,
+				repoId: doc.repoId(),
+				bookmarkId: doc.bookmarkId(),
 			}),
 			() => {
+				doc.setSelectedChange(null);
+				doc.setHoverChange(null);
 				loadHistory();
 			},
 		),
@@ -122,8 +172,41 @@ export const DocumentHistory = (props: DocumentHistoryProps) => {
 
 	const close = () => {
 		setCh("history_view", false);
-		doc.setHoverSeq(null);
-		doc.setSelectedSeq(null);
+		doc.setHoverChange(null);
+		doc.setSelectedChange(null);
+	};
+
+	const handleRestore = async () => {
+		const selected = doc.selectedChange();
+		const documentId = activeDocumentId();
+		if (!selected || !documentId || restoring()) return;
+
+		setRestoring(true);
+		try {
+			const content = await api.repos.getChangeProseContent(
+				doc.repoId(),
+				selected.endChangeId,
+			);
+			if (!content) return;
+
+			await api.documents.putContent(documentId, {
+				type: "Prose",
+				// biome-ignore lint/suspicious/noExplicitAny: utoipa aliases Component<Create> to Component
+				components: content.components as any,
+			} as DocumentContentPut);
+
+			close();
+		} catch (e) {
+			console.error("Failed to restore document revision:", e);
+		} finally {
+			setRestoring(false);
+		}
+	};
+
+	const formatSources = (group: ChangeGroup): string | null => {
+		const notable = group.sources.filter((s) => s !== "Auto");
+		if (notable.length === 0) return null;
+		return notable.map((s) => s.toLowerCase()).join(", ");
 	};
 
 	return (
@@ -147,48 +230,61 @@ export const DocumentHistory = (props: DocumentHistoryProps) => {
 					<div class="error">{error()}</div>
 				</Show>
 				<Show when={!loading() && !error() && history()}>
-					<div class="history-list" onMouseLeave={() => doc.setHoverSeq(null)}>
-						<For each={history()?.changesets}>
-							{(changeset) => {
+					<div
+						class="history-list"
+						onMouseLeave={() => doc.setHoverChange(null)}
+					>
+						<For each={history()?.changes}>
+							{(group) => {
 								const isSelected = () =>
-									doc.selectedSeq() !== null &&
-									doc.selectedSeq()!.start_seq === changeset.start_seq &&
-									doc.selectedSeq()!.end_seq === changeset.end_seq;
+									doc.selectedChange() !== null &&
+									doc.selectedChange()!.startChangeId ===
+										group.start_change_id &&
+									doc.selectedChange()!.endChangeId === group.end_change_id;
+								const label = () => group.summary || group.auto_summary;
+								const sources = () => formatSources(group);
 								return (
 									<div
 										class="history-item"
 										classList={{ selected: isSelected() }}
 										onClick={() => {
 											if (isSelected()) {
-												doc.setSelectedSeq(null);
+												doc.setSelectedChange(null);
 											} else {
-												doc.setSelectedSeq({
-													start_seq: changeset.start_seq,
-													end_seq: changeset.end_seq,
+												doc.setSelectedChange({
+													startChangeId: group.start_change_id,
+													endChangeId: group.end_change_id,
 												});
 											}
 										}}
 										onMouseEnter={() =>
-											doc.setHoverSeq({
-												start_seq: changeset.start_seq,
-												end_seq: changeset.end_seq,
+											doc.setHoverChange({
+												startChangeId: group.start_change_id,
+												endChangeId: group.end_change_id,
 											})
 										}
 									>
 										<div class="history-item-header">
-											<Time date={getDate(changeset.start_time)} />
+											<Time date={getDate(group.end_time)} />
 											<div style="flex:1"></div>
 											<div class="history-item-stat history-item-stat-added">
-												+{changeset.stat_added}
+												+{group.stat_added}
 											</div>
 											<div class="history-item-stat history-item-stat-removed">
-												-{changeset.stat_removed}
+												-{group.stat_removed}
 											</div>
 										</div>
+										<Show when={label() || sources()}>
+											<div class="history-item-summary dim">
+												{label()}
+												<Show when={label() && sources()}> · </Show>
+												{sources()}
+											</div>
+										</Show>
 										<div class="history-item-authors">
 											{(() => {
-												const visibleAuthors = changeset.authors.slice(0, 5);
-												const remainingCount = changeset.authors.length - 5;
+												const visibleAuthors = group.authors.slice(0, 5);
+												const remainingCount = group.authors.length - 5;
 												return (
 													<>
 														<For each={visibleAuthors}>
@@ -221,6 +317,18 @@ export const DocumentHistory = (props: DocumentHistoryProps) => {
 								);
 							}}
 						</For>
+						<Show when={history()?.cursor}>
+							{(cursor) => (
+								<button
+									type="button"
+									class="button"
+									disabled={loadingMore()}
+									onClick={() => loadHistory(cursor())}
+								>
+									{loadingMore() ? "Loading..." : "Load more"}
+								</button>
+							)}
+						</Show>
 					</div>
 				</Show>
 				<Show when={!loading() && !error() && !history()}>
@@ -233,23 +341,20 @@ export const DocumentHistory = (props: DocumentHistoryProps) => {
 					<button
 						type="button"
 						class="button reset"
-						onClick={() => {
-							setCh("history_view", false);
-							doc.setSelectedSeq(null);
-							doc.setHoverSeq(null);
-						}}
+						onClick={close}
 					>
 						Cancel
 					</button>
-					<button
-						type="button"
-						class="button save"
-						onClick={() => {
-							/* TODO: port from old code */
-						}}
-					>
-						Restore
-					</button>
+					<Show when={activeDocumentId()}>
+						<button
+							type="button"
+							class="button save"
+							disabled={restoring()}
+							onClick={handleRestore}
+						>
+							{restoring() ? "Restoring..." : "Restore"}
+						</button>
+					</Show>
 				</div>
 			</div>
 		</div>
