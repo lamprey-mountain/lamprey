@@ -236,8 +236,8 @@ const MediaLink = (props: { link: MediaLinkType }) => {
 				return `${link.channel_id} ${link.script_id}`;
 			case "ScriptVersion":
 				return `${link.channel_id} ${link.script_id} ${link.version_id}`;
-			case "Document":
-				return `${link.channel_id} ${link.document_id}`;
+			case "Repo":
+				return `${link.repo_id}`;
 			default:
 				return `unknown link type ${link.type}`; // TODO: make typescript happy
 		}

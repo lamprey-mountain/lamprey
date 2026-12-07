@@ -64,7 +64,6 @@ export const channelIcon = (channelType: ChannelType, seed: string) => {
 			return rnd([icChanText1, icChanText2, icChanText3, icChanText4]);
 		// TODO: case "Announcement":
 		// TODO: case "DocumentComment":
-		// TODO: case "DocumentBranch":
 		default:
 			return rnd([icChanUnknown]);
 	}

@@ -188,7 +188,6 @@ export function useChatClient(config: Config) {
 		slashCommands,
 		channel_contexts: new ReactiveMap(),
 		room_contexts: new ReactiveMap(),
-		document_contexts: new ReactiveMap(),
 	};
 
 	createEffect(() => {

@@ -16,7 +16,6 @@ import type {
 import type { Accessor, Setter } from "solid-js";
 import type { SetStoreFunction } from "solid-js/store";
 import type { ChannelContextT } from "@/contexts/channel";
-import type { DocumentContextT } from "@/contexts/document.tsx";
 import type { RoomContextT } from "@/contexts/room.tsx";
 import type { SlashCommands } from "@/contexts/slash-commands";
 import type en from "@/i18n/en.json";
@@ -132,7 +131,6 @@ export type ChatCtx = {
 	slashCommands: SlashCommands;
 	channel_contexts: ReactiveMap<string, ChannelContextT>;
 	room_contexts: ReactiveMap<string, RoomContextT>;
-	document_contexts: ReactiveMap<string, DocumentContextT>;
 };
 
 export type CursorStats = {
