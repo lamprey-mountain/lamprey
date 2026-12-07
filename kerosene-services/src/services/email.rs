@@ -195,7 +195,7 @@ mod tests {
 }
 
 #[cfg(test)]
-mod tests {
+mod build_email_tests {
     use super::build_email;
     use lamprey_backend_data_postgres::DbEmailQueue;
     use uuid::Uuid;
