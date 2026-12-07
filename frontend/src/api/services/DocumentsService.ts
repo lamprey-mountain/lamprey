@@ -142,7 +142,7 @@ export class DocumentsService extends BaseService<ApiDocument> {
 
 	async wikiGraph(
 		channel_id: string,
-		params?: WikiGraphQuery,
+		params: WikiGraphQuery = { limit: 100 },
 	): Promise<WikiGraph> {
 		return await this.retryWithBackoff<WikiGraph>(() =>
 			this.client.http.GET("/api/v1/wiki/{channel_id}/graph", {
