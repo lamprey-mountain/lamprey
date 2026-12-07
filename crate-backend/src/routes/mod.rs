@@ -14,7 +14,6 @@ mod automod;
 mod calendar;
 mod debug;
 mod dm;
-mod document;
 #[cfg(feature = "e2ee")]
 mod e2ee;
 mod federation;
@@ -44,7 +43,6 @@ fn routes_v1(s: Arc<ServerState>) -> OpenApiRouter<Arc<ServerState>> {
         .merge(calendar::routes())
         .merge(debug::routes())
         .merge(dm::routes())
-        .merge(document::routes())
         .merge(federation::routes(Arc::clone(&s)))
         .merge(flume::routes())
         .merge(internal::routes())

@@ -21,7 +21,9 @@ use common::v1::types::{
     ChannelType, MemberListOp, MessageSync, Permission, SERVER_ROOM_ID, Session, UserId,
 };
 use common::v2::types::ConnectionId;
-use common::v2::types::sync::stream::{channel, document, flume, hello, member_list, room, voice};
+use common::v2::types::sync::stream::{
+    channel, document, flume, hello, member_list, repo, room, voice,
+};
 use common::v2::types::sync::transport::webtransport::Params;
 use kerosene_services::compat::routes::util::auth::Auth4;
 use kerosene_services::services::documents::DocumentEvent;
@@ -610,58 +612,21 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
             let (init, mut framed) = codec.accept(stream).await.map_err(cast_sync_error)?;
 
             let srv = state.globals.services();
+            let document_id = init.document_id;
 
-            // resolve edit context
-            let context_id = match init.branch_id {
-                Some(branch_id) => EditContextId::from_prose(init.document_id.cast(), branch_id),
-                None => {
-                    let document_uuid = *init.document_id;
-                    let mut d = state.globals.begin_read().await?;
-                    match d.script_get(document_uuid.into()).await? {
-                        Some(redex) => EditContextId::from_redex(redex.channel_id, redex.id),
-                        None => {
-                            EditContextId::from_prose(document_uuid.into(), document_uuid.into())
-                        }
-                    }
-                }
-            };
-
-            // check perms
-            let channel_id = context_id.channel_id();
-            srv.perms
-                .for_channel3(Some(user_id), channel_id)
-                .await?
-                .ensure_view()?;
-
-            // ensure the branch exists and is visible to this user
-            let branch = state
-                .globals
-                .begin_read()
-                .await?
-                .document_branch_get(context_id.document_id().cast(), context_id.branch_id())
-                .await;
-            match branch {
-                Ok(branch) => {
-                    if branch.private && branch.creator_id != user_id {
-                        return Err(ApiError::from_code(ErrorCode::UnknownDocumentBranch).into());
-                    }
-                }
-                Err(_) if *context_id.branch_id() == *context_id.document_id() => {
-                    // this is the default branch
-                }
-                Err(_) => {
-                    return Err(ApiError::from_code(ErrorCode::UnknownDocumentBranch).into());
-                }
-            }
+            // verify document exists, bookmark visibility, and channel view permission
+            srv.documents
+                .authorize_document(user_id, document_id, false)
+                .await?;
 
             // subscribe before computing the initial snapshot so we don't miss updates
-            let mut document_rx = srv.documents.subscribe(context_id, Some(user_id)).await?;
+            let mut document_rx = srv.documents.subscribe(document_id).await?;
 
             // send the initial document state
             let update = if let Some(sv) = &init.state_vector {
-                srv.documents.diff(context_id, Some(user_id), &sv.0).await?
+                srv.documents.diff(document_id, &sv.0).await?
             } else {
-                srv.documents.get_snapshot(context_id).await?
+                srv.documents.get_snapshot(document_id).await?
             };
             framed
                 .send(document::Event::Edit {
@@ -671,9 +636,9 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
                 .await
                 .map_err(cast_sync_error)?;
 
-            // send presence
+            // send active cursor presences
             for (presence_user_id, cursor_head, cursor_tail, conn_id) in
-                srv.documents.get_presence(context_id).await?
+                srv.documents.get_presence(document_id).await?
             {
                 if conn_id == state.id {
                     continue;
@@ -702,17 +667,16 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
                                 origin_conn_id,
                                 update,
                             }) => {
-                                // don't echo edits
                                 if origin_conn_id == Some(state.id) {
                                     continue;
                                 }
-
                                 framed
                                     .send(document::Event::Edit {
                                         user_id: author_id,
                                         update: DocumentUpdate(update),
                                     })
-                                    .await.map_err(cast_sync_error)?;
+                                    .await
+                                    .map_err(cast_sync_error)?;
                             }
                             Ok(DocumentEvent::Presence {
                                 user_id: presence_user_id,
@@ -729,41 +693,49 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
                                         cursor_head,
                                         cursor_tail,
                                     })
-                                    .await.map_err(cast_sync_error)?;
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Ok(DocumentEvent::PresenceRemove {
+                                user_id: presence_user_id,
+                                origin_conn_id,
+                            }) => {
+                                if origin_conn_id == Some(state.id) {
+                                    continue;
+                                }
+                                framed
+                                    .send(document::Event::PresenceRemove {
+                                        user_id: presence_user_id,
+                                    })
+                                    .await
+                                    .map_err(cast_sync_error)?;
                             }
                             Err(broadcast::error::RecvError::Closed) => break,
-                            Err(broadcast::error::RecvError::Lagged(_)) => continue, // TODO: send missed updates?
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
                         }
                     }
                     command = framed.next() => {
                         match command.transpose().map_err(cast_sync_error)? {
                             Some(document::Command::Edit { update }) => {
-                                // PERF: cache this!
-                                let mut perms = srv
-                                    .perms
-                                    .for_channel3(Some(user_id), channel_id)
-                                    .await?
-                                    .ensure_view()?;
-                                perms.needs(Permission::DocumentEdit);
-                                perms.check()?;
+                                srv.documents
+                                    .authorize_document(user_id, document_id, true)
+                                    .await?;
 
                                 srv.documents
-                                    .apply_update(context_id, user_id, Some(state.id), &update.0)
+                                    .apply_update(document_id, user_id, Some(state.id), &update.0)
                                     .await?;
                             }
                             Some(document::Command::Presence {
                                 cursor_head,
                                 cursor_tail,
                             }) => {
-                                // PERF: cache this!
-                                srv.perms
-                                    .for_channel3(Some(user_id), channel_id)
-                                    .await?
-                                    .ensure_view()?;
+                                srv.documents
+                                    .authorize_document(user_id, document_id, false)
+                                    .await?;
 
                                 srv.documents
                                     .broadcast_presence(
-                                        context_id,
+                                        document_id,
                                         user_id,
                                         Some(state.id),
                                         cursor_head,
@@ -779,8 +751,55 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
 
             let _ = srv
                 .documents
-                .remove_presence(context_id, user_id, state.id)
+                .remove_presence(document_id, user_id, state.id)
                 .await;
+
+            Ok(())
+        }
+        StreamHeader::Repo => {
+            let session = state.session().await?;
+            let user_id = session.user_id().ok_or(Error::UnauthSession)?;
+            let codec = Codec::<repo::Protocol>::new(state.params.clone());
+            let (init, mut framed) = codec.accept(stream).await.map_err(cast_sync_error)?;
+
+            let srv = state.globals.services();
+            srv.documents
+                .authorize_repo_view(user_id, init.repo_id)
+                .await?;
+
+            let mut repo_rx = srv.documents.subscribe_repo(init.repo_id);
+
+            framed
+                .send(repo::Event::Subscribed)
+                .await
+                .map_err(cast_sync_error)?;
+
+            loop {
+                tokio::select! {
+                    event = repo_rx.recv() => {
+                        match event {
+                            Ok(ev) => {
+                                // private bookmark events are only delivered to the bookmark creator
+                                if ev.private_owner.is_some_and(|owner_id| owner_id != user_id) {
+                                    continue;
+                                }
+                                framed
+                                    .send(repo::Event::Dispatch {
+                                        inner: Box::new(ev.dispatch),
+                                    })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Err(broadcast::error::RecvError::Closed) => break,
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        }
+                    }
+                    _ = framed.next() => {
+                        // repo stream has no commands so this must be None (stream close)
+                        break;
+                    }
+                }
+            }
 
             Ok(())
         }

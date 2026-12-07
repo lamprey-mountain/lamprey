@@ -4,12 +4,11 @@ use std::time::Duration;
 use crate::prelude::*;
 use common::{
     v1::types::{
-        ChannelType, MessageClient, MessageEnvelope, MessagePayload, SyncParams, SyncVersion,
+        MessageClient, MessageEnvelope, MessagePayload, SyncParams, SyncVersion,
         error::SyncErrorCode,
     },
     v2::types::sync::stream::StreamHeader,
 };
-use kerosene_core::types::documents::EditContextId;
 use kerosene_services::services::connections::ConnectionHandle;
 use kerosene_sync::transport::{
     Transport, TransportEvent, WebtransportTransport, WrapperTransport,
@@ -257,8 +256,7 @@ async fn handle_stream_inner(send: SendStream, recv: RecvStream, state: WtState)
         }
 
         MessageClient::DocumentSubscribe {
-            channel_id,
-            branch_id,
+            document_id,
             state_vector,
         } => {
             let handle = shared
@@ -278,17 +276,8 @@ async fn handle_stream_inner(send: SendStream, recv: RecvStream, state: WtState)
                 return Ok(());
             };
 
-            // HACK: lookup whether this is for a redex
-            let chan = srv.channels.get(channel_id, None).await?;
-            let is_redex = chan.ty == ChannelType::Scripts;
-
-            let context_id = if is_redex {
-                EditContextId::from_redex(channel_id, (*branch_id).into())
-            } else {
-                EditContextId::from_prose(channel_id, branch_id)
-            };
             let transport = Box::new(WrapperTransport::new(send, recv));
-            handle.attach_document_transport(context_id, transport, state_vector);
+            handle.attach_document_transport(document_id, transport, state_vector);
         }
 
         MessageClient::VoiceConnect { voice_state, nonce } => {
