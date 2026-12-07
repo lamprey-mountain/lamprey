@@ -47,6 +47,7 @@ pub mod hello;
 pub mod invite;
 pub mod member_list;
 // pub mod redex;
+pub mod repo;
 pub mod room;
 // pub mod user;
 pub mod voice;
@@ -69,6 +70,7 @@ pub enum StreamHeader {
     User = 0x13,
     Redex = 0x14,
     Invite = 0x15,
+    Repo = 0x16,
 
     // voice
     Voice = 0x20,
@@ -98,6 +100,7 @@ impl TryFrom<u8> for StreamHeader {
             0x13 => Ok(StreamHeader::User),
             0x14 => Ok(StreamHeader::Redex),
             0x15 => Ok(StreamHeader::Invite),
+            0x16 => Ok(StreamHeader::Repo),
             0x20 => Ok(StreamHeader::Voice),
             0x30 => Ok(StreamHeader::Document),
             0x40 => Ok(StreamHeader::Flume),

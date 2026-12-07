@@ -24,7 +24,7 @@ use crate::v1::types::util::some_option;
 use super::ChannelId;
 
 use super::calendar::{Calendar, CalendarPatch};
-use super::document::{Document, DocumentPatch, Wiki, WikiPatch};
+use super::document::{ChannelDocument, DocumentPatch, Wiki, WikiPatch};
 use super::{RoomId, UserId};
 
 /// default number of seconds after which inactive threads are auto-archived (3 days)
@@ -191,7 +191,7 @@ pub struct Channel {
     pub preferences: Option<PreferencesChannel>,
 
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
-    pub document: Option<Document>,
+    pub document: Option<ChannelDocument>,
 
     #[cfg_attr(feature = "serde", serde(skip_serializing_if = "Option::is_none"))]
     pub wiki: Option<Wiki>,
@@ -342,7 +342,7 @@ impl Serialize for Channel {
             preferences: Option<&'a PreferencesChannel>,
 
             #[serde(skip_serializing_if = "Option::is_none")]
-            document: Option<&'a Document>,
+            document: Option<&'a ChannelDocument>,
             #[serde(skip_serializing_if = "Option::is_none")]
             wiki: Option<&'a Wiki>,
             #[serde(skip_serializing_if = "Option::is_none")]

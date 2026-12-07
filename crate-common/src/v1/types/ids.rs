@@ -309,9 +309,11 @@ genid!(AutomodRule, "00000000-0000-0000-0000-0automodrule");
 genid!(CalendarEvent, "00000000-0000-0000-0000-calendarevent");
 genid!(Harvest);
 genid!(SearchDlq); // NOTE: this should probably not be in common as it's a backend specific type
-genid!(Document);
-genid!(DocumentBranch);
-genid!(DocumentTag);
+genid!(Document, "00000000-0000-0000-0000-0000document");
+genid!(Repo, "00000000-0000-0000-0000-00000000repo");
+genid!(Bookmark, "00000000-0000-0000-0000-0000bookmark");
+genid!(Change, "00000000-0000-0000-0000-000000change");
+genid!(File, "00000000-0000-0000-0000-00000000file");
 genid!(Connection);
 genid!(PermissionOverwrite);
 genid!(Interaction, "00000000-0000-0000-0000-00interaction");
@@ -380,5 +382,6 @@ pub const SERVER_ADMIN_ROLE_ID: RoleId = role_id!("00000000-0000-0000-0000-00616
 pub const SERVER_REGISTERED_ROLE_ID: RoleId = role_id!("00000000-0000-7265-6769-737465726564");
 
 export_models!(
-    UserId, RoomId, ChannelId, MessageId, MediaId, SessionId, EmojiId
+    UserId, RoomId, ChannelId, MessageId, MediaId, SessionId, EmojiId, DocumentId, RepoId,
+    BookmarkId, ChangeId, FileId
 );

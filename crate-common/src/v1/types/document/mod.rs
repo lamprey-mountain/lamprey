@@ -1,12 +1,17 @@
+//! collaborative document (CRDT) types and channel metadata
+
+pub mod crdt;
+pub mod serialized;
+
 use lamprey_macros::record;
 
 use crate::{
     util::registry::export_models,
     v1::types::{
-        ChannelId, MediaId, RoomMember, ThreadMember, User, UserId,
-        components::ComponentCreate,
-        ids::{DocumentBranchId, DocumentTagId},
+        BookmarkId, ChannelId, DocumentId, MediaId, RepoId,
+        components::{ComponentCanonical, ComponentCreate},
         misc::Time,
+        repo::BookmarkSource,
         util::Diff,
     },
 };
@@ -14,49 +19,86 @@ use crate::{
 #[cfg(feature = "serde")]
 use crate::v1::types::util::some_option;
 
-pub mod crdt;
-pub mod ids;
-pub mod serialized;
+pub use crdt::{DocumentPosition, DocumentStateVector, DocumentUpdate};
 
-// pub mod channel {
-//     //! channel components
-
-//     pub struct Document;
-//     pub struct DocumentArchived;
-//     pub struct DocumentPublished;
-//     pub struct DocumentPatch; // rename to DocumentUpdate
-//     pub struct DocumentPublishedPatch; // Patch -> Update
-//     pub struct DocumentArchivedPatch; // Patch -> Update
-//     pub struct Wiki;
-//     pub struct WikiPatch; // rename to WikiUpdate
-// }
-
-// pub mod wiki {
-//     // ...
-// }
-
-// mod next {
-//     //! todo: write docs for the document system
-//     //!
-//     //! ## glossary
-//     //!
-//     //! - **document**: a crdt for collaborative text editing, many documents per channel?
-//     //! - **branch**: an isolated context, many branches per document
-//     //! - **tag**: similar to a git commit *and* a git tag
-// }
-
-// pub mod branch {}
-// pub mod tag {}
-// pub mod change {} // or history
-
-pub use crdt::{DocumentStateVector, DocumentUpdate};
-pub use ids::{DocumentRevisionId, DocumentRevisionRef};
-
-/// channel metadata for a document
+/// a single live collaborative CRDT buffer
 ///
-/// these properties only exist for documents in wiki channels
+/// backed by one `yrs::Doc` and identified globally by `id`.
 #[record]
 pub struct Document {
+    /// unique identifier for this document
+    pub id: DocumentId,
+
+    /// CRDT root structure and editing mode for this document
+    pub kind: DocumentKind,
+
+    /// repo that owns this document
+    ///
+    /// used to resolve channel permissions and sync scopes.
+    pub repo_id: RepoId,
+
+    /// bookmark that this document belongs to
+    pub bookmark_id: BookmarkId,
+
+    /// whether edits to this document are rejected
+    ///
+    /// becomes true once the owning bookmark is merged or deleted, or when the file inode is deleted.
+    pub read_only: bool,
+
+    /// when this document was created
+    pub created_at: Time,
+}
+
+#[record]
+#[derive(Copy, PartialEq, Eq)]
+pub enum DocumentKind {
+    /// rich prose
+    ///
+    /// backed by a yrs `XmlFragment` root named `"doc"`.
+    Prose,
+
+    /// plain text or source code
+    ///
+    /// backed by a yrs `YText` root named `"doc"`. limited to 256 KiB.
+    Plain,
+}
+
+#[record]
+#[serde(tag = "type")]
+pub enum DocumentContent {
+    Prose { components: Vec<ComponentCanonical> },
+    Plain { content: String },
+}
+
+#[record]
+#[serde(tag = "type")]
+pub enum DocumentContentPut {
+    Prose { components: Vec<ComponentCreate> },
+    Plain { content: String },
+}
+
+/// parameters for getting a crdt diff
+#[record(params)]
+#[derive(Default)]
+pub struct DocumentCrdtDiffParams {
+    /// yrs state vector
+    ///
+    /// if omitted, returns the full document state.
+    pub sv: Option<DocumentStateVector>,
+}
+
+#[record]
+pub struct DocumentMediaAttach {
+    pub media_id: MediaId,
+}
+
+/// channel metadata for a prose document channel
+#[record]
+pub struct ChannelDocument {
+    pub repo_id: RepoId,
+    pub default_bookmark_id: BookmarkId,
+    pub default_document_id: DocumentId,
+
     /// whether this document is a draft
     ///
     /// drafts aren't shown publicly, and can only be seen by the user who created it.
@@ -86,326 +128,18 @@ pub struct DocumentArchived {
     pub reason: Option<String>,
 }
 
-/// a lightweight alternate editing context for a document
+/// info about when a document was published
 #[record]
-pub struct DocumentBranch {
-    pub id: DocumentBranchId,
-    pub document_id: ChannelId,
-
-    /// the user who created this branch
-    pub creator_id: UserId,
-
-    /// the name of this branch
-    #[schema(required = false, max_length = 256)]
-    pub name: Option<String>,
-
-    /// when this branch was created
-    pub created_at: Time,
-
-    /// Whether this is the default branch.
-    ///
-    /// The default branch cannot be deleted and has the same id as the document
-    // NOTE: maybe i want to rename this to "main" or "master" or something?
-    // or maybe "root" or "canonical"
-    // NOTE: i can remove this and use parent_id == None as is_default()
-    pub default: bool,
-
-    /// Whether this is a private branch.
-    ///
-    /// Private branches are only visible to the user who created this branch, similar to draft documents.
-    pub private: bool,
-
-    /// the current state of this branch
-    pub state: DocumentBranchState,
-
-    /// the parent version that this branch was forked from
-    ///
-    /// is None if this is the default branch
-    pub parent_id: Option<DocumentRevisionId>,
-    // pub merged_at: Option<Time>,
-    // pub merged_into: Option<DocumentBranchId>,
-}
-
-#[record]
-#[derive(Copy, PartialEq, Eq)]
-pub enum DocumentBranchState {
-    /// currently being edited
-    Active,
-
-    /// this branch was closed without being merged
-    ///
-    /// this branch no longer shows up in any listings
-    Closed,
-
-    /// this has been merged into a document
-    ///
-    /// this branch no longer shows up in any listings
-    Merged,
-}
-
-#[record]
-#[derive(PartialEq, Eq)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::IntoParams))]
-pub struct DocumentBranchListParams {
-    /// only include branches with these states
-    ///
-    /// defaults to only Active
-    #[serde(default)]
-    pub state: Vec<DocumentBranchState>,
-}
-
-#[record]
-pub struct DocumentBranchCreate {
-    #[schema(required = false, max_length = 256)]
-    #[validate(length(max = 256))]
-    pub name: Option<String>,
-
-    #[serde(default)]
-    pub private: bool,
-}
-
-#[record]
-pub struct DocumentBranchPatch {
-    #[schema(required = false, max_length = 256)]
-    #[validate(length(max = 256))]
-    pub name: Option<Option<String>>,
-
-    /// once public, branches cannot be made private again
-    #[serde(default)]
-    pub private: bool,
-}
-
-#[record]
-pub struct DocumentBranchMerge {
-    /// overwrite where to merge to, defaults to the parent branch
-    pub target_branch_id: Option<DocumentBranchId>,
-    // TODO: merge requests
-    // /// create a merge request instead of merging immediately
-    // #[cfg_attr(feature = "serde", serde(default))]
-    // pub request: bool,
-    //
-    // flow:
-    // POST   /document/{channel_id}/branch/{branch_id}/merge -- create merge request or merge branch
-    // GET    /document/{channel_id}/merge                    -- list merge requests
-    // GET    /document/{channel_id}/merge/{branch_id}        -- get merge request
-    // POST   /document/{channel_id}/merge/{branch_id}/close  -- close (archive) merge request
-    // DELETE /document/{channel_id}/merge/{branch_id}        -- delete merge request
-    //
-    // unsure if needed:
-    // PATCH  /document/{channel_id}/merge/{branch_id}        -- edit merge request
-    //
-    // NOTE: the above could probably be folded into document threads/comments
-}
-
-#[record]
-pub struct DocumentBranchSync {
-    pub sync_from_branch_id: Option<DocumentBranchId>,
-}
-
-// NOTE: not useful; may be removed later?
-#[record]
-#[derive(PartialEq, Eq)]
-pub struct DocumentBranchMergeResult {
-    pub status: DocumentBranchMergeResultStatus,
-}
-
-// NOTE: not useful; may be removed later?
-// also, this (git semantics) doesn't even really make sense with crdts to begin with
-#[record]
-#[derive(Copy, PartialEq, Eq)]
-pub enum DocumentBranchMergeResultStatus {
-    /// no existing changes! the cleanest merge
-    FastForward,
-
-    /// cleanly merged with existing changes
-    Merged,
-
-    /// can't merge because there are too many conflicts
-    Conflicted,
-}
-
-/// a named version
-#[record]
-pub struct DocumentTag {
-    /// the unique identifier for this tag
-    pub id: DocumentTagId,
-
-    /// when this tag was created
-    pub created_at: Time,
-
-    /// when this tag was last updated
-    pub updated_at: Time,
-
-    /// who created this tag
-    ///
-    /// may be None if the creator doesnt exist
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub creator_id: Option<UserId>,
-
-    // use DocumentVersionId here
-    pub branch_id: DocumentBranchId,
-    pub revision_seq: u64,
-
-    /// one line description
-    #[schema(max_length = 128)]
-    #[validate(length(max = 128))]
-    pub summary: String,
-
-    /// optional more detailed description
-    #[schema(required = false, max_length = 4096)]
-    #[validate(length(max = 4096))]
-    pub description: Option<String>,
-}
-
-#[record]
-pub struct DocumentTagCreate {
-    /// one line description
-    #[schema(max_length = 128)]
-    #[validate(length(max = 128))]
-    pub summary: String,
-
-    /// optional more detailed description
-    #[schema(required = false, max_length = 4096)]
-    #[validate(length(max = 4096))]
-    pub description: Option<String>,
-
-    pub revision: DocumentRevisionRef,
-}
-
-#[record]
-pub struct DocumentTagPatch {
-    /// one line description
-    #[schema(required = false, max_length = 128)]
-    #[validate(length(max = 128))]
-    pub summary: Option<String>,
-
-    /// optional more detailed description
-    #[schema(required = false, max_length = 4096)]
-    #[validate(length(max = 4096))]
-    #[serde(default, deserialize_with = "some_option")]
-    pub description: Option<Option<String>>,
-}
-
-#[record]
-#[cfg_attr(feature = "utoipa", derive(utoipa::IntoParams))]
-pub struct HistoryParams {
-    /// split group whenever author changes
-    pub by_author: Option<bool>,
-
-    /// split group whenever a tag is created
-    pub by_tag: Option<bool>,
-
-    /// every n seconds
-    pub by_time: Option<u32>,
-
-    /// every n changes
-    pub by_changes: Option<u32>,
-
-    /// continue listing history from here
-    // use a string for opaqueness, but maybe make this a DocumentVersionId internally
-    pub cursor: Option<String>,
-
-    /// the maximum number of items to return.
-    // FIXME: default 10, max 1024
-    pub limit: Option<u16>,
-    // TODO: filtering
-    // pub before_time: Option<Time>,
-    // pub before_revision: Option<DocumentRevisionId>,
-    // pub after_time: Option<Time>,
-    // pub after_revision: Option<DocumentRevisionId>,
-}
-
-/// a set of changes made to a document
-// TODO: rename to DocumentChangeset
-#[record]
-pub struct Changeset {
-    /// the created_at time of the first change
-    pub start_time: Time,
-
-    /// the created_at time of the last change
-    pub end_time: Time,
-
-    /// every author that contributed to this change group
-    pub authors: Vec<UserId>,
-
-    /// number of graphemes added
-    pub stat_added: u64,
-
-    /// number of graphemes removed
-    pub stat_removed: u64,
-
-    /// the document this changeset applies to
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub document_id: Option<ChannelId>,
-
-    /// the sequence number of the first update in this changeset
-    pub start_seq: u32,
-
-    /// the sequence number of the last update in this changeset
-    pub end_seq: u32,
-}
-
-/// a single atomic change to a document
-#[record]
-pub struct DocumentChange {
-    /// the time this change was created
+pub struct DocumentPublished {
+    /// when this document was published
     pub time: Time,
 
-    /// the user who created this change
-    pub author: UserId,
+    /// the bookmark or change of the document that was published
+    pub revision: BookmarkSource,
 
-    /// number of graphemes added
-    pub stat_added: u64,
-
-    /// number of graphemes removed
-    pub stat_removed: u64,
-
-    /// the document this changeset applies to
-    // NOTE: do i need this?
-    pub document_id: ChannelId,
-
-    /// the sequence number of this change
-    pub seq: u32,
-}
-
-impl FromIterator<DocumentChange> for Changeset {
-    fn from_iter<T: IntoIterator<Item = DocumentChange>>(_iter: T) -> Self {
-        todo!()
-    }
-}
-
-#[record]
-pub struct HistoryPagination {
-    /// the resulting changesets, ordered oldest to newest
-    pub changesets: Vec<Changeset>,
-
-    /// a user object for every referenced user_id
-    pub users: Vec<User>,
-
-    /// a room member object for every referenced user_id
-    pub room_members: Vec<RoomMember>,
-
-    /// a thread member object for every referenced user_id
-    pub thread_members: Vec<ThreadMember>,
-
-    /// document tags that are part of the range
-    pub document_tags: Vec<DocumentTag>,
-}
-
-/// parameters for getting a crdt
-#[record]
-#[cfg_attr(feature = "utoipa", derive(utoipa::IntoParams))]
-pub struct DocumentCrdtDiffParams {
-    pub sv: Option<DocumentStateVector>,
-    // TODO: add these? probably would be mutually exclusive with sv
-    // pub from_rev: Option<DocumentRevisionId>,
-    // pub to_rev: Option<DocumentRevisionId>,
-}
-
-/// parameters for updating a crdt
-#[record]
-pub struct DocumentCrdtApply {
-    pub update: DocumentUpdate,
+    /// published but doesnt show up in any search results
+    #[serde(default)]
+    pub unlisted: bool,
 }
 
 /// channel metadata for a wiki
@@ -419,29 +153,7 @@ pub struct Wiki {
     pub page_index: Option<ChannelId>,
 
     /// the id of the document that should be used as the 404/not found page
-    // TODO: rename to page_not_found, page_missing, page_default, something else?
     pub page_notfound: Option<ChannelId>,
-}
-
-/// info about when a document was published
-#[record]
-pub struct DocumentPublished {
-    /// when this document was published
-    pub time: Time,
-
-    /// the revision of the document that was published
-    pub revision: DocumentRevisionRef,
-
-    /// published but doesnt show up in any search results
-    #[serde(default)]
-    pub unlisted: bool,
-}
-
-// TODO: move to `mod serialized`
-/// update a serdoc
-#[record]
-pub struct SerdocPut {
-    pub components: Vec<ComponentCreate>,
 }
 
 #[record]
@@ -451,17 +163,10 @@ pub struct DocumentPatch {
     pub template: Option<bool>,
     #[serde(default, deserialize_with = "some_option")]
     pub archived: Option<Option<DocumentArchivedPatch>>,
+    #[serde(default, deserialize_with = "some_option")]
     pub slug: Option<Option<String>>,
     #[serde(default, deserialize_with = "some_option")]
     pub published: Option<Option<DocumentPublishedPatch>>,
-}
-
-#[record]
-#[derive(PartialEq, Eq)]
-pub struct DocumentPublishedPatch {
-    pub revision: Option<DocumentRevisionRef>,
-    #[serde(default)]
-    pub unlisted: Option<bool>,
 }
 
 #[record]
@@ -471,11 +176,55 @@ pub struct DocumentArchivedPatch {
     pub reason: Option<Option<String>>,
 }
 
+#[record]
+#[derive(PartialEq, Eq)]
+pub struct DocumentPublishedPatch {
+    pub revision: Option<BookmarkSource>,
+    #[serde(default)]
+    pub unlisted: Option<bool>,
+}
+
+#[record]
+#[derive(PartialEq, Eq)]
+pub struct WikiPatch {
+    pub allow_indexing: Option<bool>,
+
+    #[serde(default, deserialize_with = "some_option")]
+    pub page_index: Option<Option<ChannelId>>,
+
+    #[serde(default, deserialize_with = "some_option")]
+    pub page_notfound: Option<Option<ChannelId>>,
+}
+
+#[record(params)]
+#[derive(Default)]
+pub struct WikiGraphQuery {
+    /// maximum number of documents to return
+    pub limit: u16,
+
+    /// feature/center on this document
+    pub document_id: Option<ChannelId>,
+}
+
+#[record]
+pub struct WikiGraph {
+    pub links: Vec<(ChannelId, ChannelId)>,
+    pub documents: Vec<WikiGraphDocument>,
+}
+
+#[record]
+pub struct WikiGraphDocument {
+    pub id: ChannelId,
+    pub title: String,
+    pub weight: u64,
+}
+
+// ===== Impls =====
+
 impl Diff for DocumentArchivedPatch {
     type Target = DocumentArchived;
 
     fn changes(&self, other: &Self::Target) -> bool {
-        // self.reason: Option<Option<String>>, other.reason: Option<String>
         if let Some(ref val) = self.reason {
             if val != &other.reason {
                 return true;
@@ -496,13 +245,11 @@ impl Diff for DocumentPublishedPatch {
     type Target = DocumentPublished;
 
     fn changes(&self, other: &Self::Target) -> bool {
-        // self.revision: Option<Option<DocumentRevisionId>>, other.revision: Option<DocumentRevisionId>
         if let Some(ref val) = self.revision {
             if val != &other.revision {
                 return true;
             }
         }
-        // self.unlisted: Option<bool> vs other.unlisted: bool
         if let Some(val) = self.unlisted {
             if val != other.unlisted {
                 return true;
@@ -521,28 +268,24 @@ impl Diff for DocumentPublishedPatch {
 }
 
 impl Diff for DocumentPatch {
-    type Target = Document;
+    type Target = ChannelDocument;
 
     fn changes(&self, other: &Self::Target) -> bool {
-        // draft: Option<bool> vs bool
         if let Some(val) = self.draft {
             if val != other.draft {
                 return true;
             }
         }
-        // template: Option<bool> vs bool
         if let Some(val) = self.template {
             if val != other.template {
                 return true;
             }
         }
-        // slug: Option<Option<String>> vs Option<String>
         if let Some(ref val) = self.slug {
             if val != &other.slug {
                 return true;
             }
         }
-        // archived: Option<Option<DocumentArchivedPatch>> vs Option<DocumentArchived>
         if match (&self.archived, &other.archived) {
             (None, _) => false,
             (Some(None), None) => false,
@@ -552,7 +295,6 @@ impl Diff for DocumentPatch {
         } {
             return true;
         }
-        // published: Option<Option<DocumentPublishedPatch>> vs Option<DocumentPublished>
         if match (&self.published, &other.published) {
             (None, _) => false,
             (Some(None), None) => false,
@@ -575,13 +317,11 @@ impl Diff for DocumentPatch {
         if let Some(val) = self.slug {
             other.slug = val;
         }
-        // archived: Option<Option<DocumentArchivedPatch>> -> Option<DocumentArchived>
         if let Some(Some(patch)) = self.archived {
             if let Some(orig) = other.archived {
                 other.archived = Some(patch.apply(orig));
             }
         }
-        // published: Option<Option<DocumentPublishedPatch>> -> Option<DocumentPublished>
         if let Some(Some(patch)) = self.published {
             if let Some(orig) = other.published {
                 other.published = Some(patch.apply(orig));
@@ -595,19 +335,16 @@ impl Diff for WikiPatch {
     type Target = Wiki;
 
     fn changes(&self, other: &Self::Target) -> bool {
-        // allow_indexing: Option<bool> vs bool
         if let Some(val) = self.allow_indexing {
             if val != other.allow_indexing {
                 return true;
             }
         }
-        // page_index: Option<Option<ChannelId>> vs Option<ChannelId>
         if let Some(ref val) = self.page_index {
             if val != &other.page_index {
                 return true;
             }
         }
-        // page_notfound: Option<Option<ChannelId>> vs Option<ChannelId>
         if let Some(ref val) = self.page_notfound {
             if val != &other.page_notfound {
                 return true;
@@ -630,96 +367,24 @@ impl Diff for WikiPatch {
     }
 }
 
-#[record]
-#[derive(PartialEq, Eq)]
-pub struct WikiPatch {
-    pub allow_indexing: Option<bool>,
-
-    #[serde(default, deserialize_with = "some_option")]
-    pub page_index: Option<Option<ChannelId>>,
-
-    #[serde(default, deserialize_with = "some_option")]
-    pub page_notfound: Option<Option<ChannelId>>,
-}
-
-#[record]
-pub struct DocumentRevert {
-    /// overwrite where to merge to, defaults to the parent branch
-    pub target_branch_id: Option<DocumentBranchId>,
-}
-
-#[record]
-pub struct DocumentMediaAttach {
-    pub media_id: MediaId,
-}
-
-#[record]
-#[derive(Default)]
-#[cfg_attr(feature = "utoipa", derive(utoipa::IntoParams))]
-pub struct WikiGraphQuery {
-    /// maximum number of documents to return
-    // TODO: default 10, max 1024
-    pub limit: u16,
-
-    /// feature/center on this document
-    pub document_id: Option<ChannelId>,
-}
-
-// NOTE: open questions:
-// should i rank links by pagerank?
-// should i also have weight for links/edges?
-// should links be directed or undirected?
-// should `links` be renamed to `edges` and/or `documents` renamed to `nodes`?
-// maybe i should add a way to filter documents by tag?
-#[record]
-pub struct WikiGraph {
-    // NOTE: maybe use `DocumentId`s instead?
-    pub links: Vec<(ChannelId, ChannelId)>,
-    pub documents: Vec<WikiGraphDocument>,
-}
-
-#[record]
-pub struct WikiGraphDocument {
-    // NOTE: maybe use `DocumentId` instead?
-    pub id: ChannelId,
-    pub title: String,
-    pub weight: u64,
-}
-
 export_models!(
     Document,
-    DocumentArchived,
-    DocumentBranch,
-    DocumentBranchState,
-    DocumentBranchListParams,
-    DocumentBranchCreate,
-    DocumentBranchPatch,
-    DocumentBranchMerge,
-    DocumentBranchSync,
-    DocumentBranchMergeResult,
-    DocumentBranchMergeResultStatus,
-    DocumentTag,
-    DocumentTagCreate,
-    DocumentTagPatch,
-    HistoryParams,
-    Changeset,
-    DocumentChange,
-    HistoryPagination,
+    DocumentKind,
+    DocumentContent,
+    DocumentContentPut,
     DocumentCrdtDiffParams,
-    DocumentCrdtApply,
-    Wiki,
-    DocumentPublished,
-    SerdocPut,
-    DocumentPatch,
-    DocumentPublishedPatch,
-    DocumentArchivedPatch,
-    WikiPatch,
-    DocumentRevert,
     DocumentMediaAttach,
+    ChannelDocument,
+    DocumentArchived,
+    DocumentPublished,
+    Wiki,
+    DocumentPatch,
+    DocumentArchivedPatch,
+    DocumentPublishedPatch,
+    WikiPatch,
     WikiGraphQuery,
     WikiGraph,
     WikiGraphDocument,
     use crdt,
-    use ids,
     use serialized,
 );

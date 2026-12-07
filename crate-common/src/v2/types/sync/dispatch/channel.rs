@@ -673,39 +673,6 @@ pub enum DispatchCalendar {
     // },
 }
 
-pub enum DispatchDocument {
-    // DocumentTagCreate {
-    //     channel_id: ChannelId,
-    //     tag: DocumentTag,
-    // },
-
-    // DocumentTagUpdate {
-    //     channel_id: ChannelId,
-    //     tag: DocumentTag,
-    // },
-
-    // DocumentTagDelete {
-    //     channel_id: ChannelId,
-    //     branch_id: DocumentBranchId,
-    //     tag_id: DocumentTagId,
-    // },
-
-    // DocumentBranchCreate {
-    //     branch: DocumentBranch,
-    // },
-
-    // DocumentBranchUpdate {
-    //     branch: DocumentBranch,
-    // },
-
-    // // NOTE: currently unused, as branches are marked as closed/merged rather than deleted
-    // // how do i want to handle branch deletions? i want to clean up old editing contexts. maybe once closed/merged, make branches readonly and delete the associated editing context
-    // DocumentBranchDelete {
-    //     channel_id: ChannelId,
-    //     branch_id: DocumentBranchId,
-    // },
-}
-
 pub enum DispatchScript {
     // ScriptCreate {
     //     script: Redex,

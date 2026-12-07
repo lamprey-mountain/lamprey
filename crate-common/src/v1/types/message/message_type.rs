@@ -7,12 +7,12 @@ use crate::v1::types::MessageEncrypted;
 use crate::{
     util::registry::export_models,
     v1::types::{
-        AuditLogEntry, ChannelId, DocumentBranchId, MediaId, MessageDefaultMarkdown, MessageId,
+        AuditLogEntry, BookmarkId, ChangeId, ChannelId, MediaId, MessageDefaultMarkdown, MessageId,
         RoomId, TagId, UserId,
         automod::{AutomodAction, AutomodMatches, AutomodRuleSummary},
-        document::{DocumentRevisionId, DocumentTag},
         misc::Time,
         moderation::Report,
+        repo::Bookmark,
     },
 };
 
@@ -274,8 +274,8 @@ pub struct MessageBotCommand {
 
 #[record]
 pub struct MessageDocumentTag {
-    /// the tag that was created
-    pub tag: DocumentTag,
+    /// the pinned bookmark (milestone/tag) that was created
+    pub bookmark: Bookmark,
 }
 
 #[record]
@@ -285,17 +285,17 @@ pub struct MessageDocumentEdits {
     // NOTE: im not sure how patchwork determines when to include a summary?
     pub summary: String,
 
-    /// the first revision included in this summary
-    pub revision_start: DocumentRevisionId,
+    /// the first change included in this summary
+    pub change_start: ChangeId,
 
-    /// the last revision included in this summary
-    pub revision_end: DocumentRevisionId,
+    /// the last change included in this summary
+    pub change_end: ChangeId,
 }
 
 #[record]
 pub struct MessageDocumentMerged {
-    /// the id of the branch that was merged into this branch
-    pub branch_id: DocumentBranchId,
+    /// the id of the bookmark that was merged into this bookmark
+    pub bookmark_id: BookmarkId,
 }
 
 impl fmt::Display for MessageType {

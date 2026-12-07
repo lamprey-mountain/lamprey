@@ -9,12 +9,11 @@ use crate::v1::types::message::flume::FlumeDeltaCanonical;
 use crate::v1::types::redex::{Eval, EvalLogEntry, Redex, RedexVersion};
 use crate::v1::types::voice::messages::{SignallingCommand, SignallingEvent};
 use crate::v1::types::{
-    ApplicationId, AuditLogEntry, AutomodRuleId, CalendarEventId, ConnectionId, DocumentBranchId,
-    DocumentTagId, InviteTargetId, InviteWithMetadata, Relationship, RoomBan, ThreadMember,
-    WebhookId,
+    ApplicationId, AuditLogEntry, AutomodRuleId, CalendarEventId, ConnectionId, InviteTargetId,
+    InviteWithMetadata, Relationship, RoomBan, ThreadMember, WebhookId,
     application::{Application, Connection},
     automod::{AutomodRule, AutomodRuleExecution},
-    document::{DocumentBranch, DocumentStateVector, DocumentTag, DocumentUpdate},
+    document::{DocumentPosition, DocumentStateVector, DocumentUpdate},
     presence::Presence,
     util::Time,
     voice::Call,
@@ -97,11 +96,8 @@ pub enum MessageClient {
 
     // TODO: remove? (unsure how to handle state vectors)
     DocumentSubscribe {
-        channel_id: ChannelId,
-        branch_id: DocumentBranchId,
+        document_id: DocumentId,
         state_vector: Option<DocumentStateVector>,
-        // TODO: subscribing to multiple documents at once
-        // channel_ids: Vec<ChannelId>,
     },
 
     /// edit a document
@@ -109,10 +105,7 @@ pub enum MessageClient {
     /// must be subscribed via DocumentSubscribe
     DocumentEdit {
         /// the document thats being edited
-        channel_id: ChannelId,
-
-        branch_id: DocumentBranchId,
-        redex_id: Option<RedexId>,
+        document_id: DocumentId,
 
         /// the encoded update to this document
         update: DocumentUpdate,
@@ -122,11 +115,9 @@ pub enum MessageClient {
     ///
     /// must be subscribed via DocumentSubscribe
     DocumentPresence {
-        channel_id: ChannelId,
-        branch_id: DocumentBranchId,
-        redex_id: Option<RedexId>,
-        cursor_head: String,
-        cursor_tail: Option<String>,
+        document_id: DocumentId,
+        cursor_head: DocumentPosition,
+        cursor_tail: Option<DocumentPosition>,
     },
 
     /// subscribe to a script
@@ -210,9 +201,7 @@ pub struct SyncSubscribeScript {
 #[record]
 #[derive(PartialEq, Eq)]
 pub struct SyncSubscribeDocument {
-    pub channel_id: ChannelId,
-    pub branch_id: DocumentBranchId,
-    pub redex_id: Option<RedexId>,
+    pub document_id: DocumentId,
     pub state_vector: Option<DocumentStateVector>,
 }
 
@@ -917,10 +906,8 @@ pub enum MessageSync {
     ///
     /// only returned if subscribed
     DocumentEdit {
-        #[deprecated = "use document_id"]
-        channel_id: ChannelId,
         document_id: DocumentId,
-        branch_id: DocumentBranchId,
+        user_id: UserId,
 
         /// the encoded update to this document
         update: DocumentUpdate,
@@ -930,13 +917,18 @@ pub enum MessageSync {
     ///
     /// only returned if subscribed
     DocumentPresence {
-        #[deprecated = "use document_id"]
-        channel_id: ChannelId,
         document_id: DocumentId,
-        branch_id: DocumentBranchId,
         user_id: UserId,
-        cursor_head: String,
-        cursor_tail: Option<String>,
+        cursor_head: DocumentPosition,
+        cursor_tail: Option<DocumentPosition>,
+    },
+
+    /// user left document presence
+    ///
+    /// only returned if subscribed
+    DocumentPresenceRemove {
+        document_id: DocumentId,
+        user_id: UserId,
     },
 
     /// confirmation that the client is now subscribed to a document.
@@ -945,43 +937,9 @@ pub enum MessageSync {
     /// state has been sent. clients should wait for this event before sending
     /// `DocumentPresence` or `DocumentEdit` messages to avoid "not subscribed" errors.
     DocumentSubscribed {
-        #[deprecated = "use document_id"]
-        channel_id: ChannelId,
         document_id: DocumentId,
-        branch_id: DocumentBranchId,
         /// the connection ID this subscription confirmation is sent to
         connection_id: ConnectionId,
-    },
-
-    DocumentTagCreate {
-        channel_id: ChannelId,
-        tag: DocumentTag,
-    },
-
-    DocumentTagUpdate {
-        channel_id: ChannelId,
-        tag: DocumentTag,
-    },
-
-    DocumentTagDelete {
-        channel_id: ChannelId,
-        branch_id: DocumentBranchId,
-        tag_id: DocumentTagId,
-    },
-
-    DocumentBranchCreate {
-        branch: DocumentBranch,
-    },
-
-    DocumentBranchUpdate {
-        branch: DocumentBranch,
-    },
-
-    // NOTE: currently unused, as branches are marked as closed/merged rather than deleted
-    // how do i want to handle branch deletions? i want to clean up old editing contexts. maybe once closed/merged, make branches readonly and delete the associated editing context
-    DocumentBranchDelete {
-        channel_id: ChannelId,
-        branch_id: DocumentBranchId,
     },
 
     /// A piece of media has processed and is now in the `Uploaded` state.

@@ -1,6 +1,8 @@
 use crate::{
     util::registry::export_models,
-    v1::types::{ChannelId, EmbedId, MessageId, MessageVerId, RedexId, RedexVerId, RoomId, UserId},
+    v1::types::{
+        ChannelId, EmbedId, MessageId, MessageVerId, RedexId, RedexVerId, RepoId, RoomId, UserId,
+    },
     v2::types::EmojiId,
 };
 use lamprey_macros::record;
@@ -83,12 +85,10 @@ pub enum MediaLinkType {
         version_id: RedexVerId,
     },
 
-    /// this piece of media is used in a document
-    // TODO: more granular linking
-    Document {
-        channel_id: ChannelId,
-        document_id: ChannelId,
-    },
+    /// this piece of media is used in a repo
+    ///
+    /// linked at the repo level so media survives bookmark merges and deletions.
+    Repo { repo_id: RepoId },
 }
 
 impl MediaLinkType {

@@ -1,6 +1,6 @@
 use crate::v1::types::{
-    Id, InviteCode, RoomFeature, document::DocumentRevisionRef, misc::InviteCodeReq,
-    reaction::ReactionKeyParam, room_template::RoomTemplateCode,
+    Id, InviteCode, RoomFeature, misc::InviteCodeReq, reaction::ReactionKeyParam,
+    room_template::RoomTemplateCode,
 };
 use std::str::FromStr;
 
@@ -95,13 +95,6 @@ impl PathParam for ReactionKeyParam {
     fn from_path_param(s: &str) -> Result<Self, PathParamError> {
         s.parse::<ReactionKeyParam>()
             .map_err(|_| PathParamError(format!("invalid reaction key: {}", s)))
-    }
-}
-
-impl PathParam for DocumentRevisionRef {
-    fn from_path_param(s: &str) -> Result<Self, PathParamError> {
-        s.parse()
-            .map_err(|e: String| PathParamError(format!("invalid document revision id: {}", e)))
     }
 }
 

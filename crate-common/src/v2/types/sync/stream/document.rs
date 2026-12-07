@@ -1,10 +1,10 @@
-//! a connection to a document
+//! a connection to a live CRDT document
 
 use lamprey_macros::record;
 
 use crate::{
-    v1::types::document::{DocumentStateVector, DocumentUpdate},
-    v2::types::{DocumentBranchId, DocumentId, UserId, sync::stream::StreamProtocol},
+    v1::types::document::{DocumentPosition, DocumentStateVector, DocumentUpdate},
+    v2::types::{DocumentId, UserId, sync::stream::StreamProtocol},
 };
 
 pub struct Protocol;
@@ -13,9 +13,6 @@ pub struct Protocol;
 pub struct Initial {
     /// the id of the document to subscribe to
     pub document_id: DocumentId,
-
-    /// which branch of the document to subscribe to
-    pub branch_id: Option<DocumentBranchId>,
 
     /// initial state vector
     ///
@@ -31,9 +28,8 @@ pub enum Command {
 
     /// update your presence in this document
     Presence {
-        // TODO: strongly type these
-        cursor_head: String,
-        cursor_tail: Option<String>,
+        cursor_head: DocumentPosition,
+        cursor_tail: Option<DocumentPosition>,
     },
 }
 
@@ -48,14 +44,15 @@ pub enum Event {
         update: DocumentUpdate,
     },
 
-    /// update your presence in this document
+    /// update user presence in this document
     Presence {
         user_id: UserId,
-
-        // TODO: strongly type these
-        cursor_head: String,
-        cursor_tail: Option<String>,
+        cursor_head: DocumentPosition,
+        cursor_tail: Option<DocumentPosition>,
     },
+
+    /// a collaborator disconnected or unsubscribed from this document
+    PresenceRemove { user_id: UserId },
 
     /// confirmation that the client is now subscribed to the document
     ///

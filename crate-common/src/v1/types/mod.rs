@@ -36,6 +36,7 @@ pub mod push;
 pub mod query;
 pub mod reaction;
 pub mod redex;
+pub mod repo;
 pub mod role;
 pub mod room;
 pub mod room_analytics;
@@ -114,6 +115,7 @@ export_models!(
     use push,
     use reaction,
     use redex,
+    use repo,
     use role,
     use room,
     use room_analytics,

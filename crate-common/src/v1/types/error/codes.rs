@@ -209,13 +209,21 @@ pub enum ErrorCode {
     #[error("webauthn authenticator already registered")]
     AuthenticatorAlreadyRegistered,
 
-    /// unknown document branch
-    #[error("unknown document branch")]
-    UnknownDocumentBranch,
+    /// unknown repo
+    #[error("unknown repo")]
+    UnknownRepo,
 
-    /// unknown document revision
-    #[error("unknown document revision")]
-    UnknownDocumentRevision,
+    /// unknown bookmark
+    #[error("unknown bookmark")]
+    UnknownBookmark,
+
+    /// unknown change
+    #[error("unknown change")]
+    UnknownChange,
+
+    /// unknown file
+    #[error("unknown file")]
+    UnknownFile,
 
     /// unknown emoji
     #[error("unknown emoji")]
@@ -646,21 +654,33 @@ pub enum ErrorCode {
     #[error("cannot move to thread in different room")]
     CannotMoveToThreadInDifferentRoom,
 
-    /// cannot close default branch
-    #[error("cannot close default branch")]
-    CannotCloseDefaultBranch,
+    /// bookmark is immutable and its content cannot be modified
+    #[error("bookmark is immutable")]
+    BookmarkImmutable,
 
-    /// cannot merge default branch
-    #[error("cannot merge default branch")]
-    CannotMergeDefaultBranch,
+    /// cannot delete default bookmark
+    #[error("cannot delete default bookmark")]
+    CannotDeleteDefaultBookmark,
 
-    /// branch has no parent
-    #[error("branch has no parent")]
-    BranchHasNoParent,
+    /// cannot merge default bookmark
+    #[error("cannot merge default bookmark")]
+    CannotMergeDefaultBookmark,
 
-    /// cannot tag another tag
-    #[error("cannot tag another tag")]
-    CannotTagAnotherTag,
+    /// bookmark has no parent
+    #[error("bookmark has no parent")]
+    BookmarkHasNoParent,
+
+    /// file move would create a cycle
+    #[error("file move would create a cycle")]
+    FileCycle,
+
+    /// file exceeds maximum document size
+    #[error("file too large")]
+    FileTooLarge,
+
+    /// merge or sync encountered file-tree or media conflicts
+    #[error("merge conflict")]
+    MergeConflict,
 
     /// cannot friend this user
     #[error("cannot friend this user")]

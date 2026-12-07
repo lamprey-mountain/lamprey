@@ -7,7 +7,9 @@ use lamprey_macros::record;
 use thiserror::Error;
 
 use crate::util::registry::export_models;
-use crate::v1::types::{Permission, application::Scope, redex::error::RedexError};
+use crate::v1::types::{
+    Permission, application::Scope, redex::error::RedexError, repo::MergeConflict,
+};
 
 pub type ApiResult<T> = Result<T, ApiError>;
 
@@ -51,8 +53,12 @@ pub struct ApiError {
     pub ratelimit: Option<Ratelimit>,
 
     /// errors with your script
-    #[serde(skip_serializing_if = "Vec::is_empty")]
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub script: Vec<RedexError>,
+
+    /// merge or sync conflicts in a repo
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub conflicts: Vec<MergeConflict>,
 }
 
 /// warnings that require forcing
@@ -228,6 +234,7 @@ impl ApiError {
             automod_message: None,
             ratelimit: None,
             script: vec![],
+            conflicts: vec![],
         }
     }
 
