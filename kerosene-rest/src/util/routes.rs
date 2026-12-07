@@ -200,7 +200,8 @@ impl Routes {
     #[rustfmt::skip]
     pub(crate) fn path(&mut self, path: &str, item: PathItem) {
         use std::collections::btree_map::Entry;
-        match self.openapi.paths.paths.entry(path.to_string()) {
+        let full_path = format!("{}{}", self.prefix, path);
+        match self.openapi.paths.paths.entry(full_path) {
             Entry::Vacant(v) => {
                 v.insert(item);
             },
