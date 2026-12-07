@@ -230,11 +230,33 @@ impl AsyncIndex {
                 .register("dynamic", DynamicTokenizer::new());
 
             let reader = index
-                .reader()
+                .reader_builder()
+                .reload_policy(tantivy::ReloadPolicy::Manual)
+                .try_into()
                 .map_err(|e| Error::Internal(format!("Failed to create reader: {e}")))?;
 
+            // Cap worker and merge thread counts for memory-constrained deployments:
+            // fewer indexing threads give each thread a larger buffer (producing fewer,
+            // larger segments) and a single merge thread prevents concurrent merges
+            // from multiplying memory spikes.
+            let num_worker_threads = if config.indexing_buffer_size >= 32_000_000 {
+                std::thread::available_parallelism()
+                    .map(|n| n.get())
+                    .unwrap_or(1)
+                    .min(2)
+            } else {
+                1
+            };
+            let memory_budget_per_thread =
+                (config.indexing_buffer_size / num_worker_threads).max(16_000_000);
+            let writer_options = tantivy::indexer::IndexWriterOptions::builder()
+                .num_worker_threads(num_worker_threads)
+                .num_merge_threads(1)
+                .memory_budget_per_thread(memory_budget_per_thread)
+                .build();
+
             let writer = index
-                .writer(config.indexing_buffer_size)
+                .writer_with_options(writer_options)
                 .map_err(|e| Error::Internal(format!("Failed to create writer: {e}")))?;
 
             Ok::<_, Error>((index, writer, reader))
@@ -367,29 +389,36 @@ impl AsyncIndex {
         Ok(())
     }
 
+    fn maybe_commit_if_full(&mut self) -> Result<()> {
+        if self.uncommitted_count >= self.max_uncommitted as u64 {
+            self.commit()?;
+        }
+        Ok(())
+    }
+
     fn add_document(&mut self, doc: TantivyDocument) -> Result<()> {
         self.writer.add_document(doc)?;
         self.uncommitted_count += 1;
-        Ok(())
+        self.maybe_commit_if_full()
     }
 
     fn delete_term(&mut self, term: Term) -> Result<()> {
         self.writer.delete_term(term);
         self.uncommitted_count += 1;
-        Ok(())
+        self.maybe_commit_if_full()
     }
 
     fn delete_all_documents(&mut self) -> Result<()> {
         self.writer.delete_all_documents()?;
         self.uncommitted_count += 1;
-        Ok(())
+        self.maybe_commit_if_full()
     }
 
     fn update_document(&mut self, term: Term, doc: TantivyDocument) -> Result<()> {
         self.writer.delete_term(term);
         self.writer.add_document(doc)?;
         self.uncommitted_count += 1;
-        Ok(())
+        self.maybe_commit_if_full()
     }
 
     fn update_documents(&mut self, updates: Vec<(Term, TantivyDocument)>) -> Result<()> {
@@ -398,7 +427,7 @@ impl AsyncIndex {
             self.writer.add_document(doc)?;
             self.uncommitted_count += 1;
         }
-        Ok(())
+        self.maybe_commit_if_full()
     }
 }
 
