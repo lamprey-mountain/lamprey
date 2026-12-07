@@ -293,6 +293,14 @@ pub trait DataMessage {
     ) -> Result<PaginationResponse<Message>>;
     /// list all call messages that have not ended yet
     async fn message_call_list_active(&mut self) -> Result<Vec<Message>>;
+    /// list non-deleted messages in a channel in descending id order for search backfill,
+    /// returning each message with raw mention ids populated and whether a thread exists for it
+    async fn message_list_indexed(
+        &mut self,
+        channel_id: ChannelId,
+        before_id: Option<MessageId>,
+        limit: u32,
+    ) -> Result<Vec<(Message, bool)>>;
     async fn message_delete(&mut self, channel_id: ChannelId, message_id: MessageId) -> Result<()>;
     async fn message_delete_bulk(
         &mut self,

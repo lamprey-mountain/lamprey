@@ -14,7 +14,7 @@ use common::v1::types::message::{
 use common::v1::types::mirror::ChannelSync;
 use common::v1::types::reaction::{ReactionCounts, ReactionKey};
 use common::v1::types::util::Time;
-use common::v1::types::{ChannelSeq, ChannelType, Mentions, UserId};
+use common::v1::types::{ChannelSeq, ChannelType, Mentions, MentionsRole, MentionsUser, UserId};
 use common::v2::types::RoomId;
 use sqlx::{query, query_as, query_file_as, query_file_scalar, query_scalar};
 use tracing::info;
@@ -64,6 +64,36 @@ pub struct DbMessage {
     pub ephemeral: bool, // WARN: ephemeral messages shouldn't be stored in the database at all? i should probably remove this column actually...
     pub count_direct: Option<i64>,
     pub count_recursive: Option<i64>,
+}
+
+#[derive(Debug, Clone, sqlx::FromRow)]
+struct DbIndexedMessage {
+    pub id: Uuid,
+    pub channel_id: Uuid,
+    pub room_id: Option<Uuid>,
+    pub author_id: Uuid,
+    pub created_at: time::PrimitiveDateTime,
+    pub deleted_at: Option<time::PrimitiveDateTime>,
+    pub removed_at: Option<time::PrimitiveDateTime>,
+    pub pinned: Option<serde_json::Value>,
+    pub message_type: DbMessageType,
+    pub version_id: Uuid,
+    pub version_author_id: Uuid,
+    pub content: Option<String>,
+    pub metadata: Option<serde_json::Value>,
+    pub reply_id: Option<uuid::Uuid>,
+    pub override_name: Option<String>,
+    pub embeds: Option<serde_json::Value>,
+    pub components: Option<serde_json::Value>,
+    pub version_created_at: time::PrimitiveDateTime,
+    pub version_deleted_at: Option<time::PrimitiveDateTime>,
+    pub attachments: serde_json::Value,
+    pub version_created_seq: i64,
+    pub flume: Option<serde_json::Value>,
+    pub interaction: Option<serde_json::Value>,
+    pub ephemeral: bool,
+    pub mentions: Option<serde_json::Value>,
+    pub has_thread: bool,
 }
 
 #[derive(Debug, sqlx::FromRow)]
@@ -128,6 +158,71 @@ impl From<DbMessage> for MessageWithCounts {
             count_direct,
             count_recursive,
         }
+    }
+}
+
+impl From<DbIndexedMessage> for (Message, bool) {
+    fn from(row: DbIndexedMessage) -> Self {
+        let has_thread = row.has_thread;
+        let mentions_ids: MentionsIds = row
+            .mentions
+            .and_then(|v| serde_json::from_value(v).ok())
+            .unwrap_or_default();
+
+        let mut latest_version: MessageVersion = DbMessageVersion {
+            version_id: row.version_id,
+            author_id: row.version_author_id,
+            message_type: row.message_type,
+            content: row.content,
+            metadata: row.metadata,
+            reply_id: row.reply_id,
+            override_name: row.override_name,
+            embeds: row.embeds,
+            components: row.components,
+            created_at: row.version_created_at,
+            deleted_at: row.version_deleted_at,
+            attachments: row.attachments,
+            created_seq: row.version_created_seq,
+        }
+        .into();
+
+        latest_version.mentions = Mentions {
+            users: mentions_ids
+                .users
+                .into_iter()
+                .map(|id| MentionsUser {
+                    id,
+                    resolved_name: String::new(),
+                })
+                .collect(),
+            roles: mentions_ids
+                .roles
+                .into_iter()
+                .map(|id| MentionsRole { id })
+                .collect(),
+            channels: vec![],
+            emojis: vec![],
+            everyone: mentions_ids.everyone,
+        };
+
+        let message = Message {
+            id: row.id.into(),
+            channel_id: row.channel_id.into(),
+            room_id: row.room_id.map(Into::into),
+            author_id: row.author_id.into(),
+            created_at: Time::from(row.created_at),
+            deleted_at: row.deleted_at.map(Time::from),
+            removed_at: row.removed_at.map(Time::from),
+            pinned: row.pinned.and_then(|p| serde_json::from_value(p).ok()),
+            reactions: ReactionCounts(vec![]),
+            latest_version,
+            thread: None,
+            flume: row.flume.and_then(|v| serde_json::from_value(v).ok()),
+            interaction: row.interaction.and_then(|v| serde_json::from_value(v).ok()),
+            ephemeral: row.ephemeral,
+        };
+
+        (message, has_thread)
     }
 }
 
@@ -1312,6 +1407,74 @@ impl DataMessage for Postgres {
               AND m.deleted_at IS NULL
             "#,
         )
+        .fetch_all(conn.ext())
+        .await?;
+
+        Ok(rows.into_iter().map(Into::into).collect())
+    }
+
+    async fn message_list_indexed(
+        &mut self,
+        channel_id: ChannelId,
+        before_id: Option<MessageId>,
+        limit: u32,
+    ) -> Result<Vec<(Message, bool)>> {
+        let mut conn = self.acquire().await?;
+        let before = before_id.map(|id| *id).unwrap_or(Uuid::max());
+        let rows = query_as::<_, DbIndexedMessage>(
+            r#"
+            SELECT
+                mv.type as message_type,
+                m.id,
+                m.channel_id,
+                c.room_id,
+                m.author_id,
+                m.created_at,
+                m.deleted_at,
+                m.removed_at,
+                m.pinned,
+                m.flume,
+                m.interaction,
+                m.ephemeral,
+                mv.version_id,
+                mv.author_id as version_author_id,
+                mv.content,
+                mv.metadata,
+                mv.reply_id,
+                mv.override_name,
+                mv.embeds as embeds,
+                mv.components as components,
+                mv.created_at as version_created_at,
+                mv.deleted_at as version_deleted_at,
+                mv.created_seq as version_created_seq,
+                mv.mentions as mentions,
+                coalesce(att_json.attachments, '[]') as attachments,
+                EXISTS (
+                    SELECT 1
+                    FROM channel tc
+                    WHERE tc.id = CASE
+                        WHEN mv.type = 'ThreadCreated'
+                             AND (mv.metadata->>'thread_id') ~ '^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$'
+                            THEN (mv.metadata->>'thread_id')::uuid
+                        WHEN mv.type != 'ThreadCreated'
+                            THEN m.id
+                        ELSE NULL
+                    END
+                ) as has_thread
+            FROM message AS m
+            JOIN message_version AS mv ON m.latest_version_id = mv.version_id
+            LEFT JOIN att_json ON att_json.version_id = mv.version_id
+            JOIN channel AS c ON m.channel_id = c.id
+            WHERE m.channel_id = $1
+              AND m.deleted_at IS NULL
+              AND m.id < $2
+            ORDER BY m.id DESC
+            LIMIT $3
+            "#,
+        )
+        .bind(*channel_id)
+        .bind(before)
+        .bind(limit as i64)
         .fetch_all(conn.ext())
         .await?;
 

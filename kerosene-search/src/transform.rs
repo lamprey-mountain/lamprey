@@ -96,8 +96,19 @@ define_transformer! {
     // TODO: fill out rest of SearchFoo structs
 }
 
-impl SearchDocument for SearchMessage<'_> {
-    fn to_tantivy(&self) -> TantivyDocument {
+impl<'a> SearchMessage<'a> {
+    /// transform a message using an explicitly provided `has_thread` flag
+    /// instead of requiring `message.thread` to be populated.
+    pub fn transform_with_thread(
+        message: &'a Message,
+        room_id: Option<RoomId>,
+        parent_channel_id: Option<ChannelId>,
+        has_thread: bool,
+    ) -> TantivyDocument {
+        Self::new(message, room_id, parent_channel_id).to_tantivy_with_thread(has_thread)
+    }
+
+    fn to_tantivy_with_thread(&self, has_thread: bool) -> TantivyDocument {
         let s = &*SCHEMA;
         let message = self.message;
 
@@ -214,7 +225,7 @@ impl SearchDocument for SearchMessage<'_> {
             meta_fast.insert("has_embed".to_string(), (!m.embeds.is_empty()).into());
         };
 
-        meta_fast.insert("has_thread".to_string(), message.thread.is_some().into());
+        meta_fast.insert("has_thread".to_string(), has_thread.into());
         meta_fast.insert("pinned".to_string(), message.pinned.is_some().into());
 
         if let Some(reply_id) = reply {
@@ -263,6 +274,12 @@ impl SearchDocument for SearchMessage<'_> {
         doc.add_object(s.metadata_text, meta_text);
 
         doc
+    }
+}
+
+impl SearchDocument for SearchMessage<'_> {
+    fn to_tantivy(&self) -> TantivyDocument {
+        self.to_tantivy_with_thread(self.message.thread.is_some())
     }
 }
 

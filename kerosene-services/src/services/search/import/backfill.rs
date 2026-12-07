@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::{sync::Arc, time::Duration};
 
 use common::v1::types::{
-    AuditLogFilter, ChannelId, MediaVerId, PaginationDirection, PaginationQuery, RoomId, User,
-    UserId,
+    AuditLogFilter, ChannelId, MediaVerId, MessageId, PaginationDirection, PaginationQuery, RoomId,
+    User, UserId, error::ErrorCode,
 };
 use dashmap::DashSet;
 use kerosene_search::transform::{
@@ -20,6 +20,8 @@ use crate::prelude::*;
 use crate::services::channel::calculate_hotness;
 use crate::services::search::{index::AsyncIndexHandle, util::SCHEMA};
 
+const BATCH_SIZE: usize = 100;
+
 #[derive(Clone)]
 pub struct BackfillEtl {
     inner: Arc<BackfillEtlInner>,
@@ -29,6 +31,11 @@ pub struct BackfillEtlInner {
     s: Globals,
     index: AsyncIndexHandle,
     active: DashSet<SearchReindexQueueTarget>,
+}
+
+struct ActiveTargetGuard {
+    inner: Arc<BackfillEtlInner>,
+    target: SearchReindexQueueTarget,
 }
 
 impl BackfillEtl {
@@ -57,8 +64,8 @@ impl BackfillEtl {
             }
 
             // (re)start workers
-            let concurrency_limit = self.inner.s.config().search.import_concurrency as i32;
-            let available_slots = concurrency_limit.saturating_sub(workers.len() as i32) as u32;
+            let concurrency_limit = self.inner.s.config().search.import_concurrency;
+            let available_slots = concurrency_limit.saturating_sub(workers.len());
             if available_slots == 0 {
                 continue;
             }
@@ -70,7 +77,9 @@ impl BackfillEtl {
                     continue;
                 }
             };
-            let queues = match data.search_reindex_queue_poll(available_slots).await {
+            // poll enough rows to skip targets already running in active workers
+            let poll_limit = available_slots.saturating_add(self.inner.active.len()) as u32;
+            let queues = match data.search_reindex_queue_poll(poll_limit).await {
                 Ok(q) => q,
                 Err(e) => {
                     error!("Failed to list reindex queue: {e}");
@@ -78,21 +87,28 @@ impl BackfillEtl {
                 }
             };
 
+            let mut spawned = 0;
             for queue in queues {
-                workers.spawn(Arc::clone(&self.inner).spawn_worker(queue));
+                if spawned >= available_slots {
+                    break;
+                }
+                if !self.inner.active.insert(queue.target.clone()) {
+                    continue;
+                }
+                let guard = ActiveTargetGuard {
+                    inner: Arc::clone(&self.inner),
+                    target: queue.target.clone(),
+                };
+                workers.spawn(Arc::clone(&self.inner).spawn_worker(queue, guard));
+                spawned += 1;
             }
         }
     }
 }
 
-// TODO: deduplicate code, improve error handling
 impl BackfillEtlInner {
-    async fn spawn_worker(self: Arc<Self>, queue: SearchReindexQueue) {
-        if !self.active.insert(queue.target.clone()) {
-            return;
-        }
-
-        match &queue.target {
+    async fn spawn_worker(self: Arc<Self>, queue: SearchReindexQueue, _guard: ActiveTargetGuard) {
+        let res = match &queue.target {
             SearchReindexQueueTarget::Messages(id) => self.spawn_messages(*id).await,
             SearchReindexQueueTarget::Channels => self.spawn_channels().await,
             SearchReindexQueueTarget::Rooms => self.spawn_rooms().await,
@@ -100,6 +116,14 @@ impl BackfillEtlInner {
             SearchReindexQueueTarget::Media => self.spawn_media().await,
             SearchReindexQueueTarget::AuditLogEntries(id) => self.spawn_audit_logs(*id).await,
             SearchReindexQueueTarget::RoomMembers(id) => self.spawn_room_members(*id).await,
+        };
+
+        if let Err(err) = res {
+            error!(
+                target = ?queue.target,
+                "Backfill worker failed, keeping queue entry for retry: {err}"
+            );
+            return;
         }
 
         match self.s.begin().await {
@@ -113,40 +137,25 @@ impl BackfillEtlInner {
             }
             Err(e) => error!("Failed to begin transaction: {e}"),
         }
-
-        self.active.remove(&queue.target);
     }
 
-    async fn spawn_audit_logs(&self, room_id: RoomId) {
-        let mut data = match self.s.begin_read().await {
-            Ok(d) => d,
-            Err(err) => {
-                error!("failed to begin read: {err}");
-                return;
-            }
-        };
+    async fn spawn_audit_logs(&self, room_id: RoomId) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
         let mut last_id: Option<Uuid> = None;
 
         loop {
-            let entries = match data
+            let entries = data
                 .audit_logs_room_fetch(
                     room_id,
                     PaginationQuery {
                         from: last_id.map(|id| id.into()),
                         to: None,
                         dir: Some(PaginationDirection::B),
-                        limit: Some(100),
+                        limit: Some(BATCH_SIZE as u16),
                     },
                     AuditLogFilter::default(),
                 )
-                .await
-            {
-                Ok(e) => e,
-                Err(err) => {
-                    error!("failed to fetch audit log entries: {err}");
-                    break;
-                }
-            };
+                .await?;
 
             if entries.items.is_empty() {
                 break;
@@ -160,14 +169,14 @@ impl BackfillEtlInner {
             }
 
             if !batch.is_empty() {
-                if let Err(e) = self.index.update_documents(batch).await {
-                    error!("failed to update index: {e}");
-                }
-                let _ = self.index.lazy_commit().await;
+                self.index.update_documents(batch).await?;
             }
 
-            if let Some(last) = entries.items.last() {
-                last_id = Some(*last.id);
+            // `gen_paginate!` reverses `PaginationDirection::B` pages into
+            // chronological (oldest-first) order, so `first()` is the oldest
+            // item on the page and the next backwards cursor.
+            if let Some(oldest) = entries.items.first() {
+                last_id = Some(*oldest.id);
             }
 
             if !entries.has_more {
@@ -179,37 +188,25 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
     }
 
-    async fn spawn_users(&self) {
-        let mut data = match self.s.begin_read().await {
-            Ok(d) => d,
-            Err(err) => {
-                error!("failed to begin read: {err}");
-                return;
-            }
-        };
+    async fn spawn_users(&self) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
         let mut last_id: Option<UserId> = None;
 
         loop {
-            let res = match data
+            let res = data
                 .user_list(
                     PaginationQuery {
                         from: last_id,
                         to: None,
                         dir: None,
-                        limit: Some(100),
+                        limit: Some(BATCH_SIZE as u16),
                     },
                     None,
                 )
-                .await
-            {
-                Ok(u) => u,
-                Err(err) => {
-                    error!("failed to fetch users: {err}");
-                    break;
-                }
-            };
+                .await?;
 
             if res.items.is_empty() {
                 break;
@@ -223,10 +220,7 @@ impl BackfillEtlInner {
             }
 
             if !batch.is_empty() {
-                if let Err(e) = self.index.update_documents(batch).await {
-                    error!("failed to update index: {e}");
-                }
-                let _ = self.index.lazy_commit().await;
+                self.index.update_documents(batch).await?;
             }
 
             if let Some(last) = res.items.last() {
@@ -242,26 +236,17 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
     }
 
-    async fn spawn_media(&self) {
-        let mut data = match self.s.begin_read().await {
-            Ok(d) => d,
-            Err(err) => {
-                error!("failed to begin read: {err}");
-                return;
-            }
-        };
+    async fn spawn_media(&self) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
         let mut last_version_id: Option<MediaVerId> = None;
 
         loop {
-            let media_list = match data.media_list_indexed(last_version_id, 100).await {
-                Ok(m) => m,
-                Err(err) => {
-                    error!("failed to fetch media: {err}");
-                    break;
-                }
-            };
+            let media_list = data
+                .media_list_indexed(last_version_id, BATCH_SIZE as u32)
+                .await?;
 
             if media_list.is_empty() {
                 break;
@@ -275,17 +260,14 @@ impl BackfillEtlInner {
             }
 
             if !batch.is_empty() {
-                if let Err(e) = self.index.update_documents(batch).await {
-                    error!("failed to update index: {e}");
-                }
-                let _ = self.index.lazy_commit().await;
+                self.index.update_documents(batch).await?;
             }
 
             if let Some(last) = media_list.last() {
                 last_version_id = Some(last.version_id);
             }
 
-            if media_list.len() < 100 {
+            if media_list.len() < BATCH_SIZE {
                 break;
             }
 
@@ -294,63 +276,54 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
     }
 
-    async fn spawn_messages(&self, channel_id: ChannelId) {
-        let srv = self.s.services();
-        let chan = match srv.channels.get(channel_id, None).await {
+    async fn spawn_messages(&self, channel_id: ChannelId) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
+        let chan = match data.channel_get(channel_id).await {
             Ok(chan) => chan,
-            Err(err) => {
-                error!("failed to get channel: {err}");
-                return;
+            Err(Error::ApiError(err)) if err.code == ErrorCode::UnknownChannel => {
+                // channel was deleted after being queued; clear the queue entry
+                return Ok(());
             }
+            Err(err) => return Err(err),
         };
 
-        let mut last_id: Option<Uuid> = None;
+        let mut last_id: Option<MessageId> = None;
 
         loop {
-            let messages = match srv
-                .messages
-                .list(
-                    channel_id,
-                    None,
-                    PaginationQuery {
-                        from: last_id.map(|id| id.into()),
-                        to: None,
-                        dir: Some(PaginationDirection::B),
-                        limit: Some(100),
-                    },
-                )
-                .await
-            {
-                Ok(m) => m,
-                Err(err) => {
-                    error!("failed to fetch messages: {err}");
-                    break;
-                }
-            };
+            // lightweight single-query fetch returning messages in descending id order
+            // with raw mention ids and `has_thread`, avoiding `populate_all` (per-message
+            // thread lookups, room actor loading, and reaction/component queries).
+            let items = data
+                .message_list_indexed(channel_id, last_id, BATCH_SIZE as u32)
+                .await?;
 
-            if messages.items.is_empty() {
+            if items.is_empty() {
                 break;
             }
 
-            let mut batch = Vec::with_capacity(messages.items.len());
-            for message in &messages.items {
+            let mut batch = Vec::with_capacity(items.len());
+            for (message, has_thread) in &items {
                 let term = Term::from_field_text(SCHEMA.id, &message.id.to_string());
-                let doc = SearchMessage::transform(message, chan.room_id, chan.parent_id);
+                let doc = SearchMessage::transform_with_thread(
+                    message,
+                    chan.room_id,
+                    chan.parent_id,
+                    *has_thread,
+                );
                 batch.push((term, doc));
             }
 
-            if let Err(e) = self.index.update_documents(batch).await {
-                error!("failed to update index: {e}");
-            }
-            let _ = self.index.lazy_commit().await;
+            self.index.update_documents(batch).await?;
 
-            if let Some(last) = messages.items.last() {
-                last_id = Some(*last.id);
+            // `message_list_indexed` orders by `m.id DESC`, so `last()` is the oldest id
+            if let Some((oldest, _)) = items.last() {
+                last_id = Some(oldest.id);
             }
 
-            if !messages.has_more {
+            if items.len() < BATCH_SIZE {
                 break;
             }
 
@@ -359,42 +332,30 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
     }
 
-    async fn spawn_channels(&self) {
-        let mut data = match self.s.begin_read().await {
-            Ok(d) => d,
-            Err(err) => {
-                error!("failed to begin read: {err}");
-                return;
-            }
-        };
+    async fn spawn_channels(&self) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
         let mut last_id: Option<ChannelId> = None;
 
         loop {
-            let res = match data
+            let res = data
                 .channel_list_all(PaginationQuery {
                     from: last_id,
                     to: None,
                     dir: None,
-                    limit: Some(100),
+                    limit: Some(BATCH_SIZE as u16),
                 })
-                .await
-            {
-                Ok(r) => r,
-                Err(err) => {
-                    error!("failed to fetch channels: {err}");
-                    break;
-                }
-            };
+                .await?;
 
             if res.items.is_empty() {
                 break;
             }
 
+            let srv = self.s.services();
             let mut batch = Vec::with_capacity(res.items.len());
             for channel in &res.items {
-                let srv = self.s.services();
                 let first_message = srv.messages.get_first(channel.id, None).await.ok();
                 let doc = SearchChannel::transform(
                     channel,
@@ -408,10 +369,7 @@ impl BackfillEtlInner {
             }
 
             if !batch.is_empty() {
-                if let Err(e) = self.index.update_documents(batch).await {
-                    error!("failed to update index: {e}");
-                }
-                let _ = self.index.lazy_commit().await;
+                self.index.update_documents(batch).await?;
             }
 
             if let Some(last) = res.items.last() {
@@ -426,34 +384,22 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
     }
 
-    async fn spawn_rooms(&self) {
-        let mut data = match self.s.begin_read().await {
-            Ok(d) => d,
-            Err(err) => {
-                error!("failed to begin read: {err}");
-                return;
-            }
-        };
+    async fn spawn_rooms(&self) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
         let mut last_id: Option<RoomId> = None;
 
         loop {
-            let res = match data
+            let res = data
                 .room_list_all(PaginationQuery {
                     from: last_id,
                     to: None,
                     dir: None,
-                    limit: Some(100),
+                    limit: Some(BATCH_SIZE as u16),
                 })
-                .await
-            {
-                Ok(r) => r,
-                Err(err) => {
-                    error!("failed to fetch rooms: {err}");
-                    break;
-                }
-            };
+                .await?;
 
             if res.items.is_empty() {
                 break;
@@ -467,10 +413,7 @@ impl BackfillEtlInner {
             }
 
             if !batch.is_empty() {
-                if let Err(e) = self.index.update_documents(batch).await {
-                    error!("failed to update index: {e}");
-                }
-                let _ = self.index.lazy_commit().await;
+                self.index.update_documents(batch).await?;
             }
 
             if let Some(last) = res.items.last() {
@@ -485,38 +428,25 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
     }
 
-    async fn spawn_room_members(&self, room_id: RoomId) {
-        let mut data = match self.s.begin_read().await {
-            Ok(d) => d,
-            Err(err) => {
-                error!("failed to begin read: {err}");
-                return;
-            }
-        };
+    async fn spawn_room_members(&self, room_id: RoomId) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
         let mut last_id: Option<UserId> = None;
 
         loop {
-            // NOTE: Assuming there's a list function for room members
-            let members = match data
+            let members = data
                 .room_member_list(
                     room_id,
                     PaginationQuery {
                         from: last_id,
                         to: None,
                         dir: None,
-                        limit: Some(100),
+                        limit: Some(BATCH_SIZE as u16),
                     },
                 )
-                .await
-            {
-                Ok(m) => m,
-                Err(err) => {
-                    error!("failed to fetch room members: {err}");
-                    break;
-                }
-            };
+                .await?;
 
             if members.items.is_empty() {
                 break;
@@ -524,13 +454,7 @@ impl BackfillEtlInner {
 
             let mut batch = Vec::with_capacity(members.items.len());
             let user_ids: Vec<UserId> = members.items.iter().map(|m| m.user_id).collect();
-            let users = match self.s.services().users.get_many(&user_ids).await {
-                Ok(u) => u,
-                Err(err) => {
-                    error!("failed to fetch users: {err}");
-                    continue;
-                }
-            };
+            let users = data.user_get_many(&user_ids).await?;
             let user_map: HashMap<UserId, User> = users.into_iter().map(|u| (u.id, u)).collect();
 
             for member in &members.items {
@@ -550,10 +474,7 @@ impl BackfillEtlInner {
             }
 
             if !batch.is_empty() {
-                if let Err(e) = self.index.update_documents(batch).await {
-                    error!("failed to update index: {e}");
-                }
-                let _ = self.index.lazy_commit().await;
+                self.index.update_documents(batch).await?;
             }
 
             if let Some(last) = members.items.last() {
@@ -568,5 +489,12 @@ impl BackfillEtlInner {
         }
 
         let _ = self.index.lazy_commit().await;
+        Ok(())
+    }
+}
+
+impl Drop for ActiveTargetGuard {
+    fn drop(&mut self) {
+        self.inner.active.remove(&self.target);
     }
 }
