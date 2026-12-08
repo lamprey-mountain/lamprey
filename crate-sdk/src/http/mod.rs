@@ -12,7 +12,7 @@ use common::{
     v2::types::UserId,
 };
 use headers::HeaderMapExt;
-use reqwest::header::HeaderMap;
+use reqwest::header::{HeaderMap, HeaderValue};
 use tracing::warn;
 use url::Url;
 
@@ -26,6 +26,7 @@ pub use routes::MessageCreateOptions;
 pub struct Http {
     config: Arc<HttpConfig>,
     client: reqwest::Client,
+    puppet_id: Option<HeaderValue>,
 }
 
 #[derive(Debug)]
@@ -120,6 +121,7 @@ fn build_http(
             cdn_url,
         }),
         client,
+        puppet_id: None,
     })
 }
 
@@ -136,6 +138,10 @@ impl Http {
     /// requests whose body can't be cloned (ie. streaming bodies) can't be
     /// replayed and are never retried.
     async fn send_with_retry(&self, mut req: reqwest::Request) -> Result<reqwest::Response> {
+        if let Some(puppet_id) = &self.puppet_id {
+            req.headers_mut().insert("x-puppet-id", puppet_id.clone());
+        }
+
         let mut attempt = 0;
         loop {
             let url = req.url().clone();
@@ -183,20 +189,12 @@ impl Http {
     }
 
     pub fn for_puppet(&self, id: UserId) -> Result<Self> {
-        let token = self
-            .token()
-            .ok_or_else(|| Error::MissingBuilderField("token".to_string()))?;
-        let mut h = HeaderMap::new();
-        h.typed_insert(headers::Authorization::bearer(&token.0).map_err(|_| Error::InvalidHeader)?);
-        h.insert(
-            "x-puppet-id",
-            id.to_string()
-                .try_into()
-                .map_err(|_| Error::InvalidHeader)?,
-        );
-        let client = reqwest::Client::builder().default_headers(h).build()?;
+        if self.token().is_none() {
+            return Err(Error::MissingBuilderField("token".to_string()));
+        }
+        let puppet_id = HeaderValue::try_from(id.to_string()).map_err(|_| Error::InvalidHeader)?;
         Ok(Self {
-            client,
+            puppet_id: Some(puppet_id),
             ..self.clone()
         })
     }
