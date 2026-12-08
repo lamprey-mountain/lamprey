@@ -99,7 +99,7 @@ pub mod redex_get {
 pub mod redex_update {
     use crate::v1::types::{
         RedexId,
-        redex::{Redex, RedexPatch},
+        redex::{Redex, RedexUpdate},
     };
 
     pub struct Request {
@@ -107,7 +107,7 @@ pub mod redex_update {
         pub redex_id: RedexId,
 
         #[json]
-        pub patch: RedexPatch,
+        pub update: RedexUpdate,
     }
 
     pub struct Response {

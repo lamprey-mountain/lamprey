@@ -80,7 +80,7 @@ pub struct RedexCreate {
 
 /// request body for updating a redex
 #[record]
-pub struct RedexPatch {
+pub struct RedexUpdate {
     pub format: Option<RedexFormat>,
 }
 
@@ -185,7 +185,7 @@ export_models!(
     RedexStatus,
     RedexFormat,
     RedexCreate,
-    RedexPatch,
+    RedexUpdate,
     RedexHandler,
     RedexHandlerType,
     RedexCapability,
