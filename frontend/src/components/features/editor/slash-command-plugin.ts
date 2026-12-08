@@ -178,6 +178,8 @@ function argPlaceholder(option: OptionDef): string {
 	switch (option.kind) {
 		case "user":
 			return "@username";
+		case "role":
+			return "role";
 		case "duration":
 			return "5m";
 		default:

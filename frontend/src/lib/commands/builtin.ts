@@ -177,6 +177,33 @@ function moderationCommands(_ctx: ChatCtx, api: Api): Command[] {
 				});
 			}),
 
+		command("give")
+			.description("Give a role to a user")
+			.option("user", (b) =>
+				b.name("user").description("The user to give the role to").required(),
+			)
+			.option("role", (b) =>
+				b.name("role").description("The role to give").required(),
+			)
+			.requires((b) => b.permission("RoleApply").insideRoom())
+			.executes(async (ctx) => {
+				const userId = ctx.args.user;
+				const roleId = ctx.args.role;
+				if (!userId || !roleId) return;
+				await api.client.http.PUT(
+					"/api/v1/room/{room_id}/role/{role_id}/member/{user_id}",
+					{
+						params: {
+							path: {
+								room_id: ctx.room!.id,
+								role_id: roleId,
+								user_id: userId,
+							},
+						},
+					},
+				);
+			}),
+
 		// TODO: fix permission check (ThreadManage for threads)
 		command("slowmode")
 			.description("Set slowmode in a channel/thread")

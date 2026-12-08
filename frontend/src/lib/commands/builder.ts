@@ -82,6 +82,7 @@ export type RequiresBuilder = {
 
 function defaultAutocomplete(kind: OptionKind): AutocompleteSource[] {
 	if (kind === "user") return ["user"];
+	if (kind === "role") return ["role"];
 	if (kind === "duration") return ["duration"];
 	return [];
 }

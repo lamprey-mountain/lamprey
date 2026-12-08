@@ -1,7 +1,7 @@
 import type { Api } from "@/api";
 import type { ChannelT, RoomT } from "@/types";
 
-export type OptionKind = "string" | "user" | "duration";
+export type OptionKind = "string" | "user" | "role" | "duration";
 
 export type LiteralChoice<V extends string = string> = {
 	value: V;
@@ -48,9 +48,11 @@ export type KindToType<K extends OptionKind> = K extends "string"
 	? string
 	: K extends "user"
 		? string
-		: K extends "duration"
-			? number
-			: never;
+		: K extends "role"
+			? string
+			: K extends "duration"
+				? number
+				: never;
 
 type OptionValue<O extends OptionDef> =
 	| KindToType<O["kind"]>

@@ -97,6 +97,7 @@ export class SlashCommands {
 		}
 
 		resolveUserArgs(api, channel, parsed.command.options, parsed.args);
+		resolveRoleArgs(api, channel, parsed.command.options, parsed.args);
 
 		parsed.command.execute(
 			api,
@@ -140,6 +141,38 @@ function resolveUserArgs(
 			(m) => m.room_id === room_id && m.override_name === value,
 		);
 		if (member) args[opt.name] = member.user_id;
+	}
+}
+
+/** commands expect role ids, but users may type the role name or mention */
+function resolveRoleArgs(
+	api: RootStore,
+	channel: Channel,
+	options: OptionDef[],
+	args: Record<string, unknown>,
+) {
+	const room_id = channel.room_id;
+
+	for (const opt of options) {
+		if (opt.kind !== "role" && !opt.autocomplete.includes("role")) continue;
+
+		const value = args[opt.name];
+		if (typeof value !== "string" || !value) continue;
+
+		const mention = /^<&([^>]+)>$/.exec(value);
+		if (mention) {
+			args[opt.name] = mention[1];
+			continue;
+		}
+
+		if (api.roles.cache.get(value)) continue;
+
+		if (!room_id) continue;
+
+		const role = [...api.roles.cache.values()].find(
+			(r) => r.room_id === room_id && r.id !== room_id && r.name === value,
+		);
+		if (role) args[opt.name] = role.id;
 	}
 }
 
