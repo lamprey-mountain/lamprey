@@ -1,7 +1,8 @@
 pub mod backend;
 pub mod client;
 pub mod error;
-pub mod mesh;
+// TEMP: quic mesh experiment disabled for now
+// pub mod mesh;
 pub mod metrics;
 pub mod server;
 pub mod util;

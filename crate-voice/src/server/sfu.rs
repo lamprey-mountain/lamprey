@@ -5,7 +5,8 @@ use std::{
 
 use crate::{
     backend::{BackendConnection, BackendHandle},
-    mesh::{Mesh, MeshHandle},
+    // TEMP: quic mesh experiment disabled for now
+    // mesh::{Mesh, MeshHandle},
     metrics::VoiceMetrics,
     prelude::*,
     server::{
@@ -31,7 +32,8 @@ const MAX_QUICK_SHARD_DEATHS: u32 = 3;
 /// main entry point for the server
 pub struct Sfu {
     backend: BackendHandle,
-    mesh: MeshHandle,
+    // TEMP: quic mesh experiment disabled for now
+    // mesh: MeshHandle,
     /// running shards, keyed by the id of the task running them
     shards: HashMap<Id, SfuShard>,
     shard_tasks: JoinSet<Result<()>>,
@@ -71,7 +73,8 @@ impl Sfu {
 
         // PERF: init in parallel
         let backend = BackendConnection::connect(config.clone()).await?;
-        let mesh = Mesh::spawn(&config).await?;
+        // TEMP: quic mesh experiment disabled for now
+        // let mesh = Mesh::spawn(&config).await?;
         let metrics = config.otel.enabled.then(|| {
             let metrics = Arc::new(VoiceMetrics::new());
             metrics.register();
@@ -80,7 +83,7 @@ impl Sfu {
 
         let me = Sfu {
             backend,
-            mesh,
+            // mesh,
             shards: HashMap::new(),
             shard_tasks: JoinSet::new(),
             quick_shard_deaths: 0,
