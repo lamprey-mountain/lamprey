@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::sync::Arc;
 use std::time::Duration;
 
 use common::v1::types::misc::UserIdReq;
@@ -6,8 +7,10 @@ use common::v1::types::presence::{Presence, Status};
 use common::v2::types::UserId;
 use futures::StreamExt;
 use sdk::http::Http;
-use tokio::sync::mpsc;
+use tokio::sync::{Semaphore, mpsc};
 use tokio_util::time::{DelayQueue, delay_queue};
+
+const MAX_CONCURRENT_PRESENCE_UPDATES: usize = 8;
 
 pub enum PresenceEvent {
     Update(UserId, Presence),
@@ -15,6 +18,7 @@ pub enum PresenceEvent {
 
 pub struct PresenceRefreshActor {
     http: Http,
+    semaphore: Arc<Semaphore>,
     queue: DelayQueue<UserId>,
     presence_data: HashMap<UserId, Presence>,
     presence_keys: HashMap<UserId, delay_queue::Key>,
@@ -25,6 +29,7 @@ impl PresenceRefreshActor {
         let (tx, rx) = mpsc::unbounded_channel();
         let actor = Self {
             http,
+            semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_PRESENCE_UPDATES)),
             queue: DelayQueue::new(),
             presence_data: HashMap::new(),
             presence_keys: HashMap::new(),
@@ -38,9 +43,13 @@ impl PresenceRefreshActor {
             .http
             .for_puppet(user_id)
             .expect("Failed to get puppet http client");
+        let semaphore = self.semaphore.clone();
 
         // TODO: supervise this task, log on request failure
         tokio::spawn(async move {
+            let Ok(_permit) = semaphore.acquire().await else {
+                return;
+            };
             let _ = http
                 .user_set_presence(UserIdReq::UserId(user_id), &presence)
                 .await;

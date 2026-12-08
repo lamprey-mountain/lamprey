@@ -1,7 +1,7 @@
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use tokio::{
-    sync::{Mutex, broadcast, mpsc, oneshot},
+    sync::{Mutex, Semaphore, broadcast, mpsc, oneshot},
     task::JoinHandle,
 };
 use url::Url;
@@ -138,6 +138,12 @@ pub struct BridgeHandle {
 
     /// lock to be held when bridging threads
     pub channel_lock: Arc<Mutex<()>>,
+
+    /// limits concurrent portal backfills so startup doesn't spike memory
+    pub backfill_semaphore: Arc<Semaphore>,
+
+    /// limits concurrent attachment downloads buffered in memory
+    pub media_semaphore: Arc<Semaphore>,
 }
 
 // TODO: allow getting Portal data from PortalHandle
@@ -162,7 +168,9 @@ pub struct PlatformHandle {
 }
 
 // TODO: make this configurable?
-pub const BROADCAST_CHANNEL_CAPACITY: usize = 1024;
+pub const BROADCAST_CHANNEL_CAPACITY: usize = 128;
+const MAX_CONCURRENT_BACKFILLS: usize = 4;
+const MAX_CONCURRENT_MEDIA_DOWNLOADS: usize = 4;
 
 impl BridgeHandle {
     pub fn new(db: Arc<dyn Database>, commands: mpsc::Sender<BridgeCommand>) -> Self {
@@ -172,6 +180,8 @@ impl BridgeHandle {
             events,
             db,
             channel_lock: Arc::new(Mutex::new(())),
+            backfill_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_BACKFILLS)),
+            media_semaphore: Arc::new(Semaphore::new(MAX_CONCURRENT_MEDIA_DOWNLOADS)),
         }
     }
 

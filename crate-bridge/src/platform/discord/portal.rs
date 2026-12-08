@@ -24,6 +24,7 @@ pub struct DiscordPortal {
     portal: Portal,
     handle: PortalHandle,
     http: Arc<HttpClient>,
+    http_client: reqwest::Client,
     /// last lamprey message id that was bridged, used to keep the persisted
     /// backfill cursor monotonic
     lamprey_cursor: Mutex<lamprey::MessageId>,
@@ -35,6 +36,7 @@ impl DiscordPortal {
         portal: Portal,
         handle: PortalHandle,
         http: Arc<HttpClient>,
+        http_client: reqwest::Client,
     ) -> (PortalId, Result<()>) {
         let lamprey_cursor = Mutex::new(
             portal
@@ -49,6 +51,7 @@ impl DiscordPortal {
             portal,
             handle,
             http,
+            http_client,
             lamprey_cursor,
         };
         (portal_id, me.run().await)
@@ -56,8 +59,6 @@ impl DiscordPortal {
 
     async fn run(self) -> Result<()> {
         let mut events = self.handle.events.subscribe();
-        let http_client = reqwest::Client::new();
-        // TODO: set user-agent header for http_client?
 
         let discord_cfg = self.portal.discord.as_ref().unwrap();
         self.backfill()
@@ -79,7 +80,7 @@ impl DiscordPortal {
             };
 
             if let Err(err) = self
-                .handle_event(&http_client, &envelope.event, envelope.thread)
+                .handle_event(&envelope.event, envelope.thread)
                 .await
             {
                 error!("error while handling event {:?}: {err}", envelope.event);
@@ -90,6 +91,7 @@ impl DiscordPortal {
     }
 
     async fn backfill(&self) -> Result<()> {
+        let _permit = self.handle.bridge.backfill_semaphore.acquire().await?;
         // TODO: non-blocking backfill (see LampreyPortal comment)
         let discord_cfg = self.portal.discord.as_ref().unwrap();
         // prefer the persisted cursor so we catch up after a reconnect
@@ -229,7 +231,6 @@ impl DiscordPortal {
 
     async fn handle_event(
         &self,
-        http_client: &reqwest::Client,
         event: &PortalEvent,
         thread: Option<ThreadId>,
     ) -> Result<()> {
@@ -349,15 +350,20 @@ impl DiscordPortal {
                 }
 
                 // TODO: handle embeds (download, reupload)
+                let _media_permit = if !msg_inner.attachments.is_empty() {
+                    Some(self.handle.bridge.media_semaphore.acquire().await?)
+                } else {
+                    None
+                };
                 let mut files = vec![];
                 for attachment in &msg_inner.attachments {
                     let common::v1::types::MessageAttachmentType::Media { media } = &attachment.ty;
                     // TODO: proper url joining info.cdn_url.join(...)
                     let url = format!("{}/media/{}", info.cdn_url, media.id);
-                    if let Ok(response) = http_client.get(&url).send().await {
+                    if let Ok(response) = self.http_client.get(&url).send().await {
                         if let Ok(bytes) = response.bytes().await {
                             let id = files.len() as u64;
-                            files.push(http_attachment(media.filename.clone(), bytes.to_vec(), id));
+                            files.push(http_attachment(media.filename.clone(), bytes.into(), id));
                         }
                     }
                 }
@@ -499,6 +505,11 @@ impl DiscordPortal {
                     }
                 });
 
+                let _media_permit = if !msg_inner.attachments.is_empty() {
+                    Some(self.handle.bridge.media_semaphore.acquire().await?)
+                } else {
+                    None
+                };
                 let mut keep = vec![];
                 let mut files = vec![];
                 for attachment in &msg_inner.attachments {
@@ -517,10 +528,10 @@ impl DiscordPortal {
 
                     // Otherwise, download and add
                     let url = format!("{}/media/{}", info.cdn_url, media.id);
-                    if let Ok(response) = http_client.get(&url).send().await {
+                    if let Ok(response) = self.http_client.get(&url).send().await {
                         if let Ok(bytes) = response.bytes().await {
                             let id = files.len() as u64;
-                            files.push(http_attachment(media.filename.clone(), bytes.to_vec(), id));
+                            files.push(http_attachment(media.filename.clone(), bytes.into(), id));
                         }
                     }
                 }

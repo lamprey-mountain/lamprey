@@ -5,7 +5,7 @@ use std::time::Duration;
 use tokio::sync::{mpsc, oneshot};
 use tokio::task::{AbortHandle, JoinSet};
 use tracing::{debug, error, info, warn};
-use twilight_cache_inmemory::InMemoryCache;
+use twilight_cache_inmemory::{InMemoryCache, ResourceType};
 use twilight_gateway::StreamExt as _;
 use twilight_gateway::{
     ConfigBuilder, Event as GatewayEvent, EventTypeFlags, Intents, Shard, ShardId,
@@ -69,7 +69,37 @@ pub const MIN_MESSAGE_ID: MessageId = Id::new(1);
 
 const RECONNECT_MIN_DELAY: Duration = Duration::from_secs(1);
 const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(60);
+const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
 const DISCORD_API_BASE: &str = "https://discord.com/api";
+
+const GATEWAY_INTENTS: Intents = Intents::GUILDS
+    .union(Intents::GUILD_MEMBERS)
+    .union(Intents::GUILD_PRESENCES)
+    .union(Intents::GUILD_MESSAGES)
+    .union(Intents::GUILD_MESSAGE_REACTIONS)
+    .union(Intents::GUILD_MESSAGE_TYPING)
+    .union(Intents::MESSAGE_CONTENT);
+
+const GATEWAY_EVENT_TYPES: EventTypeFlags = EventTypeFlags::READY
+    .union(EventTypeFlags::GUILD_CREATE)
+    .union(EventTypeFlags::CHANNEL_CREATE)
+    .union(EventTypeFlags::CHANNEL_DELETE)
+    .union(EventTypeFlags::THREAD_CREATE)
+    .union(EventTypeFlags::THREAD_UPDATE)
+    .union(EventTypeFlags::THREAD_DELETE)
+    .union(EventTypeFlags::THREAD_LIST_SYNC)
+    .union(EventTypeFlags::MESSAGE_CREATE)
+    .union(EventTypeFlags::MESSAGE_UPDATE)
+    .union(EventTypeFlags::MESSAGE_DELETE)
+    .union(EventTypeFlags::MESSAGE_DELETE_BULK)
+    .union(EventTypeFlags::REACTION_ADD)
+    .union(EventTypeFlags::REACTION_REMOVE)
+    .union(EventTypeFlags::REACTION_REMOVE_ALL)
+    .union(EventTypeFlags::REACTION_REMOVE_EMOJI)
+    .union(EventTypeFlags::TYPING_START)
+    .union(EventTypeFlags::PRESENCE_UPDATE)
+    .union(EventTypeFlags::MEMBER_UPDATE)
+    .union(EventTypeFlags::INTERACTION_CREATE);
 
 pub fn spawn(bridge: BridgeHandle, config_full: Config, config: DiscordConfig) -> PlatformHandle {
     let (tx, rx) = oneshot::channel();
@@ -108,6 +138,7 @@ struct Discord {
     realm_data: HashMap<RealmId, Realm>,
     webhook_lookup: HashMap<WebhookId, PortalId>,
     http: Arc<HttpClient>,
+    reqwest: reqwest::Client,
     cache: Arc<InMemoryCache>,
     pending_threads: HashMap<ChannelId, Vec<Channel>>,
     thread_parents: HashMap<ChannelId, ChannelId>,
@@ -128,7 +159,12 @@ impl Discord {
             .to_string();
 
         let http = Arc::new(HttpClient::new(token.clone()));
-        let cache = Arc::new(InMemoryCache::builder().message_cache_size(0).build());
+        let reqwest = reqwest::Client::new();
+        let cache = Arc::new(
+            InMemoryCache::builder()
+                .resource_types(ResourceType::CHANNEL)
+                .build(),
+        );
 
         let (tx, rx) = mpsc::channel(1024);
         tokio::spawn(run_gateway(token, tx));
@@ -156,6 +192,7 @@ impl Discord {
             realm_data: HashMap::new(),
             webhook_lookup: HashMap::new(),
             http,
+            reqwest,
             cache,
             pending_threads: HashMap::new(),
             thread_parents: HashMap::new(),
@@ -166,29 +203,31 @@ impl Discord {
         Ok(())
     }
 
-    fn spawn_portal_task(&mut self, portal_id: PortalId) {
+    fn spawn_portal_task(&mut self, portal_id: PortalId, delay: Option<Duration>) {
         let portal = self.portal_data.get(&portal_id).unwrap().clone();
         let handle = self.portal_handles.get(&portal_id).unwrap().clone();
-        let abort = self.portal_tasks.spawn(DiscordPortal::spawn(
-            portal_id,
-            portal,
-            handle,
-            self.http.clone(),
-        ));
+        let http = self.http.clone();
+        let reqwest = self.reqwest.clone();
+        let abort = self.portal_tasks.spawn(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            DiscordPortal::spawn(portal_id, portal, handle, http, reqwest).await
+        });
         self.portal_aborts.insert(portal_id, abort);
     }
 
-    fn spawn_realm_task(&mut self, realm_id: RealmId) {
+    fn spawn_realm_task(&mut self, realm_id: RealmId, delay: Option<Duration>) {
         let realm = self.realm_data.get(&realm_id).unwrap().clone();
         let handle = self.realm_handles.get(&realm_id).unwrap().clone();
-        let abort = self
-            .realm_tasks
-            .spawn(crate::platform::discord::realm::DiscordRealm::spawn(
-                realm_id,
-                realm,
-                handle,
-                self.http.clone(),
-            ));
+        let http = self.http.clone();
+        let abort = self.realm_tasks.spawn(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            crate::platform::discord::realm::DiscordRealm::spawn(realm_id, realm, handle, http)
+                .await
+        });
         self.realm_aborts.insert(realm_id, abort);
     }
 
@@ -236,7 +275,7 @@ impl Discord {
                     match result {
                         Ok((portal_id, Err(e))) => {
                             warn!(%portal_id, "discord portal task failed: {e:?}");
-                            self.spawn_portal_task(portal_id);
+                            self.spawn_portal_task(portal_id, Some(TASK_RESTART_DELAY));
                         }
                         Ok((portal_id, Ok(()))) => {
                             debug!(%portal_id, "discord portal task exited cleanly");
@@ -255,7 +294,7 @@ impl Discord {
                     match result {
                         Ok((realm_id, Err(e))) => {
                             warn!(%realm_id, "discord realm task failed: {e:?}");
-                            self.spawn_realm_task(realm_id);
+                            self.spawn_realm_task(realm_id, Some(TASK_RESTART_DELAY));
                         }
                         Ok((realm_id, Ok(()))) => {
                             debug!(%realm_id, "discord realm task exited cleanly");
@@ -1092,7 +1131,7 @@ impl Discord {
                 self.realm_handles.insert(realm.id, handle.clone());
                 self.realm_data.insert(realm.id, realm.clone());
                 if !self.realm_aborts.contains_key(&realm.id) {
-                    self.spawn_realm_task(realm.id);
+                    self.spawn_realm_task(realm.id, None);
                 }
             }
             BridgeEvent::RealmDeleted(id) => {
@@ -1207,7 +1246,7 @@ impl Discord {
         }
         self.portal_handles.insert(portal.id, handle.clone());
         self.portal_data.insert(portal.id, portal.clone());
-        self.spawn_portal_task(portal.id);
+        self.spawn_portal_task(portal.id, None);
 
         if let Some(discord) = &portal.discord {
             if let Some(threads) = self.pending_threads.remove(&discord.channel_id) {
@@ -1223,11 +1262,11 @@ impl Discord {
 }
 
 async fn run_gateway(token: String, tx: mpsc::Sender<GatewayEvent>) {
-    let mut shard = Shard::new(ShardId::ONE, token.clone(), Intents::all());
+    let mut shard = Shard::new(ShardId::ONE, token.clone(), GATEWAY_INTENTS);
     let mut reconnect_delay = RECONNECT_MIN_DELAY;
 
     loop {
-        while let Some(item) = shard.next_event(EventTypeFlags::all()).await {
+        while let Some(item) = shard.next_event(GATEWAY_EVENT_TYPES).await {
             reconnect_delay = RECONNECT_MIN_DELAY;
             match item {
                 Ok(event) => {
@@ -1247,7 +1286,7 @@ async fn run_gateway(token: String, tx: mpsc::Sender<GatewayEvent>) {
         tokio::time::sleep(reconnect_delay).await;
         reconnect_delay = (reconnect_delay * 2).min(RECONNECT_MAX_DELAY);
 
-        let mut config = ConfigBuilder::new(token.clone(), Intents::all());
+        let mut config = ConfigBuilder::new(token.clone(), GATEWAY_INTENTS);
         if let (Some(session), Some(resume_url)) = (session, resume_url) {
             config = config.session(session).resume_url(resume_url);
         }

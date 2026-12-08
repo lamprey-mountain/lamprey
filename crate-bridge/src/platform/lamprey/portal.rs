@@ -110,6 +110,7 @@ impl LampreyPortal {
     }
 
     async fn backfill(&self, ly: &LampreyClient) -> Result<()> {
+        let _permit = self.handle.bridge.backfill_semaphore.acquire().await?;
         // TODO: backfill should be a task that doesn't block the portal
         // HOWEVER, the portal should bridge messages until backfilling is done
         // prefer the persisted cursor so we catch up after a reconnect

@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Duration;
 
 use common::v1::types::misc::UserIdReq;
 use common::v1::types::presence::{Activity, Presence, Status};
@@ -37,6 +38,8 @@ mod portal;
 mod presence;
 mod realm;
 
+const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
+
 pub fn spawn(bridge: BridgeHandle, config: LampreyConfig) -> PlatformHandle {
     let (tx, rx) = oneshot::channel();
     let task = tokio::spawn(Lamprey::connect(bridge, config, tx));
@@ -61,6 +64,7 @@ struct Lamprey {
     realm_handles: HashMap<RealmId, RealmHandle>,
     realm_lookup: HashMap<ChannelId, RealmId>,
     realm_data: HashMap<RealmId, Realm>,
+    thread_parents: HashMap<ChannelId, ChannelId>,
 }
 
 impl Lamprey {
@@ -73,7 +77,8 @@ impl Lamprey {
             .api_url(config.api_url.clone())
             .sync_url(config.ws_url.clone().unwrap_or(config.api_url.clone()))
             .cdn_url(config.cdn_url.clone().unwrap_or(config.api_url.clone()))
-            .token(config.token.load()?.to_string().into());
+            .token(config.token.load()?.to_string().into())
+            .without_cache();
 
         let client = client
             .presence(Presence {
@@ -102,34 +107,41 @@ impl Lamprey {
             realm_handles: HashMap::new(),
             realm_lookup: HashMap::new(),
             realm_data: HashMap::new(),
+            thread_parents: HashMap::new(),
         };
         me.start(ready_tx).await;
 
         Ok(())
     }
 
-    fn spawn_portal_task(&mut self, portal_id: PortalId, channel_id: ChannelId) {
+    fn spawn_portal_task(
+        &mut self,
+        portal_id: PortalId,
+        channel_id: ChannelId,
+        delay: Option<Duration>,
+    ) {
         let portal = self.portal_data.get(&portal_id).unwrap().clone();
         let handle = self.portal_handles.get(&portal_id).unwrap().clone();
-        let abort = self.portal_tasks.spawn(LampreyPortal::spawn(
-            portal_id,
-            portal,
-            handle,
-            self.client.http(),
-            channel_id,
-        ));
+        let http = self.client.http();
+        let abort = self.portal_tasks.spawn(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            LampreyPortal::spawn(portal_id, portal, handle, http, channel_id).await
+        });
         self.portal_aborts.insert(portal_id, abort);
     }
 
-    fn spawn_realm_task(&mut self, realm_id: RealmId) {
+    fn spawn_realm_task(&mut self, realm_id: RealmId, delay: Option<Duration>) {
         let realm = self.realm_data.get(&realm_id).unwrap().clone();
         let handle = self.realm_handles.get(&realm_id).unwrap().clone();
-        let abort = self.realm_tasks.spawn(LampreyRealm::spawn(
-            realm_id,
-            realm,
-            handle,
-            self.client.http(),
-        ));
+        let http = self.client.http();
+        let abort = self.realm_tasks.spawn(async move {
+            if let Some(delay) = delay {
+                tokio::time::sleep(delay).await;
+            }
+            LampreyRealm::spawn(realm_id, realm, handle, http).await
+        });
         self.realm_aborts.insert(realm_id, abort);
     }
 
@@ -167,8 +179,11 @@ impl Lamprey {
                                 .find(|(_, v)| v == &&portal_id)
                                 .map(|(k, _)| k)
                             {
-                                // TODO: exponential backoff? (same in discord)
-                                self.spawn_portal_task(portal_id, channel_id);
+                                self.spawn_portal_task(
+                                    portal_id,
+                                    channel_id,
+                                    Some(TASK_RESTART_DELAY),
+                                );
                             }
                         }
                         Ok((portal_id, Ok(()))) => {
@@ -187,7 +202,7 @@ impl Lamprey {
                     match result {
                         Ok((realm_id, Err(e))) => {
                             warn!(%realm_id, "realm task failed: {e:?}");
-                            self.spawn_realm_task(realm_id);
+                            self.spawn_realm_task(realm_id, Some(TASK_RESTART_DELAY));
                         }
                         Ok((realm_id, Ok(()))) => {
                             debug!(%realm_id, "realm task exited cleanly");
@@ -216,6 +231,10 @@ impl Lamprey {
                     channels, threads, ..
                 } => {
                     for channel in channels.iter().chain(threads.iter()) {
+                        if let Some(parent_id) = channel.parent_id {
+                            self.thread_parents.insert(channel.id, parent_id);
+                        }
+
                         if let Some(portal_id) = self.portal_lookup.get(&channel.id).copied() {
                             self.send_portal_event(portal_id, PortalEvent::Backfill, None);
                             continue;
@@ -266,6 +285,10 @@ impl Lamprey {
                 // events relevant to realms
                 // MessageSync::RoomUpdate { room } => todo!(),
                 MessageSync::ChannelCreate { channel } => {
+                    if let Some(parent_id) = channel.parent_id {
+                        self.thread_parents.insert(channel.id, parent_id);
+                    }
+
                     let channel_data = ChannelData::Lamprey {
                         channel: channel.clone(),
                     };
@@ -677,11 +700,7 @@ impl Lamprey {
             return Some((*portal_id, None));
         }
 
-        let parent_id = self
-            .client
-            .cache()
-            .and_then(|cache| cache.channel(*channel_id))
-            .and_then(|channel| channel.inner.load().parent_id);
+        let parent_id = self.thread_parents.get(channel_id).copied();
 
         let Some(parent_id) = parent_id else {
             debug!(%channel_id, "no portal found for channel");
@@ -725,7 +744,7 @@ impl Lamprey {
                 self.realm_handles.insert(realm.id, handle.clone());
                 self.realm_data.insert(realm.id, realm.clone());
                 if !self.realm_aborts.contains_key(&realm.id) {
-                    self.spawn_realm_task(realm.id);
+                    self.spawn_realm_task(realm.id, None);
                 }
             }
             BridgeEvent::RealmDeleted(id) => {
@@ -923,6 +942,6 @@ impl Lamprey {
         };
         self.portal_handles.insert(portal.id, handle.clone());
         self.portal_data.insert(portal.id, portal.clone());
-        self.spawn_portal_task(portal.id, channel_id);
+        self.spawn_portal_task(portal.id, channel_id, None);
     }
 }
