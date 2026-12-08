@@ -1,11 +1,12 @@
 use std::collections::HashSet;
+use std::sync::Arc;
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use common::v1::types::notifications::Notification;
 use common::v1::types::{Channel, Message, MessageSync, UserId};
 use lamprey_backend_data_postgres::MAX_ROLE_MENTION_MEMBERS;
-use tokio::sync::RwLock;
+use tokio::sync::{Notify, RwLock};
 use tracing::{info, warn};
 
 use crate::prelude::*;
@@ -20,6 +21,7 @@ pub mod push;
 pub struct ServiceNotifications {
     globals: Globals,
     vapid_keys: RwLock<Option<VapidKeys>>,
+    push_notify: Arc<Notify>,
 }
 
 #[derive(Debug, Default)]
@@ -54,6 +56,7 @@ impl ServiceNotifications {
         Self {
             globals,
             vapid_keys: RwLock::new(None),
+            push_notify: Arc::new(Notify::new()),
         }
     }
 
@@ -96,7 +99,10 @@ impl ServiceNotifications {
     }
 
     pub fn start_background_tasks(&self) {
-        tokio::spawn(Self::spawn_push_task(self.globals.clone()));
+        tokio::spawn(Self::spawn_push_task(
+            self.globals.clone(),
+            self.push_notify.clone(),
+        ));
     }
 
     // NOTE: should ServiceNotifications *really* be in charge of inserting thread members?
@@ -168,6 +174,7 @@ impl ServiceNotifications {
         let mut incr_unreads = vec![];
         let mut users_to_add_to_thread = vec![];
         let mut notifs_to_mark_pushed = vec![];
+        let mut has_push_notifs = false;
         for target in &targets {
             let (action, notification) = match calc.calculate(*target).await {
                 Ok(a) => a,
@@ -188,8 +195,9 @@ impl ServiceNotifications {
             if action.should_add_to_inbox() {
                 if let Err(err) = txn.notification_add(*target, notification.clone()).await {
                     warn!("failed to add notification: {err:?}");
-                }
-                if !action.should_push() {
+                } else if action.should_push() {
+                    has_push_notifs = true;
+                } else {
                     notifs_to_mark_pushed.push(notification.id);
                 }
             }
@@ -240,6 +248,8 @@ impl ServiceNotifications {
 
         if let Err(err) = txn.commit().await {
             warn!("failed to commit database transaction: {err:?}");
+        } else if has_push_notifs {
+            self.push_notify.notify_one();
         }
 
         if !thread_members.is_empty() {

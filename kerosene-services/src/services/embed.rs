@@ -8,7 +8,7 @@ use lamprey_unfurl::{
     DirectMediaPlugin, JsonLdPlugin, MicrodataPlugin, OpengraphPlugin, Unfurler, WikipediaPlugin,
 };
 use moka::future::Cache;
-use tokio::sync::{Mutex, broadcast};
+use tokio::sync::{Mutex, Notify, broadcast};
 use tokio::task::JoinHandle;
 use tracing::instrument::WithSubscriber;
 use tracing::{debug, error, info, warn};
@@ -22,11 +22,18 @@ use crate::types::{DbMessageUpdate, MediaLinkType, MessageRef};
 /// how long can embeds be reused for
 const MAX_EMBED_AGE: Duration = Duration::from_secs(60 * 5);
 
+/// fallback poll interval for worker 0 when idle
+const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(30);
+
+/// backoff delay after a worker error
+const ERROR_BACKOFF: Duration = Duration::from_secs(5);
+
 pub struct ServiceEmbed {
     state: Globals,
     unfurler: Arc<Unfurler>,
     cache: Cache<Url, Embed>,
     stop: broadcast::Sender<()>,
+    notify: Arc<Notify>,
     workers: Mutex<Vec<JoinHandle<()>>>,
 }
 
@@ -63,6 +70,7 @@ impl ServiceEmbed {
                 .time_to_live(MAX_EMBED_AGE)
                 .build(),
             stop: tx,
+            notify: Arc::new(Notify::new()),
             workers: Mutex::new(Vec::new()),
         }
     }
@@ -75,19 +83,52 @@ impl ServiceEmbed {
         }
         for i in 0..self.state.config().http.max_parallel_jobs {
             let state = self.state.clone();
+            let notify = self.notify.clone();
             let mut stop = self.stop.subscribe();
+            let is_primary = i == 0;
             workers_guard.push(tokio::spawn(async move {
                 info!("starting embed worker {i}");
                 loop {
-                    tokio::select! {
-                        _ = stop.recv() => {
-                            info!("stopping embed worker {i}");
-                            break;
-                        }
-                        _ = tokio::time::sleep(Duration::from_secs(1)) => {}
+                    if !matches!(stop.try_recv(), Err(broadcast::error::TryRecvError::Empty)) {
+                        info!("stopping embed worker {i}");
+                        break;
                     }
-                    if let Err(e) = Self::worker(&state).await {
-                        error!("embed worker failed: {e:?}");
+
+                    match Self::worker(&state).await {
+                        Ok(true) => {
+                            notify.notify_one();
+                            continue;
+                        }
+                        Ok(false) => {}
+                        Err(e) => {
+                            error!("embed worker failed: {e:?}");
+                            tokio::select! {
+                                _ = stop.recv() => {
+                                    info!("stopping embed worker {i}");
+                                    break;
+                                }
+                                _ = tokio::time::sleep(ERROR_BACKOFF) => continue,
+                            }
+                        }
+                    }
+
+                    if is_primary {
+                        tokio::select! {
+                            _ = stop.recv() => {
+                                info!("stopping embed worker {i}");
+                                break;
+                            }
+                            _ = notify.notified() => {}
+                            _ = tokio::time::sleep(IDLE_POLL_INTERVAL) => {}
+                        }
+                    } else {
+                        tokio::select! {
+                            _ = stop.recv() => {
+                                info!("stopping embed worker {i}");
+                                break;
+                            }
+                            _ = notify.notified() => {}
+                        }
                     }
                 }
             }));
@@ -111,11 +152,11 @@ impl ServiceEmbed {
     }
 
     #[tracing::instrument(name = "embed.worker", skip_all, err)]
-    async fn worker(state: &Globals) -> Result<()> {
+    async fn worker(state: &Globals) -> Result<bool> {
         let mut txn = state.begin().await?;
         let Some(job) = txn.url_embed_queue_claim().await? else {
             txn.rollback().await?;
-            return Ok(());
+            return Ok(false);
         };
 
         let url: Url = job.url.parse()?;
@@ -160,7 +201,7 @@ impl ServiceEmbed {
         {
             error!("failed to attach embed: {e:?}");
         }
-        Ok(())
+        Ok(true)
     }
 
     #[tracing::instrument(
@@ -199,6 +240,7 @@ impl ServiceEmbed {
         txn.url_embed_queue_insert(message_ref, user_id, url.to_string())
             .await?;
         txn.commit().await?;
+        self.notify.notify_one();
 
         Ok(())
     }

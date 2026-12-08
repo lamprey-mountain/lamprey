@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use common::v1::types::email::EmailAddr;
 use lamprey_backend_data_postgres::DbEmailQueue;
@@ -7,14 +7,22 @@ use lettre::{
     message::{Mailbox, MultiPart},
     transport::smtp::authentication::Credentials,
 };
+use tokio::sync::Notify;
 use tokio::time::sleep;
 use tracing::{error, info};
 
 use crate::prelude::*;
 
+/// fallback poll interval for worker 0 when idle
+const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(30);
+
+/// backoff delay after a worker error
+const ERROR_BACKOFF: Duration = Duration::from_secs(5);
+
 pub struct ServiceEmail {
     state: Globals,
     mailer: AsyncSmtpTransport<Tokio1Executor>,
+    notify: Arc<Notify>,
 }
 
 impl ServiceEmail {
@@ -31,7 +39,11 @@ impl ServiceEmail {
             .credentials(creds)
             .build();
 
-        Self { state, mailer }
+        Self {
+            state,
+            mailer,
+            notify: Arc::new(Notify::new()),
+        }
     }
 
     pub fn start_background_tasks(&self) {
@@ -40,7 +52,11 @@ impl ServiceEmail {
 
         for i in 0..num_workers {
             info!("Email worker {} started", i);
-            tokio::spawn(Self::worker(self.state.clone()));
+            tokio::spawn(Self::worker(
+                self.state.clone(),
+                self.notify.clone(),
+                i == 0,
+            ));
         }
     }
 
@@ -68,22 +84,31 @@ impl ServiceEmail {
         )
         .await?;
         txn.commit().await?;
+        self.notify.notify_one();
         Ok(())
     }
 
     #[tracing::instrument(name = "email.worker", skip_all)]
-    async fn worker(state: Globals) {
+    async fn worker(state: Globals, notify: Arc<Notify>, is_primary: bool) {
         loop {
             let srv = state.services();
             match srv.email.process_email_queue_item().await {
-                Ok(processed) => {
-                    if !processed {
-                        sleep(Duration::from_secs(5)).await; // No emails to process, wait
+                Ok(true) => {
+                    notify.notify_one();
+                }
+                Ok(false) => {
+                    if is_primary {
+                        tokio::select! {
+                            _ = notify.notified() => {}
+                            _ = sleep(IDLE_POLL_INTERVAL) => {}
+                        }
+                    } else {
+                        notify.notified().await;
                     }
                 }
                 Err(e) => {
                     error!("Error processing email queue item: {:?}", e);
-                    sleep(Duration::from_secs(5)).await; // Error, wait before retrying
+                    sleep(ERROR_BACKOFF).await; // Error, wait before retrying
                 }
             }
         }

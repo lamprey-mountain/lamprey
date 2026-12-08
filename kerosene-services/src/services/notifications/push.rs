@@ -1,4 +1,4 @@
-use std::time::Duration;
+use std::{sync::Arc, time::Duration};
 
 use base64::Engine;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD as B64;
@@ -11,12 +11,22 @@ use p256::pkcs8::EncodePrivateKey;
 use reqwest::StatusCode;
 use serde::Serialize;
 use time::OffsetDateTime;
+use tokio::sync::Notify;
 use tokio::task::JoinSet;
 use tracing::{error, info};
 use url::Url;
 
 use crate::prelude::*;
 use crate::services::notifications::ServiceNotifications;
+
+/// fallback poll interval for push notifications when idle
+const IDLE_POLL_INTERVAL: Duration = Duration::from_secs(30);
+
+/// backoff delay after a push worker error
+const ERROR_BACKOFF: Duration = Duration::from_secs(5);
+
+/// maximum number of unpushed notifications fetched per batch
+const PUSH_BATCH_SIZE: u32 = 50;
 
 #[derive(Clone)]
 pub struct VapidKeys {
@@ -255,35 +265,39 @@ impl ServiceNotifications {
         Ok(format!("vapid t={token}, k={}", keys.public))
     }
 
-    pub(super) async fn spawn_push_task(state: Globals) {
-        let mut interval = tokio::time::interval(Duration::from_secs(5));
+    pub(super) async fn spawn_push_task(state: Globals, notify: Arc<Notify>) {
         loop {
-            interval.tick().await;
-
             let mut data = match state.begin().await {
                 Ok(tx) => tx,
                 Err(e) => {
                     error!("failed to begin transaction: {}", e);
+                    tokio::time::sleep(ERROR_BACKOFF).await;
                     continue;
                 }
             };
 
             let srv = state.services();
 
-            let notifs = match data.notification_get_unpushed(50).await {
+            let notifs = match data.notification_get_unpushed(PUSH_BATCH_SIZE).await {
                 Ok(notifs) => notifs,
                 Err(e) => {
                     error!("failed to fetch unpushed notifications: {}", e);
+                    tokio::time::sleep(ERROR_BACKOFF).await;
                     continue;
                 }
             };
 
             if notifs.is_empty() {
                 let _ = data.rollback().await;
+                tokio::select! {
+                    _ = notify.notified() => {}
+                    _ = tokio::time::sleep(IDLE_POLL_INTERVAL) => {}
+                }
                 continue;
             }
 
-            let mut pushed_ids = Vec::new();
+            let total = notifs.len();
+            let mut pushed_ids = Vec::with_capacity(total);
             for (user_id, notif) in notifs {
                 let id = notif.id;
                 match srv.notifications.push(user_id, notif.into()).await {
@@ -292,12 +306,22 @@ impl ServiceNotifications {
                 }
             }
 
-            if let Err(e) = data.notification_set_pushed(&pushed_ids).await {
-                error!("failed to mark notifications as pushed: {}", e);
+            if !pushed_ids.is_empty() {
+                if let Err(e) = data.notification_set_pushed(&pushed_ids).await {
+                    error!("failed to mark notifications as pushed: {}", e);
+                    tokio::time::sleep(ERROR_BACKOFF).await;
+                    continue;
+                }
             }
 
             if let Err(e) = data.commit().await {
                 error!("failed to commit transaction: {}", e);
+                tokio::time::sleep(ERROR_BACKOFF).await;
+                continue;
+            }
+
+            if pushed_ids.len() < total {
+                tokio::time::sleep(ERROR_BACKOFF).await;
             }
         }
     }
