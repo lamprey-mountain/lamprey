@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::result::Result as StdResult;
 use std::{
     sync::{
@@ -25,7 +26,7 @@ use tokio::sync::{broadcast, oneshot};
 use tracing::error;
 
 use crate::{
-    Error, ExecutionHandle, Executor, Result,
+    Error, ExecutionHandle, Executor, RedexSnapshot, Result,
     engine::{ExecutionEvent, ScriptExtracted},
     javascript::{
         glue::register::ScriptRegistry,
@@ -43,21 +44,22 @@ pub struct JsManager {
     /// limits per execution
     limits: Limits,
 
-    // TODO: precompiled script cache
-    scripts: DashMap<RedexId, Arc<JsCompiledScript>>,
+    /// compiled entrypoint bytecode and frozen snapshot files keyed by deploy_id
+    deploys: DashMap<DeployId, Arc<JsCompiledDeploy>>,
 }
 
-/// a single script loaded in memory
-pub struct JsCompiledScript {
+/// a single compiled deploy loaded in memory
+pub struct JsCompiledDeploy {
     redex_id: RedexId,
     deploy_id: DeployId,
+    files: Arc<HashMap<String, Vec<u8>>>,
     bytecode: Vec<u8>,
 }
 
 /// state for javascript execution
 pub struct JsExecutor {
     limits: Limits,
-    script: Arc<JsCompiledScript>,
+    script: Arc<JsCompiledDeploy>,
     // replay: Replay,
 }
 
@@ -84,25 +86,56 @@ impl JsManager {
     pub fn new(limits: Limits) -> Self {
         Self {
             limits,
-            scripts: DashMap::new(),
+            deploys: DashMap::new(),
         }
     }
 
-    /// load a js script
+    /// evict a single deploy from the bytecode cache
+    pub fn unload_deploy(&self, deploy_id: DeployId) {
+        self.deploys.remove(&deploy_id);
+    }
+
+    /// evict all deploys belonging to a redex from the bytecode cache
+    pub fn unload_redex(&self, redex_id: RedexId) {
+        self.deploys.retain(|_, v| v.redex_id != redex_id);
+    }
+
+    /// load a js redex snapshot (reusing cached bytecode if `deploy_id` is already compiled)
     pub async fn load(
         &self,
-        script_id: RedexId,
+        redex_id: RedexId,
         deploy_id: DeployId,
-        module_name: &str,
-        module_source: &str,
+        snapshot: RedexSnapshot,
     ) -> Result<JsExecutor> {
+        if let Some(cached) = self.deploys.get(&deploy_id) {
+            return Ok(JsExecutor {
+                limits: self.limits.clone(),
+                script: Arc::clone(cached.value()),
+            });
+        }
+
+        let entrypoint_path = snapshot.entrypoint_path().ok_or_else(|| {
+            Error::MissingEntrypoint(format!("entrypoint inode {} not found", snapshot.entrypoint))
+        })?;
+        let entrypoint_bytes = snapshot.entrypoint_bytes().ok_or_else(|| {
+            Error::MissingEntrypoint(format!(
+                "entrypoint {} has no file content",
+                entrypoint_path
+            ))
+        })?;
+        let entrypoint_source = std::str::from_utf8(entrypoint_bytes)?;
+        let files = Arc::new(snapshot.files_by_path());
+
         // TODO: deduplicate runtime setup code
         let rt = rquickjs::AsyncRuntime::new()?;
 
         rt.set_memory_limit(self.limits.max_memory).await;
         rt.set_max_stack_size(512 * 1024).await;
-        rt.set_loader(ModuleResolver::new(), ModuleLoader::new())
-            .await;
+        rt.set_loader(
+            ModuleResolver::new(Arc::clone(&files)),
+            ModuleLoader::new(Arc::clone(&files)),
+        )
+        .await;
 
         let start_time_wall = Instant::now();
         let start_time_process = ProcessTime::now();
@@ -122,24 +155,25 @@ impl JsManager {
         })))
         .await;
 
-        // TODO: try to reuse cache
         let context = rquickjs::AsyncContext::full(&rt).await?;
         let bytecode = context
-            .with(|ctx: Ctx<'_>| {
-                let module = rquickjs::Module::declare(ctx.clone(), module_name, module_source)?;
+            .with(|ctx: Ctx<'_>| -> Result<Vec<u8>> {
+                let module =
+                    rquickjs::Module::declare(ctx.clone(), entrypoint_path.as_str(), entrypoint_source)
+                        .map_err(|err| js_error(&ctx, err))?;
                 let opts = rquickjs::WriteOptions::default();
-                let bytes = module.write(opts)?;
-                rquickjs::Result::Ok(bytes)
+                let bytes = module.write(opts).map_err(|err| js_error(&ctx, err))?;
+                Ok(bytes)
             })
             .await?;
 
-        let script = Arc::new(JsCompiledScript {
-            redex_id: script_id,
+        let script = Arc::new(JsCompiledDeploy {
+            redex_id,
             deploy_id,
+            files,
             bytecode,
         });
-        self.scripts.insert(script_id, Arc::clone(&script));
-        // TODO: cleanup cache
+        self.deploys.insert(deploy_id, Arc::clone(&script));
 
         Ok(JsExecutor {
             limits: self.limits.clone(),
@@ -155,8 +189,11 @@ impl Executor for JsExecutor {
         let rt = rquickjs::AsyncRuntime::new()?;
         rt.set_memory_limit(self.limits.max_memory).await;
         rt.set_max_stack_size(512 * 1024).await;
-        rt.set_loader(ModuleResolver::new(), ModuleLoader::new())
-            .await;
+        rt.set_loader(
+            ModuleResolver::new(Arc::clone(&self.script.files)),
+            ModuleLoader::new(Arc::clone(&self.script.files)),
+        )
+        .await;
 
         let stop_signal = Arc::new(AtomicBool::new(false));
         let stop_signal_clone = stop_signal.clone();
@@ -298,7 +335,7 @@ async fn exec_inner(
     script_id: RedexId,
     input: EvalInput,
     events_sender: broadcast::Sender<Arc<ExecutionEvent>>,
-    script: Arc<JsCompiledScript>,
+    script: Arc<JsCompiledDeploy>,
     deadline: Instant,
 ) -> Result<ScriptExtracted> {
     let (result_tx, mut result_rx) = oneshot::channel::<Result<ScriptExtracted>>();

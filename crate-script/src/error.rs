@@ -31,6 +31,12 @@ pub enum Error {
     #[error("runtime error: {message}")]
     RuntimeError { message: String, stack: String },
 
+    #[error("missing entrypoint: {0}")]
+    MissingEntrypoint(String),
+
+    #[error("invalid utf-8 in script source: {0}")]
+    InvalidUtf8(#[from] std::str::Utf8Error),
+
     #[error("{0}")]
     Api(RedexError),
 

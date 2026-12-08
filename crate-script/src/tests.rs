@@ -1,19 +1,24 @@
 use bytes::Bytes;
 use common::{
     v1::types::redex::{EvalInput, EvalStatus},
-    v2::types::{EvalId, RedexId, RedexVerId, UserId},
+    v2::types::{DeployId, EvalId, FileId, RedexId, UserId},
 };
 
-use crate::{Engine, ExecutionHandle, Limits, engine::ExecutionEvent};
+use crate::{
+    Engine, Limits, RedexSnapshot, RedexSnapshotFile, Result,
+    engine::ExecutionEvent,
+};
 
-/// spawn an eval and collect the logs and response it emits until it stops
-async fn run(script: &str, input: EvalInput) -> (Vec<String>, Option<http::Response<Bytes>>) {
+/// spawn an eval from a snapshot and collect logs + optional http response
+async fn run_snapshot(
+    snapshot: RedexSnapshot,
+    input: EvalInput,
+) -> Result<(Vec<String>, Option<http::Response<Bytes>>)> {
     let engine = Engine::new(Limits::strict()).unwrap();
     let exec = engine
-        .load_js(RedexId::new(), RedexVerId::new(), "test-module", script)
-        .await
-        .unwrap();
-    let mut handle = exec.spawn(input, EvalId::new()).await.unwrap();
+        .load_js(RedexId::new(), DeployId::new(), snapshot)
+        .await?;
+    let mut handle = exec.spawn(input, EvalId::new()).await?;
 
     let mut logs = vec![];
     let mut response = None;
@@ -31,10 +36,15 @@ async fn run(script: &str, input: EvalInput) -> (Vec<String>, Option<http::Respo
         }
     }
 
-    // NOTE: this panics if the eval crashed
-    handle.done().await.unwrap();
+    handle.done().await?;
+    Ok((logs, response))
+}
 
-    (logs, response)
+/// spawn an eval for a single-file script (panics on error)
+async fn run(script: &str, input: EvalInput) -> (Vec<String>, Option<http::Response<Bytes>>) {
+    run_snapshot(RedexSnapshot::single_file("index.js", script.as_bytes()), input)
+        .await
+        .unwrap()
 }
 
 #[tokio::test]
@@ -105,4 +115,281 @@ async fn settles_async_http_handler() {
     let response = response.expect("handler should have responded");
     assert_eq!(response.status(), 201);
     assert_eq!(response.body().as_ref(), b"got POST");
+}
+
+#[tokio::test]
+async fn imports_relative_sibling_and_subdirectory() {
+    let entry_id = FileId::new();
+    let lib_dir_id = FileId::new();
+    let math_id = FileId::new();
+    let consts_id = FileId::new();
+
+    let snapshot = RedexSnapshot {
+        entrypoint: entry_id,
+        files: vec![
+            RedexSnapshotFile {
+                id: entry_id,
+                parent_id: None,
+                name: "index.js".to_string(),
+                content: Some(
+                    br#"
+                        import { doubleBase } from "./lib/math.js";
+                        log.info(`result=${doubleBase()}`);
+                        export const name = "multi-file";
+                    "#
+                    .to_vec(),
+                ),
+            },
+            RedexSnapshotFile {
+                id: lib_dir_id,
+                parent_id: None,
+                name: "lib".to_string(),
+                content: None,
+            },
+            RedexSnapshotFile {
+                id: math_id,
+                parent_id: Some(lib_dir_id),
+                name: "math.js".to_string(),
+                content: Some(
+                    br#"
+                        import { BASE } from "../constants.js";
+                        export function doubleBase() { return BASE * 2; }
+                    "#
+                    .to_vec(),
+                ),
+            },
+            RedexSnapshotFile {
+                id: consts_id,
+                parent_id: None,
+                name: "constants.js".to_string(),
+                content: Some(b"export const BASE = 21;".to_vec()),
+            },
+        ],
+    };
+
+    let (logs, _) = run_snapshot(snapshot, EvalInput::Extraction).await.unwrap();
+    assert_eq!(logs, ["result=42"]);
+}
+
+#[tokio::test]
+async fn imports_hierarchical_file_children() {
+    let entry_id = FileId::new();
+    let foo_id = FileId::new();
+    let bar_id = FileId::new();
+    let shared_id = FileId::new();
+
+    let snapshot = RedexSnapshot {
+        entrypoint: entry_id,
+        files: vec![
+            RedexSnapshotFile {
+                id: entry_id,
+                parent_id: None,
+                name: "index.js".to_string(),
+                content: Some(
+                    br#"
+                        import { msg } from "./index.js/foo.js";
+                        log.info(msg);
+                        export const name = "nested-children";
+                    "#
+                    .to_vec(),
+                ),
+            },
+            RedexSnapshotFile {
+                id: foo_id,
+                parent_id: Some(entry_id),
+                name: "foo.js".to_string(),
+                content: Some(
+                    br#"
+                        import { suffix } from "./bar.js";
+                        import { prefix } from "../shared.js";
+                        export const msg = `${prefix}:${suffix}`;
+                    "#
+                    .to_vec(),
+                ),
+            },
+            RedexSnapshotFile {
+                id: bar_id,
+                parent_id: Some(entry_id),
+                name: "bar.js".to_string(),
+                content: Some(b"export const suffix = 'child';".to_vec()),
+            },
+            RedexSnapshotFile {
+                id: shared_id,
+                parent_id: None,
+                name: "shared.js".to_string(),
+                content: Some(b"export const prefix = 'root';".to_vec()),
+            },
+        ],
+    };
+
+    let (logs, _) = run_snapshot(snapshot, EvalInput::Extraction).await.unwrap();
+    assert_eq!(logs, ["root:child"]);
+}
+
+#[tokio::test]
+async fn rejects_path_escape_above_root() {
+    let snapshot = RedexSnapshot::single_file(
+        "index.js",
+        br#"
+            import { x } from "../escape.js";
+            log.info(String(x));
+        "#,
+    );
+
+    assert!(run_snapshot(snapshot, EvalInput::Extraction).await.is_err());
+}
+
+#[tokio::test]
+async fn requires_exact_filename() {
+    let entry_id = FileId::new();
+    let helper_id = FileId::new();
+
+    let snapshot = RedexSnapshot {
+        entrypoint: entry_id,
+        files: vec![
+            RedexSnapshotFile {
+                id: entry_id,
+                parent_id: None,
+                name: "index.js".to_string(),
+                content: Some(b"import { x } from './helper'; log.info(String(x));".to_vec()),
+            },
+            RedexSnapshotFile {
+                id: helper_id,
+                parent_id: None,
+                name: "helper.js".to_string(),
+                content: Some(b"export const x = 1;".to_vec()),
+            },
+        ],
+    };
+
+    assert!(run_snapshot(snapshot, EvalInput::Extraction).await.is_err());
+}
+
+#[tokio::test]
+async fn rejects_redex_scheme_import() {
+    let snapshot = RedexSnapshot::single_file(
+        "index.js",
+        br#"
+            import { foo } from "redex:00000000-0000-0000-0000-000000000000";
+            log.info(String(foo));
+        "#,
+    );
+
+    assert!(run_snapshot(snapshot, EvalInput::Extraction).await.is_err());
+}
+
+#[tokio::test]
+async fn rejects_binary_module_import() {
+    let entry_id = FileId::new();
+    let bin_id = FileId::new();
+
+    let snapshot = RedexSnapshot {
+        entrypoint: entry_id,
+        files: vec![
+            RedexSnapshotFile {
+                id: entry_id,
+                parent_id: None,
+                name: "index.js".to_string(),
+                content: Some(b"import './asset.bin';".to_vec()),
+            },
+            RedexSnapshotFile {
+                id: bin_id,
+                parent_id: None,
+                name: "asset.bin".to_string(),
+                content: Some(vec![0xff, 0xfe, 0x00, 0x01]),
+            },
+        ],
+    };
+
+    assert!(run_snapshot(snapshot, EvalInput::Extraction).await.is_err());
+}
+
+#[tokio::test]
+async fn supports_circular_esm_imports() {
+    let entry_id = FileId::new();
+    let b_id = FileId::new();
+
+    let snapshot = RedexSnapshot {
+        entrypoint: entry_id,
+        files: vec![
+            RedexSnapshotFile {
+                id: entry_id,
+                parent_id: None,
+                name: "a.js".to_string(),
+                content: Some(
+                    br#"
+                        import { getFromB } from "./b.js";
+                        export const A_VAL = "hello";
+                        log.info(getFromB());
+                        export const name = "circular";
+                    "#
+                    .to_vec(),
+                ),
+            },
+            RedexSnapshotFile {
+                id: b_id,
+                parent_id: None,
+                name: "b.js".to_string(),
+                content: Some(
+                    br#"
+                        import { A_VAL } from "./a.js";
+                        export function getFromB() { return `from-b:${A_VAL}`; }
+                    "#
+                    .to_vec(),
+                ),
+            },
+        ],
+    };
+
+    let (logs, _) = run_snapshot(snapshot, EvalInput::Extraction).await.unwrap();
+    assert_eq!(logs, ["from-b:hello"]);
+}
+
+#[tokio::test]
+async fn caches_and_unloads_by_deploy_id() {
+    let engine = Engine::new(Limits::strict()).unwrap();
+    let redex_id = RedexId::new();
+    let deploy_id = DeployId::new();
+
+    let snap_v1 = RedexSnapshot::single_file("index.js", b"export const name = 'v1';");
+    let snap_v2 = RedexSnapshot::single_file("index.js", b"export const name = 'v2';");
+
+    let exec1 = engine.load_js(redex_id, deploy_id, snap_v1).await.unwrap();
+    let ext1 = exec1
+        .spawn(EvalInput::Extraction, EvalId::new())
+        .await
+        .unwrap()
+        .done()
+        .await
+        .unwrap();
+    assert_eq!(ext1.metadata.name, "v1");
+
+    // Same deploy_id hits cache and returns v1 even if different snapshot passed
+    let exec_cached = engine
+        .load_js(redex_id, deploy_id, snap_v2.clone())
+        .await
+        .unwrap();
+    let ext_cached = exec_cached
+        .spawn(EvalInput::Extraction, EvalId::new())
+        .await
+        .unwrap()
+        .done()
+        .await
+        .unwrap();
+    assert_eq!(ext_cached.metadata.name, "v1");
+
+    // After unloading deploy, reload compiles v2
+    engine.unload_deploy(deploy_id);
+    let exec2 = engine.load_js(redex_id, deploy_id, snap_v2).await.unwrap();
+    let ext2 = exec2
+        .spawn(EvalInput::Extraction, EvalId::new())
+        .await
+        .unwrap()
+        .done()
+        .await
+        .unwrap();
+    assert_eq!(ext2.metadata.name, "v2");
+
+    // Unload by redex_id also clears cache
+    engine.unload_redex(redex_id);
 }

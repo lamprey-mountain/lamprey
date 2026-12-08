@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use crate::{
-    Error, ExecutionHandle, Executor, Limits, Result,
+    Error, ExecutionHandle, Executor, Limits, RedexSnapshot, Result,
     engine::{ExecutionEvent, ScriptExtracted},
 };
 use async_trait::async_trait;
@@ -75,14 +75,16 @@ impl WasmManager {
         Ok(Self { limits, engine })
     }
 
-    /// load a wasm script
+    /// load a wasm script from a frozen snapshot
     pub async fn load(
         &self,
         redex_id: RedexId,
         deploy_id: DeployId,
-        _module_name: &str,
-        module_bytes: &[u8],
+        snapshot: RedexSnapshot,
     ) -> Result<WasmExecutor> {
+        let module_bytes = snapshot.entrypoint_bytes().ok_or_else(|| {
+            Error::MissingEntrypoint(format!("entrypoint inode {} not found", snapshot.entrypoint))
+        })?;
         let component = Component::new(&self.engine, module_bytes)?;
         let mut linker = Linker::new(&self.engine);
 
