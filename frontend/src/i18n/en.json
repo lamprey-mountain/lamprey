@@ -721,5 +721,71 @@
 			"set_field": "set {{field}} to {{value}}",
 			"removed_field": "removed {{field}}"
 		}
+	},
+	"palette": {
+		"placeholder": "lets go somewhere",
+		"no_results": "no results",
+		"dm": "dm",
+		"message_in": "message in {{name}}",
+		"search_for": "search for \"{{query}}\"",
+		"links": {
+			"home": "home",
+			"inbox": "inbox",
+			"friends": "friends",
+			"settings": "settings"
+		},
+		"sections": {
+			"recent_channels": "recent channels",
+			"has_draft": "has draft",
+			"recent_mentions": "recent mentions",
+			"unread": "unread"
+		},
+		"help": {
+			"search": "type to search channels and rooms",
+			"paste_link": "paste a link to jump somewhere",
+			"dms": "dms and groups",
+			"channels": "room channels",
+			"rooms": "rooms",
+			"voice": "voice and broadcast channels",
+			"threads": "active threads",
+			"help": "this help"
+		},
+		"filters": {
+			"dms": {
+				"section": "dms",
+				"hint": "dms",
+				"label": "dms",
+				"description": "direct messages and group dms"
+			},
+			"channels": {
+				"section": "text channels",
+				"hint": "channels",
+				"label": "text channels",
+				"description": "room channels, excluding threads"
+			},
+			"rooms": {
+				"section": "rooms",
+				"hint": "rooms",
+				"label": "rooms",
+				"description": "all rooms you've joined"
+			},
+			"voice": {
+				"section": "voice channels",
+				"hint": "voice",
+				"label": "voice",
+				"description": "voice and broadcast channels"
+			},
+			"threads": {
+				"section": "threads",
+				"hint": "threads",
+				"label": "threads",
+				"description": "active public and private threads"
+			},
+			"help": {
+				"hint": "help",
+				"label": "help",
+				"description": "palette shortcuts and tips"
+			}
+		}
 	}
 }
