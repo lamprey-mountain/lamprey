@@ -30,10 +30,18 @@ pub struct BackendHandle {
 }
 
 impl BackendConnection {
+    /// prepare a backend connection and its handle without dialing yet
+    ///
+    /// callers should subscribe to [`BackendHandle::subscribe`] and initialize shards before
+    /// calling [`Self::spawn`] so initial backend commands are not dropped.
     // PERF: take &Config, only clone whats needed, store necessary config in BackendConnection struct
-    pub async fn connect(config: Config) -> Result<BackendHandle> {
+    pub fn new(config: Config) -> Result<(Self, BackendHandle)> {
+        if config.voice.is_none() {
+            return Err(Error::Config("voice config required".into()));
+        }
+
         let (event_tx, event_rx) = mpsc::unbounded_channel::<SfuEvent>();
-        let (command_broadcast, _) = broadcast::channel(100);
+        let (command_broadcast, _) = broadcast::channel(1024);
 
         let me = Self {
             config,
@@ -46,8 +54,17 @@ impl BackendConnection {
             command_broadcast,
         };
 
-        tokio::spawn(me.run());
+        Ok((me, handle))
+    }
 
+    /// spawn the background reconnect loop for this backend connection
+    pub fn spawn(self) -> tokio::task::JoinHandle<()> {
+        tokio::spawn(self.run())
+    }
+
+    pub async fn connect(config: Config) -> Result<BackendHandle> {
+        let (me, handle) = Self::new(config)?;
+        me.spawn();
         Ok(handle)
     }
 
@@ -135,7 +152,7 @@ impl BackendHandle {
             .map_err(|e| Error::Channel(format!("Failed to queue event: {e}")))
     }
 
-    pub fn subscribe(&self) -> impl Stream<Item = SfuCommand> + 'static {
+    pub fn subscribe(&self) -> impl Stream<Item = SfuCommand> + Send + 'static {
         BroadcastStream::new(self.command_broadcast.subscribe())
             .filter_map(|r| async move { r.ok() })
     }
