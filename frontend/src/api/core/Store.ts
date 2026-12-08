@@ -483,9 +483,10 @@ export class RootStore {
 			if (!channel) {
 				// dms aren't part of a room's channel list, so refetch the list
 				// to pick up new dm channels (e.g. the recipient of a new dm)
-				if (!m.room_id) void this.dms.refresh();
+				if (!m.room_id && !m.ephemeral) void this.dms.refresh();
 			} else {
 				const isDmOrGdm = channel.type === "Dm" || channel.type === "Gdm";
+				const unhideDm = isDmOrGdm && !m.ephemeral;
 				if (isOwnMessage) {
 					const updated: ChannelReadState = {
 						...channel,
@@ -495,7 +496,7 @@ export class RootStore {
 						last_version_id: m.latest_version.version_id,
 						last_read_id: m.latest_version.version_id,
 						is_unread: false,
-						hidden: isDmOrGdm ? false : channel.hidden,
+						hidden: unhideDm ? false : channel.hidden,
 					};
 					this.channels.cache.set(m.channel_id, updated);
 					if (isDmOrGdm) this.dms.upsert(updated);
@@ -513,7 +514,7 @@ export class RootStore {
 								? (channel.mention_count ?? 0) + 1
 								: channel.mention_count,
 						// a new message makes the dm/gdm visible again
-						hidden: isDmOrGdm ? false : channel.hidden,
+						hidden: unhideDm ? false : channel.hidden,
 					};
 					this.channels.cache.set(m.channel_id, updated);
 					if (isDmOrGdm) this.dms.upsert(updated);
