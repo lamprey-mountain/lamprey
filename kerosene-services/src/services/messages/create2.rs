@@ -677,10 +677,11 @@ impl ServiceMessages {
             }
         }
 
-        let unhidden_users = if matches!(
-            channel.ty,
-            common::v1::types::ChannelType::Dm | common::v1::types::ChannelType::Gdm
-        ) {
+        let unhidden_users = if !ephemeral
+            && matches!(
+                channel.ty,
+                common::v1::types::ChannelType::Dm | common::v1::types::ChannelType::Gdm
+            ) {
             txn.dm_unhide(channel.id).await?
         } else {
             Vec::new()

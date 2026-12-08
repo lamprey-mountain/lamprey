@@ -292,6 +292,7 @@ impl ServiceChannels {
 
     pub async fn invalidate(&self, thread_id: ChannelId) {
         self.cache.invalidate(&thread_id).await;
+        self.cache_recipients.invalidate(&thread_id).await;
         self.read_metadata.invalidate(&thread_id).await;
         self.cache_private
             .invalidate_entries_if(move |(t, _), _| *t == thread_id)

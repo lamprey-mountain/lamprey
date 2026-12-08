@@ -98,12 +98,14 @@ pub async fn member_add(
     perms.needs_unlocked();
     perms.check()?;
 
+    let mut is_joining_gdm = false;
     if thread.ty == ChannelType::Gdm {
         let mut data = globals.begin_read().await.cast_internal()?;
         let is_joining = data
             .thread_member_get(body.thread_id, target_user_id)
             .await
             .is_err();
+        is_joining_gdm = is_joining;
 
         if is_joining {
             let count = data
@@ -165,11 +167,14 @@ pub async fn member_add(
             .message_get(body.thread_id, message_id)
             .await
             .cast_internal()?;
-        let unhidden_users = if thread.ty == ChannelType::Gdm {
+        let mut unhidden_users = if thread.ty == ChannelType::Gdm {
             data.dm_unhide(body.thread_id).await.cast_internal()?
         } else {
             Vec::new()
         };
+        if is_joining_gdm && !unhidden_users.contains(&target_user_id) {
+            unhidden_users.push(target_user_id);
+        }
         data.commit().await.cast_internal()?;
 
         srv.channels.invalidate(body.thread_id).await;
@@ -219,8 +224,8 @@ pub async fn member_add(
         };
         data.commit().await.cast_internal()?;
 
-        if unhidden {
-            srv.channels.invalidate(body.thread_id).await;
+        srv.channels.invalidate(body.thread_id).await;
+        if unhidden || is_joining_gdm {
             let chan = srv
                 .channels
                 .get(body.thread_id, None)
@@ -296,6 +301,11 @@ pub async fn member_delete(
     data.thread_member_leave(body.thread_id, target_user_id)
         .await
         .cast_internal()?;
+    if thread.ty == ChannelType::Gdm {
+        data.dm_set_hidden(target_user_id, body.thread_id, true)
+            .await
+            .cast_internal()?;
+    }
 
     if target_user_id != user.id {
         let message_id = data
@@ -342,6 +352,7 @@ pub async fn member_delete(
         }
     } else {
         data.commit().await.cast_internal()?;
+        srv.channels.invalidate(body.thread_id).await;
     }
 
     srv.perms

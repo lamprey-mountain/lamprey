@@ -522,12 +522,13 @@ async fn invite_use(
             perms.needs(Permission::RoomJoin);
             perms.check()?;
 
+            let is_joining = d.thread_member_get(channel.id, auth.user.id).await.is_err();
             d.thread_member_put(channel.id, auth.user.id, Default::default())
                 .await?;
             let unhidden = d.dm_set_hidden(auth.user.id, channel.id, false).await?;
             let member = d.thread_member_get(channel.id, auth.user.id).await?;
-            if unhidden {
-                srv.channels.invalidate(channel.id).await;
+            srv.channels.invalidate(channel.id).await;
+            if unhidden || is_joining {
                 let chan = srv.channels.get(channel.id, Some(auth.user.id)).await?;
                 s.broadcast_user(
                     auth.user.id,
