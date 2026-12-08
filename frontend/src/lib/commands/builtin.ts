@@ -451,7 +451,7 @@ function voiceCommands(_ctx: ChatCtx, api: Api): Command[] {
 					.description("A user or voice/broadcast/DM/GDM channel")
 					.autocomplete(
 						{ type: "channel", channelTypes: [...VOICE_CHANNEL_TYPES] },
-						"user",
+						{ type: "user", inVoice: true },
 					)
 					.required(),
 			)
@@ -513,6 +513,25 @@ function voiceCommands(_ctx: ChatCtx, api: Api): Command[] {
 				if (matched) {
 					await ctx.voice.selectChannel(matched.id);
 				}
+			}),
+
+		command("gommage")
+			.description("Disconnect all users from your current voice channel")
+			.option("string", (b) =>
+				b.name("reason").description("The reason for disconnecting everyone"),
+			)
+			.requires((b) => b.permission("VoiceMove"))
+			.executes(async (ctx) => {
+				const channelId =
+					api.voiceState?.channel_id ??
+					(isVoiceChannel(ctx.channel.type) ? ctx.channel.id : undefined);
+				if (!channelId) return;
+
+				const reason = ctx.args.reason;
+				await api.client.http.DELETE("/api/v1/voice/{channel_id}/member", {
+					params: { path: { channel_id: channelId } },
+					headers: reason ? { "X-Reason": reason } : {},
+				});
 			}),
 	];
 }

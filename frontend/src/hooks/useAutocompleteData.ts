@@ -157,10 +157,17 @@ export const useAutocompleteData = () => {
 		if (kind.type === "mention" || kind.type === "commandArg") {
 			const sources =
 				kind.type === "commandArg" ? kind.option.autocomplete : [];
-			const needUsers = kind.type === "mention" || sources.includes("user");
+			const needUsers =
+				kind.type === "mention" ||
+				sources.some(
+					(s) =>
+						s === "user" ||
+						(typeof s === "object" && s.type === "user" && !s.inVoice),
+				);
 			const needRoles = kind.type === "mention" || sources.includes("role");
 			const channelSources = sources.filter(
-				(s) => s === "channel" || (typeof s === "object" && s.type === "channel"),
+				(s) =>
+					s === "channel" || (typeof s === "object" && s.type === "channel"),
 			);
 			const needChannels = channelSources.length > 0;
 
@@ -364,8 +371,19 @@ export const useAutocompleteData = () => {
 			const combined: AutocompleteSearchResult[] = [];
 
 			for (const source of kind.option.autocomplete) {
-				if (source === "user") {
-					const results = go(query, allUsers(), {
+				if (
+					source === "user" ||
+					(typeof source === "object" && source.type === "user")
+				) {
+					const inVoice = typeof source === "object" && source.inVoice;
+					const users = inVoice
+						? [...api.voiceStates.keys()].map(
+								(userId) =>
+									api.users.cache.get(userId) ??
+									({ id: userId, name: userId } as User),
+							)
+						: allUsers();
+					const results = go(query, users, {
 						key: "name",
 						limit: 10,
 						all: true,

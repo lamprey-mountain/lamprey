@@ -13,6 +13,7 @@ export type LiteralChoice<V extends string = string> = {
 
 export type AutocompleteSource =
 	| "user"
+	| { type: "user"; inVoice?: boolean }
 	| "role"
 	| "channel"
 	| { type: "channel"; channelTypes?: ChannelType[] }

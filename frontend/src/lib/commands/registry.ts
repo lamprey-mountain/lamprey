@@ -118,7 +118,12 @@ function resolveUserArgs(
 	args: Record<string, unknown>,
 ) {
 	for (const opt of options) {
-		if (opt.kind !== "user" && !opt.autocomplete.includes("user")) continue;
+		const hasUserSource =
+			opt.kind === "user" ||
+			opt.autocomplete.some(
+				(s) => s === "user" || (typeof s === "object" && s.type === "user"),
+			);
+		if (!hasUserSource) continue;
 
 		const value = args[opt.name];
 		if (typeof value !== "string" || !value) continue;
