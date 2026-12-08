@@ -98,9 +98,13 @@ impl<'de> Deserializer<'de> for Values {
         }
     }
 
+    fn deserialize_ignored_any<V: Visitor<'de>>(self, visitor: V) -> Result<V::Value, Self::Error> {
+        visitor.visit_unit()
+    }
+
     serde::forward_to_deserialize_any! {
         char str string bytes byte_buf unit unit_struct tuple tuple_struct struct
-        identifier ignored_any map
+        identifier map
     }
 
     forward_parsed_value! {
@@ -154,4 +158,27 @@ pub fn from_str<T: DeserializeOwned>(input: &str) -> Result<T, QueryError> {
             .into_iter()
             .map(|(key, values)| (key, Values(values))),
     ))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::from_str;
+    use crate::v1::types::repo::{BookmarkListParams, BookmarkState};
+    use crate::v1::types::{BookmarkId, PaginationDirection, PaginationQuery};
+
+    #[test]
+    fn repeated_keys_are_ignored_by_sibling_query_structs() {
+        let qs = "state=Active&state=Pinned&dir=f&limit=100";
+
+        let filter: BookmarkListParams = from_str(qs).expect("parse BookmarkListParams");
+        assert_eq!(
+            filter.state,
+            vec![BookmarkState::Active, BookmarkState::Pinned]
+        );
+
+        let pagination: PaginationQuery<BookmarkId> =
+            from_str(qs).expect("parse PaginationQuery ignoring repeated state");
+        assert_eq!(pagination.dir, Some(PaginationDirection::F));
+        assert_eq!(pagination.limit, Some(100));
+    }
 }
