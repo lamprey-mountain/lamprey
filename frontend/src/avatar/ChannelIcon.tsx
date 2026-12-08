@@ -98,6 +98,7 @@ export const ChannelIcon = (props: {
 					animate={props.animate}
 					typing={typing()}
 					extraSpacing={props.extraSpacing}
+					style={props.style}
 				/>
 			</Match>
 			<Match when={props.channel.type === "Gdm"}>

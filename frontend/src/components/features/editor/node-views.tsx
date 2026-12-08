@@ -1,8 +1,10 @@
 import type { Node } from "prosemirror-model";
 import type { NodeView, NodeViewConstructor } from "prosemirror-view";
-import { getOwner, runWithOwner, type VoidComponent } from "solid-js";
+import { getOwner, runWithOwner, Show, type VoidComponent } from "solid-js";
 import { render } from "solid-js/web";
+import { useApi } from "@/api";
 import { UnicodeEmoji } from "@/atoms/UnicodeEmoji";
+import { ChannelIcon } from "@/avatar/ChannelIcon";
 import { useMenu } from "@/contexts/menu";
 import { getEmojiHex } from "@/lib/emoji";
 import { getEmojiUrl } from "@/media/util.tsx";
@@ -61,7 +63,16 @@ export const createEditorNodeViews = () => {
 				name: n.attrs.name ?? n.attrs.channel ?? "...",
 			}),
 			(props) => {
-				return <span class="mention mention-channel">#{props.name}</span>;
+				const api = useApi();
+				const channel = () => api.channels.cache.get(props.id);
+				return (
+					<span class="mention mention-channel">
+						<Show when={channel()} fallback="#">
+							{(ch) => <ChannelIcon channel={ch()} />}
+						</Show>
+						{props.name}
+					</span>
+				);
 			},
 		),
 		mentionRole: nv(

@@ -829,6 +829,24 @@
 	&:hover {
 		background: oklch(var(--color-link-300) / 0.35);
 	}
+
+	&.mention-channel {
+		display: inline-flex;
+		align-items: center;
+		gap: 2px;
+		vertical-align: bottom;
+
+		& > .channel-icon {
+			--icon-color: currentColor;
+			flex-shrink: 0;
+		}
+
+		& > .avatar {
+			width: 1em;
+			height: 1em;
+			flex-shrink: 0;
+		}
+	}
 }
 
 .select-all {
@@ -3596,6 +3614,13 @@ button.link {
 
 		& > .icon {
 			filter: invert(0.6);
+		}
+
+		& > .avatar,
+		& > .channel-icon {
+			width: 20px;
+			height: 20px;
+			flex-shrink: 0;
 		}
 
 		& > .name {

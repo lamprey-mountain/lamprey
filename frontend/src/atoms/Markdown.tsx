@@ -16,6 +16,7 @@ import { Dynamic } from "solid-js/web";
 import { useApi } from "@/api";
 import { useCtx } from "@/app/context";
 import { UnicodeEmoji } from "@/atoms/UnicodeEmoji";
+import { ChannelIcon } from "@/avatar/ChannelIcon";
 import { useMenu, useUserPopout } from "@/contexts/mod";
 import { useNavigate } from "@/contexts/router";
 import { getEmojiHex } from "@/lib/emoji";
@@ -120,7 +121,10 @@ function ChannelMention(props: { id: string }) {
 				navigate(`/channel/${props.id}`);
 			}}
 		>
-			#{channel()?.name ?? "unknown channel"}
+			<Show when={channel()} fallback="#">
+				{(ch) => <ChannelIcon channel={ch()} />}
+			</Show>
+			{channel()?.name ?? "unknown channel"}
 		</span>
 	);
 }
