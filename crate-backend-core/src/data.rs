@@ -2,8 +2,8 @@ use async_trait::async_trait;
 use common::v1::types::ack::AckBulkItem;
 use common::v1::types::federation::Hostname;
 use common::v1::types::redex::{
-    Eval, EvalInputSummary, EvalLogEntry, EvalStatus, Redex, RedexFormat, RedexLocation,
-    RedexMetadata, RedexVersion, RedexVersionStatus,
+    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalStatus, Redex, RedexFormat, RedexHandler,
+    RedexMetadata, RedexStatus,
 };
 use common::v1::types::{
     ApplicationId, AuditLogEntry, AuditLogEntryId, AuditLogFilter, AutomodRuleId, CalendarEventId,
@@ -31,7 +31,7 @@ use common::v1::types::{
     util::Time,
     webhook::{Webhook, WebhookCreate, WebhookUpdate},
 };
-use common::v1::types::{EvalId, RedexId, RedexVerId};
+use common::v1::types::{DeployId, EvalId, RedexId, RepoId};
 use std::collections::HashMap;
 use uuid::Uuid;
 
@@ -1084,53 +1084,17 @@ pub trait DataConfigInternal {
 // TODO: rename to redex?
 #[async_trait]
 pub trait DataScript {
-    /// create a new script and script version
-    async fn script_create(&mut self, script: &Redex) -> Result<()>;
-    async fn script_update(
+    async fn script_create(
         &mut self,
-        script_id: RedexId,
-        format: RedexFormat,
-        location: RedexLocation,
-        metadata: RedexMetadata,
-    ) -> Result<()>;
-    async fn script_delete(&mut self, script_id: RedexId) -> Result<()>;
-    async fn script_version_create(
-        &mut self,
-        version_id: RedexVerId,
-        script_id: RedexId,
+        redex_id: RedexId,
+        shortname: &str,
         channel_id: ChannelId,
+        repo_id: RepoId,
+        format: RedexFormat,
         creator_id: UserId,
-        format: RedexFormat,
-        location: RedexLocation,
-        metadata: RedexMetadata,
-        cached_inputs: Option<serde_json::Value>,
     ) -> Result<()>;
-    async fn script_version_update(
-        &mut self,
-        script_id: RedexId,
-        version_id: RedexVerId,
-        format: RedexFormat,
-        location: RedexLocation,
-        metadata: RedexMetadata,
-        cached_inputs: Option<serde_json::Value>,
-    ) -> Result<()>;
-    async fn script_version_update_status(
-        &mut self,
-        script_id: RedexId,
-        version_id: RedexVerId,
-        status: RedexVersionStatus,
-    ) -> Result<()>;
-    async fn script_version_delete(
-        &mut self,
-        script_id: RedexId,
-        version_id: RedexVerId,
-    ) -> Result<()>;
-    async fn script_version_get(
-        &mut self,
-        script_id: RedexId,
-        channel_id: ChannelId,
-        version_id: RedexVerId,
-    ) -> Result<Option<RedexVersion>>;
+    async fn script_update_format(&mut self, script_id: RedexId, format: RedexFormat) -> Result<()>;
+    async fn script_delete(&mut self, script_id: RedexId) -> Result<()>;
     async fn script_get(&mut self, script_id: RedexId) -> Result<Option<Redex>>;
     async fn script_get_by_shortname(&mut self, shortname: &str) -> Result<Option<Redex>>;
     async fn script_list_by_channel(
@@ -1138,12 +1102,26 @@ pub trait DataScript {
         channel_id: ChannelId,
         pagination: PaginationQuery<RedexId>,
     ) -> Result<PaginationResponse<Redex>>;
-    async fn script_version_list_by_script(
+
+    async fn script_deploy_create(&mut self, deploy: &Deploy) -> Result<()>;
+    async fn script_deploy_update(
         &mut self,
-        channel_id: ChannelId,
+        deploy_id: DeployId,
+        status: RedexStatus,
+        metadata: RedexMetadata,
+        handlers: &[RedexHandler],
+    ) -> Result<()>;
+    async fn script_deploy_delete(&mut self, script_id: RedexId, deploy_id: DeployId) -> Result<()>;
+    async fn script_deploy_get(
+        &mut self,
         script_id: RedexId,
-        pagination: PaginationQuery<RedexVerId>,
-    ) -> Result<PaginationResponse<RedexVersion>>;
+        deploy_id: DeployId,
+    ) -> Result<Option<Deploy>>;
+    async fn script_deploy_list(
+        &mut self,
+        script_id: RedexId,
+        pagination: PaginationQuery<DeployId>,
+    ) -> Result<PaginationResponse<Deploy>>;
 
     async fn script_log_insert(&mut self, run_id: EvalId, entry: &EvalLogEntry) -> Result<()>;
     async fn script_log_list(

@@ -6,7 +6,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use common::v1::types::{
-    EvalId, RedexId, RedexVerId,
+    DeployId, EvalId, RedexId,
     redex::{
         Eval, EvalInput, EvalStatus,
         metadata::{License, RedexMetadata, Semver},
@@ -42,7 +42,7 @@ pub struct WasmExecutor {
     component: Component,
     linker: Arc<Linker<WasmState>>,
     redex_id: RedexId,
-    redex_version_id: RedexVerId,
+    deploy_id: DeployId,
     _limits: Limits,
     // script: Arc<JsCompiledScript>,
 }
@@ -79,7 +79,7 @@ impl WasmManager {
     pub async fn load(
         &self,
         redex_id: RedexId,
-        redex_version_id: RedexVerId,
+        deploy_id: DeployId,
         _module_name: &str,
         module_bytes: &[u8],
     ) -> Result<WasmExecutor> {
@@ -95,7 +95,7 @@ impl WasmManager {
             component,
             linker: Arc::new(linker),
             redex_id,
-            redex_version_id,
+            deploy_id,
             _limits: self.limits.clone(),
         })
     }
@@ -109,12 +109,12 @@ impl Executor for WasmExecutor {
         let (ext_tx, ext_rx) = oneshot::channel();
 
         let redex_id = self.redex_id;
-        let redex_version_id = self.redex_version_id;
+        let deploy_id = self.deploy_id;
         let created_at = Time::now_utc();
         let run = Arc::new(Eval {
             id: eval_id,
             redex_id,
-            redex_version_id,
+            deploy_id,
             created_at,
             stopped_at: None,
             status: EvalStatus::Creating,

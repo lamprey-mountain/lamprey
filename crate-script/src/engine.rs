@@ -1,10 +1,8 @@
 use std::sync::Arc;
 
 use async_trait::async_trait;
-#[cfg(feature = "javascript")]
-use common::v1::types::RedexVerId;
 use common::v1::types::{
-    EvalId, RedexId,
+    DeployId, EvalId, RedexId,
     redex::{Eval, EvalInput, EvalLogEntry, EvalStatus, RedexHandler, metadata::RedexMetadata},
 };
 
@@ -47,13 +45,13 @@ impl Engine {
     pub async fn load_js(
         &self,
         script_id: RedexId,
-        script_version_id: RedexVerId,
+        deploy_id: DeployId,
         module_name: &str,
         module_source: &str,
     ) -> Result<Box<dyn Executor>> {
         let exec = self
             .js
-            .load(script_id, script_version_id, module_name, module_source)
+            .load(script_id, deploy_id, module_name, module_source)
             .await?;
         Ok(Box::new(exec))
     }
@@ -62,13 +60,13 @@ impl Engine {
     pub async fn load_wasm(
         &self,
         script_id: RedexId,
-        script_version_id: RedexVerId,
+        deploy_id: DeployId,
         module_name: &str,
         module_bytes: &[u8],
     ) -> Result<Box<dyn Executor>> {
         let exec = self
             .wasm
-            .load(script_id, script_version_id, module_name, module_bytes)
+            .load(script_id, deploy_id, module_name, module_bytes)
             .await?;
         Ok(Box::new(exec))
     }

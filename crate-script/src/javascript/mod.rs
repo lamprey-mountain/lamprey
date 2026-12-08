@@ -9,7 +9,7 @@ use std::{
 
 use async_trait::async_trait;
 use common::v1::types::{
-    EvalId, RedexId, RedexVerId,
+    DeployId, EvalId, RedexId,
     redex::{
         Eval, EvalInput, EvalLogEntry, EvalLogLevel, EvalLogSource, EvalStatus, RedexHandlerType,
         metadata::{License, Semver},
@@ -50,7 +50,7 @@ pub struct JsManager {
 /// a single script loaded in memory
 pub struct JsCompiledScript {
     redex_id: RedexId,
-    redex_version_id: RedexVerId,
+    deploy_id: DeployId,
     bytecode: Vec<u8>,
 }
 
@@ -92,7 +92,7 @@ impl JsManager {
     pub async fn load(
         &self,
         script_id: RedexId,
-        script_version_id: RedexVerId,
+        deploy_id: DeployId,
         module_name: &str,
         module_source: &str,
     ) -> Result<JsExecutor> {
@@ -135,7 +135,7 @@ impl JsManager {
 
         let script = Arc::new(JsCompiledScript {
             redex_id: script_id,
-            redex_version_id: script_version_id,
+            deploy_id,
             bytecode,
         });
         self.scripts.insert(script_id, Arc::clone(&script));
@@ -190,12 +190,12 @@ impl Executor for JsExecutor {
         let (ext_send, ext_recv) = oneshot::channel();
 
         let redex_id = self.script.redex_id;
-        let redex_version_id = self.script.redex_version_id;
+        let deploy_id = self.script.deploy_id;
         let created_at = Time::now_utc();
         let run = Arc::new(Eval {
             id: eval_id,
             redex_id,
-            redex_version_id,
+            deploy_id,
             created_at,
             stopped_at: None,
             status: EvalStatus::Creating,

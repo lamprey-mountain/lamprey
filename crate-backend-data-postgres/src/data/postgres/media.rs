@@ -223,16 +223,12 @@ impl DataMedia for Postgres {
 
         let mut message_ids = Vec::new();
         let mut message_version_ids = Vec::new();
-        let mut script_ids = Vec::new();
-        let mut script_version_ids = Vec::new();
         let mut custom_emoji_ids = Vec::new();
         for link in &links {
             use crate::types::MediaLinkType as DbMediaLinkType;
             match link.link_type {
                 DbMediaLinkType::Message => message_ids.push(link.target_id),
                 DbMediaLinkType::MessageVersion => message_version_ids.push(link.target_id),
-                DbMediaLinkType::Script => script_ids.push(link.target_id),
-                DbMediaLinkType::ScriptVersion => script_version_ids.push(link.target_id),
                 DbMediaLinkType::CustomEmoji => custom_emoji_ids.push(link.target_id),
                 _ => {}
             }
@@ -266,36 +262,6 @@ impl DataMedia for Postgres {
             .await?;
             for row in rows {
                 message_version_map.insert(row.version_id, (row.message_id, row.channel_id));
-            }
-        }
-
-        let mut script_map = HashMap::new();
-        if !script_ids.is_empty() {
-            let rows = query!(
-                "SELECT id, channel_id FROM redex WHERE id = ANY($1)",
-                &script_ids
-            )
-            .fetch_all(conn.ext())
-            .await?;
-            for row in rows {
-                script_map.insert(row.id, row.channel_id);
-            }
-        }
-
-        let mut script_version_map = HashMap::new();
-        if !script_version_ids.is_empty() {
-            let rows = query!(
-                r#"
-                SELECT version_id, script_id, channel_id
-                FROM redex_version
-                WHERE version_id = ANY($1)
-                "#,
-                &script_version_ids
-            )
-            .fetch_all(conn.ext())
-            .await?;
-            for row in rows {
-                script_version_map.insert(row.version_id, (row.script_id, row.channel_id));
             }
         }
 
@@ -374,31 +340,7 @@ impl DataMedia for Postgres {
                             None
                         }
                     }
-                    DbMediaLinkType::Script => {
-                        let channel_id = parsed
-                            .channel_id
-                            .or_else(|| script_map.get(&link.target_id).copied().map(Into::into));
-                        match channel_id {
-                            Some(channel_id) => Some(MediaLinkTypeV2::Script {
-                                channel_id,
-                                script_id: link.target_id.into(),
-                            }),
-                            None => None,
-                        }
-                    }
-                    DbMediaLinkType::ScriptVersion => {
-                        if let Some((script_id, channel_id)) =
-                            script_version_map.get(&link.target_id)
-                        {
-                            Some(MediaLinkTypeV2::ScriptVersion {
-                                script_id: (*script_id).into(),
-                                channel_id: (*channel_id).into(),
-                                version_id: link.target_id.into(),
-                            })
-                        } else {
-                            None
-                        }
-                    }
+                    DbMediaLinkType::Script | DbMediaLinkType::ScriptVersion => None,
                     DbMediaLinkType::Repo => Some(MediaLinkTypeV2::Repo {
                         repo_id: link.target_id.into(),
                     }),

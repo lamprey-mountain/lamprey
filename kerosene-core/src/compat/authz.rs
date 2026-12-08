@@ -377,12 +377,6 @@ impl AuthCheck {
                             }
                             MediaLinkType::CustomEmoji { room_id, .. } => AuthCheck::Room(*room_id),
                             MediaLinkType::RoomBanner { room_id } => AuthCheck::Room(*room_id),
-                            MediaLinkType::Script { channel_id, .. } => {
-                                AuthCheck::Channel(*channel_id)
-                            }
-                            MediaLinkType::ScriptVersion { channel_id, .. } => {
-                                AuthCheck::Channel(*channel_id)
-                            }
                             MediaLinkType::Repo { .. } => {
                                 continue;
                             }
@@ -397,9 +391,6 @@ impl AuthCheck {
             MessageSync::ScriptCreate { script } => AuthCheck::Channel(script.channel_id),
             MessageSync::ScriptUpdate { script } => AuthCheck::Channel(script.channel_id),
             MessageSync::ScriptDelete { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::ScriptVersionCreate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::ScriptVersionUpdate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::ScriptVersionDelete { channel_id, .. } => AuthCheck::Channel(*channel_id),
             MessageSync::ScriptRunCreate { channel_id, .. } => AuthCheck::Channel(*channel_id),
             MessageSync::ScriptRunUpdate { channel_id, .. } => AuthCheck::Channel(*channel_id),
             MessageSync::ScriptLogCreate { channel_id, .. } => AuthCheck::Channel(*channel_id),
