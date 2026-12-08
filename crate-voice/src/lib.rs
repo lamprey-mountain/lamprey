@@ -12,11 +12,9 @@ pub mod util;
 // mod peer_old;
 // mod sfu_old;
 
-pub use server::sfu::Sfu;
-
 pub(crate) mod prelude {
     pub use crate::error::{Error, Result};
-    pub use crate::util::{CallSlot, PeerSlot, TrackSlot};
+    pub use crate::util::{CallSlot, InboundSlot, OutboundSlot, PeerSlot};
 
     pub use futures::{SinkExt, Stream, StreamExt};
     pub use std::sync::Arc;
@@ -28,3 +26,5 @@ pub(crate) mod prelude {
     };
     pub use str0m::{Event as SEvent, Input as SInput, Output as SOutput};
 }
+
+pub use server::sfu::Sfu;

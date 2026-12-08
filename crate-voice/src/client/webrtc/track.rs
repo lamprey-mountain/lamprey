@@ -42,7 +42,7 @@ pub struct Inbound {
 // formerly called Sink
 pub struct Outbound {
     pub subscriber: PeerSlot,
-    pub source: TrackSlot,
+    pub source: InboundSlot,
     pub state: TrackState,
 }
 

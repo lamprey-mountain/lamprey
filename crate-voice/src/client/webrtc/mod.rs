@@ -1,3 +1,8 @@
+pub mod datachannels;
+pub mod mapping;
+pub mod signalling;
+pub mod track;
+
 use common::v1::types::voice::internal::SfuVoiceState;
 use common::v1::types::voice::{IceCandidate, MediaKind, SessionDescription, VoiceStateUpdate};
 use common::v2::types::UserId;
@@ -15,11 +20,6 @@ use crate::{
     util::permissions::Permissions,
 };
 
-pub mod datachannels;
-pub mod mapping;
-pub mod signalling;
-pub mod track;
-
 // PERF: maybe Box some stuff? unsure how big everything is.
 /// webrtc connection state
 pub struct Webrtc {
@@ -29,6 +29,11 @@ pub struct Webrtc {
     datachannels: Datachannels,
     mapping: Mapping,
     stats: PeerStatsState,
+}
+
+pub enum PeerChange {
+    Open(OutboundSlot, MediaKind),
+    Close(SMid),
 }
 
 // TODO: figure out how big webrtc is
@@ -53,8 +58,8 @@ impl Webrtc {
         self.datachannels.handle(event, &mut self.rtc);
     }
 
-    pub fn write_media(&mut self, track: TrackSlot, media: &str0m::media::MediaData) {
-        let Some(mid) = self.mapping.lookup_mid(track) else {
+    pub fn write_media(&mut self, track: OutboundSlot, media: &str0m::media::MediaData) {
+        let Some(mid) = self.mapping.lookup_outbound_mid(track) else {
             trace!(track = ?track, "Failed to lookup mid");
             return;
         };
@@ -71,14 +76,14 @@ impl Webrtc {
         }
     }
 
-    /// request a keyframe to be generated
+    /// request a keyframe to be generated for an inbound track
     pub fn request_keyframe(
         &mut self,
-        track: TrackSlot,
+        track: InboundSlot,
         rid: Option<SRid>,
         kind: SKeyframeRequestKind,
     ) -> Result<()> {
-        let Some(mid) = self.mapping.lookup_mid(track) else {
+        let Some(mid) = self.mapping.lookup_inbound_mid(track) else {
             // NOTE: maybe return Err(Error::TrackDoesntExist)
             return Ok(());
         };
@@ -183,7 +188,7 @@ impl Webrtc {
     pub fn apply_outbound_changes(
         &mut self,
         pending: &[PeerChange],
-    ) -> Result<Option<(Vec<(TrackSlot, SMid)>, SessionDescription)>> {
+    ) -> Result<Option<(Vec<(OutboundSlot, SMid)>, SessionDescription)>> {
         let mut changes = self.rtc.sdp_api();
         let mut tracks = vec![];
         let mut new_mappings = vec![];
@@ -208,7 +213,7 @@ impl Webrtc {
         let out = match self.signalling.negotiate_if_needed(changes, mids)? {
             Some(o) => {
                 for (mid, slot) in new_mappings {
-                    self.mapping.insert(mid, slot);
+                    self.mapping.insert_outbound(mid, slot);
                 }
                 let sdp = SessionDescription(o.to_sdp_string());
                 Some((tracks, sdp))
@@ -217,9 +222,4 @@ impl Webrtc {
         };
         Ok(out)
     }
-}
-
-pub enum PeerChange {
-    Open(TrackSlot, MediaKind),
-    Close(SMid),
 }
