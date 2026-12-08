@@ -1,5 +1,4 @@
 import type {
-	Channel,
 	Client,
 	MemberListGroup,
 	MemberListOp,
@@ -314,8 +313,17 @@ export class RootStore {
 			this.rooms.delete(msg.room_id);
 		} else if (msg.type === "ChannelCreate" || msg.type === "ChannelUpdate") {
 			if ("channel" in msg) {
-				const channel = msg.channel as Channel & { parent_id?: string };
+				const channel = msg.channel as ChannelReadState & {
+					parent_id?: string;
+				};
 				this.channels.upsert(channel);
+
+				if (channel.type === "Dm" || channel.type === "Gdm") {
+					this.dms.upsert(channel);
+					if (!channel.hidden) {
+						this.dms.addToList(channel.id);
+					}
+				}
 
 				if (
 					channel.type === "ThreadPublic" ||
@@ -477,6 +485,7 @@ export class RootStore {
 				// to pick up new dm channels (e.g. the recipient of a new dm)
 				if (!m.room_id) void this.dms.refresh();
 			} else {
+				const isDmOrGdm = channel.type === "Dm" || channel.type === "Gdm";
 				if (isOwnMessage) {
 					const updated: ChannelReadState = {
 						...channel,
@@ -486,10 +495,10 @@ export class RootStore {
 						last_version_id: m.latest_version.version_id,
 						last_read_id: m.latest_version.version_id,
 						is_unread: false,
-						dm_hidden: channel.type === "Dm" ? false : channel.dm_hidden,
+						hidden: isDmOrGdm ? false : channel.hidden,
 					};
 					this.channels.cache.set(m.channel_id, updated);
-					if (updated.type === "Dm") this.dms.upsert(updated);
+					if (isDmOrGdm) this.dms.upsert(updated);
 				} else {
 					const notifs = resolveNotifs(this, channel);
 					const isMentioned = isMessageMention(this, channel, m, notifs);
@@ -503,11 +512,11 @@ export class RootStore {
 							!notifs.muted && isMentioned
 								? (channel.mention_count ?? 0) + 1
 								: channel.mention_count,
-						// a new message makes the dm visible again
-						dm_hidden: channel.type === "Dm" ? false : channel.dm_hidden,
+						// a new message makes the dm/gdm visible again
+						hidden: isDmOrGdm ? false : channel.hidden,
 					};
 					this.channels.cache.set(m.channel_id, updated);
-					if (updated.type === "Dm") this.dms.upsert(updated);
+					if (isDmOrGdm) this.dms.upsert(updated);
 				}
 			}
 		} else if (msg.type === "PassiveAck") {

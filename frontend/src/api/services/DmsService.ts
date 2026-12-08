@@ -88,7 +88,7 @@ export class DmsService extends BaseService<Channel> {
 		});
 	}
 
-	/** hide this dm from the dm list until it's shown again or a message is sent */
+	/** hide this dm or gdm from the dm list until it's shown again or a message is sent */
 	async hide(channel_id: string): Promise<void> {
 		await this.retryWithBackoff(() =>
 			this.client.http.PUT(stale("/api/v1/channel/{channel_id}/hide"), {
@@ -96,6 +96,22 @@ export class DmsService extends BaseService<Channel> {
 			}),
 		);
 		this.setHidden(channel_id, true);
+	}
+
+	/** show a hidden dm or gdm in the dm list again */
+	async show(channel_id: string): Promise<void> {
+		const data = await this.retryWithBackoff<Channel>(() =>
+			this.client.http.POST(stale("/api/v1/channel/{channel_id}/unhide"), {
+				params: { path: { channel_id } },
+			}),
+		);
+		if (data) {
+			this.upsert(data);
+			this.store.channels.upsert(data);
+			this._list?.appendId(data.id);
+		} else {
+			this.setHidden(channel_id, false);
+		}
 	}
 
 	/** show a hidden dm by (re)opening it with the other user */
@@ -107,16 +123,27 @@ export class DmsService extends BaseService<Channel> {
 		);
 		if (data) {
 			this.upsert(data);
+			this.store.channels.upsert(data);
 			this._list?.appendId(data.id);
 		}
 	}
 
+	addToList(channel_id: string) {
+		this._list?.appendId(channel_id);
+	}
+
 	private setHidden(channel_id: string, hidden: boolean) {
 		const cached = this.cache.get(channel_id);
-		if (!cached) return;
+		if (cached) {
+			const next: ChannelReadState = { ...cached, hidden };
+			this.cache.set(channel_id, next);
+		}
 
-		const next: ChannelReadState = { ...cached, dm_hidden: hidden };
-		this.cache.set(channel_id, next);
+		const channelCached = this.store.channels.cache.get(channel_id);
+		if (channelCached) {
+			const next: ChannelReadState = { ...channelCached, hidden };
+			this.store.channels.cache.set(channel_id, next);
+		}
 	}
 
 	clear() {

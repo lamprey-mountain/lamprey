@@ -329,15 +329,16 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 		const allChannelsMap = new Map<string, ChannelWithThreads>();
 
 		for (const c of channels2.listByRoom(props.room_id || null)) {
-			if (!c.deleted_at) {
-				allChannelsMap.set(c.id, c);
+			const channel: ChannelReadState = c;
+			if (!channel.deleted_at && !channel.hidden) {
+				allChannelsMap.set(channel.id, channel);
 			}
 		}
 
 		if (!props.room_id) {
 			for (const c of dms2.cache.values()) {
 				const channel: ChannelReadState = c;
-				if (!channel.deleted_at && !channel.dm_hidden) {
+				if (!channel.deleted_at && !channel.hidden) {
 					allChannelsMap.set(channel.id, channel);
 				}
 			}

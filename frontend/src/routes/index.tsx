@@ -698,20 +698,17 @@ export const RouteChannel = (
 
 	const currentUser = useCurrentUser();
 
-	// opening a dm shows it in the dm list again
+	// opening a hidden dm/gdm shows it in the dm list again
 	createEffect(
 		on(
 			() => channel()?.id,
 			() => {
 				const ch: ChannelReadState | undefined = channel();
-				if (ch?.type !== "Dm" || !ch.dm_hidden) return;
+				if ((ch?.type !== "Dm" && ch?.type !== "Gdm") || !ch.hidden) return;
 
-				const other = ch.recipients?.find((u) => u.id !== currentUser()?.id);
-				if (other) {
-					api.dms.showWithUser(other.id).catch((e) => {
-						console.error("Failed to show dm", e);
-					});
-				}
+				api.dms.show(ch.id).catch((e) => {
+					console.error("Failed to show dm", e);
+				});
 			},
 		),
 	);

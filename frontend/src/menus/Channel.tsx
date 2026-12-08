@@ -317,8 +317,10 @@ export function ChannelMenu(props: { channel_id: string }) {
 		<Menu>
 			<Item onClick={markRead}>mark as read</Item>
 			<Item onClick={copyLink}>copy link</Item>
-			<Show when={channel()?.type === "Dm"}>
-				<Item onClick={closeDm}>close dm</Item>
+			<Show when={channel()?.type === "Dm" || channel()?.type === "Gdm"}>
+				<Item onClick={closeDm}>
+					{channel()?.type === "Gdm" ? "hide group dm" : "close dm"}
+				</Item>
 			</Show>
 			<Show when={channel()}>
 				{(c) => <ChannelNotificationMenu channel={c()} />}
