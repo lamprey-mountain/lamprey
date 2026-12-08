@@ -76,7 +76,10 @@ export function getEditorText(state: EditorState): EditorText | undefined {
 			textEnd: text.length + value.length,
 			docStart,
 			docEnd: docStart + node.nodeSize,
-			mention: node.type.name === "mention",
+			mention:
+				node.type.name === "mention" ||
+				node.type.name === "mentionRole" ||
+				node.type.name === "mentionChannel",
 		});
 		text += value;
 	});

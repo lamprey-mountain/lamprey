@@ -275,6 +275,7 @@ export function createAutocompletePlugin(
 
 		const slot = getActiveSlot(args, view.state.selection.from);
 		if (!slot || slot.index !== kind.index) return false;
+		if (slot.mention) return false;
 		if (isArgTrigger(slot.query)) return false;
 
 		autocomplete.updateQuery(slot.query);
@@ -288,6 +289,7 @@ export function createAutocompletePlugin(
 
 		const slot = getActiveSlot(args, view.state.selection.from);
 		if (!slot) return false;
+		if (slot.mention) return false;
 		if (!slot.option.autocomplete.length) {
 			return false;
 		}
@@ -384,6 +386,15 @@ export function createAutocompletePlugin(
 			if (isValidTriggerChar(event.key) && event.key.length === 1) {
 				// Let the update handler process the trigger
 				return false;
+			}
+			return false;
+		}
+
+		if (autocomplete.state.items.length === 0) {
+			if (event.key === "Escape") {
+				event.preventDefault();
+				autocomplete.hide();
+				return true;
 			}
 			return false;
 		}
