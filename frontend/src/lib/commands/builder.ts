@@ -2,7 +2,13 @@ import type { ChannelType, Permission } from "ts-sdk";
 import type { Api } from "@/api";
 import { createPermissionChecker } from "@/lib/permissions/calculator";
 import type { ChannelT } from "@/types";
-import type { Args, Command, OptionDef, OptionKind } from "./types";
+import type {
+	Args,
+	AutocompleteSource,
+	Command,
+	OptionDef,
+	OptionKind,
+} from "./types";
 
 export type CommandBuilder<O extends OptionDef[]> = {
 	name(name: string): CommandBuilder<O>;
@@ -11,7 +17,13 @@ export type CommandBuilder<O extends OptionDef[]> = {
 	option<Kind extends OptionKind, B extends OptionDef>(
 		type: Kind,
 		fn: (
-			b: OptionBuilder<{ name: ""; kind: Kind; required: false }>,
+			b: OptionBuilder<{
+				name: "";
+				kind: Kind;
+				required: false;
+				autocomplete: AutocompleteSource[];
+				__literals: never;
+			}>,
 		) => OptionBuilder<B>,
 	): CommandBuilder<[...O, B]>;
 	requires(fn: (b: RequiresBuilder) => RequiresBuilder): CommandBuilder<O>;
@@ -40,6 +52,13 @@ export type OptionBuilder<Def extends OptionDef> = {
 	): OptionBuilder<Omit<Def, "name"> & { name: N }>;
 	description(desc: string): OptionBuilder<Def>;
 	required(): OptionBuilder<Omit<Def, "required"> & { required: true }>;
+	autocomplete(...sources: AutocompleteSource[]): OptionBuilder<Def>;
+	literal<V extends string>(
+		value: V,
+		description?: string,
+	): OptionBuilder<
+		Omit<Def, "__literals"> & { __literals: Def["__literals"] | V }
+	>;
 	__def: Def;
 };
 
@@ -61,6 +80,12 @@ export type RequiresBuilder = {
 	__insideRoom: boolean;
 };
 
+function defaultAutocomplete(kind: OptionKind): AutocompleteSource[] {
+	if (kind === "user") return ["user"];
+	if (kind === "duration") return ["duration"];
+	return [];
+}
+
 function createOptionBuilder<Def extends OptionDef>(
 	def: Def,
 ): OptionBuilder<Def> {
@@ -68,6 +93,19 @@ function createOptionBuilder<Def extends OptionDef>(
 		name: (name) => createOptionBuilder({ ...def, name }),
 		description: (description) => createOptionBuilder({ ...def, description }),
 		required: () => createOptionBuilder({ ...def, required: true }),
+		autocomplete: (...sources) =>
+			createOptionBuilder({
+				...def,
+				autocomplete: [...def.autocomplete, ...sources],
+			}),
+		literal: (value, description) =>
+			createOptionBuilder({
+				...def,
+				autocomplete: [
+					...def.autocomplete,
+					{ type: "literal", choices: [{ value, description }] },
+				],
+			}) as any,
 		__def: def,
 	};
 }
@@ -143,7 +181,13 @@ function createCommandBuilder<O extends OptionDef[]>(
 
 		option: (type, fn) => {
 			const built = fn(
-				createOptionBuilder({ name: "", kind: type, required: false }),
+				createOptionBuilder({
+					name: "",
+					kind: type,
+					required: false,
+					autocomplete: defaultAutocomplete(type),
+					__literals: undefined as never,
+				}),
 			);
 			return createCommandBuilder({
 				...state,
@@ -197,6 +241,7 @@ function createCommandBuilder<O extends OptionDef[]>(
 				description: o.description ?? "",
 				kind: o.kind,
 				required: o.required,
+				autocomplete: o.autocomplete,
 			})),
 			subcommands: state.subcommands,
 

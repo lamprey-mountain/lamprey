@@ -169,7 +169,9 @@ export const AutocompleteProvider: ParentComponent = (props) => {
 				kind.onSelect(item.command);
 			} else if (isCommandArgKind(kind)) {
 				if (item.type === "user") kind.onSelect(item.name, item);
-				else if (item.type === "arg") kind.onSelect(item.value);
+				else if (item.type === "role") kind.onSelect(item.name, item);
+				else if (item.type === "channel") kind.onSelect(item.name, item);
+				else if (item.type === "arg") kind.onSelect(item.value, item);
 			}
 		}
 	};

@@ -184,6 +184,7 @@ function moderationCommands(_ctx: ChatCtx, api: Api): Command[] {
 				b
 					.name("duration")
 					.description("The duration of the slowmode")
+					.literal("off", "Disable slowmode")
 					.required(),
 			)
 			.option("string", (b) =>
@@ -197,7 +198,9 @@ function moderationCommands(_ctx: ChatCtx, api: Api): Command[] {
 				await api.client.http.PATCH("/api/v1/channel/{channel_id}", {
 					params: { path: { channel_id: ctx.channel.id } },
 					headers: reason ? { "X-Reason": reason } : {},
-					body: { slowmode_message: duration },
+					body: {
+						slowmode_message: duration === "off" ? null : duration || null,
+					},
 				});
 			}),
 

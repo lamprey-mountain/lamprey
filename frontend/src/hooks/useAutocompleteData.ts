@@ -146,19 +146,36 @@ export const useAutocompleteData = () => {
 		if (!kind) return;
 
 		if (kind.type === "mention" || kind.type === "commandArg") {
-			if (kind.type === "mention" || kind.option.kind === "user") {
+			const sources =
+				kind.type === "commandArg" ? kind.option.autocomplete : [];
+			const needUsers = kind.type === "mention" || sources.includes("user");
+			const needRoles = kind.type === "mention" || sources.includes("role");
+			const needChannels = sources.includes("channel");
+
+			if (needUsers) {
 				setAllUsers(collectUsers());
 			}
 
-			if (kind.type === "mention") {
-				// Also fetch mentionable roles for combined autocomplete
+			if (needRoles) {
 				const roomId = kind.roomId ?? channel()?.room_id;
 				if (roomId) {
-					const mentionableRoles = [...api.roles.cache.values()].filter(
-						(r) => r.room_id === roomId && r.is_mentionable && r.id !== roomId,
+					const roles = [...api.roles.cache.values()].filter(
+						(r) =>
+							r.room_id === roomId &&
+							r.id !== roomId &&
+							(kind.type !== "mention" || r.is_mentionable),
 					);
-					setAllRoles(mentionableRoles);
+					setAllRoles(roles);
 				}
+			}
+
+			if (needChannels) {
+				const ch = api.channels.cache.get(kind.channelId);
+				const roomId = ch?.room_id;
+				const channels = [...api.channels.cache.values()].filter(
+					(c) => c.type !== "Category" && c.room_id === roomId,
+				);
+				setAllChannels(channels);
 			}
 		} else if (kind.type === "channel") {
 			const channel = api.channels.cache.get(kind.channelId);
@@ -323,42 +340,97 @@ export const useAutocompleteData = () => {
 				};
 			});
 		} else if (kind.type === "commandArg") {
-			if (kind.option.kind === "user") {
-				const results = go(query, allUsers(), {
-					key: "name",
-					limit: 10,
-					all: true,
-				});
-				return results.map(
-					(r): AutocompleteSearchResult => ({
-						obj: {
-							type: "user" as const,
-							user_id: r.obj.id,
-							name: r.obj.name,
-							user: r.obj,
-						},
-						score: r.score,
-						hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
-					}),
-				);
+			const combined: AutocompleteSearchResult[] = [];
+
+			for (const source of kind.option.autocomplete) {
+				if (source === "user") {
+					const results = go(query, allUsers(), {
+						key: "name",
+						limit: 10,
+						all: true,
+					});
+					for (const r of results) {
+						combined.push({
+							obj: {
+								type: "user" as const,
+								user_id: r.obj.id,
+								name: r.obj.name,
+								user: r.obj,
+							},
+							score: r.score,
+							hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
+						});
+					}
+				} else if (source === "role") {
+					const results = go(query, allRoles(), {
+						key: "name",
+						limit: 10,
+						all: true,
+					});
+					for (const r of results) {
+						combined.push({
+							obj: {
+								type: "role" as const,
+								role_id: r.obj.id,
+								name: r.obj.name,
+							},
+							score: r.score,
+							hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
+						});
+					}
+				} else if (source === "channel") {
+					const results = go(query, allChannels(), {
+						key: "name",
+						limit: 10,
+						all: true,
+					});
+					for (const r of results) {
+						combined.push({
+							obj: {
+								type: "channel" as const,
+								channel: r.obj,
+								channel_id: r.obj.id,
+								name: r.obj.name ?? r.obj.auto_name ?? "",
+							},
+							score: r.score,
+							hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
+						});
+					}
+				} else if (source === "duration") {
+					for (const s of durationSuggestions(query)) {
+						combined.push({
+							obj: {
+								type: "arg" as const,
+								value: s.value,
+								label: s.label,
+								description: s.description,
+							},
+							score: 0,
+							hits: [{ value: s.label }],
+						});
+					}
+				} else if (source.type === "literal") {
+					const results = go(query, source.choices, {
+						key: "value",
+						limit: 10,
+						all: true,
+					});
+					for (const r of results) {
+						combined.push({
+							obj: {
+								type: "arg" as const,
+								value: r.obj.value,
+								label: r.obj.label ?? r.obj.value,
+								description: r.obj.description,
+							},
+							score: r.score,
+							hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
+						});
+					}
+				}
 			}
 
-			if (kind.option.kind === "duration") {
-				return durationSuggestions(query).map(
-					(s): AutocompleteSearchResult => ({
-						obj: {
-							type: "arg" as const,
-							value: s.value,
-							label: s.label,
-							description: s.description,
-						},
-						score: 0,
-						hits: [{ value: s.label }],
-					}),
-				);
-			}
-
-			return [];
+			return combined.slice(0, 10);
 		} else if (type === "command") {
 			const entries = query
 				? allCommands().flatMap((cmd) => [

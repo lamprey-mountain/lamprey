@@ -3,11 +3,26 @@ import type { ChannelT, RoomT } from "@/types";
 
 export type OptionKind = "string" | "user" | "duration";
 
+export type LiteralChoice<V extends string = string> = {
+	value: V;
+	label?: string;
+	description?: string;
+};
+
+export type AutocompleteSource =
+	| "user"
+	| "role"
+	| "channel"
+	| "duration"
+	| { type: "literal"; choices: LiteralChoice[] };
+
 export type OptionDef = {
 	name: string;
 	kind: OptionKind;
 	description?: string;
 	required: boolean;
+	autocomplete: AutocompleteSource[];
+	__literals?: string;
 };
 
 export type Command = {
@@ -37,8 +52,12 @@ export type KindToType<K extends OptionKind> = K extends "string"
 			? number
 			: never;
 
+type OptionValue<O extends OptionDef> =
+	| KindToType<O["kind"]>
+	| (O["__literals"] extends string ? O["__literals"] : never);
+
 export type OptionsToArgs<O extends OptionDef[]> = {
 	[K in O[number] as K["name"]]: K["required"] extends true
-		? KindToType<K["kind"]>
-		: KindToType<K["kind"]> | undefined;
+		? OptionValue<K>
+		: OptionValue<K> | undefined;
 };

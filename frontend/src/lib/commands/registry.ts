@@ -114,7 +114,7 @@ function resolveUserArgs(
 	args: Record<string, unknown>,
 ) {
 	for (const opt of options) {
-		if (opt.kind !== "user") continue;
+		if (opt.kind !== "user" && !opt.autocomplete.includes("user")) continue;
 
 		const value = args[opt.name];
 		if (typeof value !== "string" || !value) continue;
@@ -143,6 +143,15 @@ function resolveUserArgs(
 	}
 }
 
+function hasLiteralChoice(opt: OptionDef, value: string): boolean {
+	return opt.autocomplete.some(
+		(source) =>
+			typeof source === "object" &&
+			source.type === "literal" &&
+			source.choices.some((choice) => choice.value === value),
+	);
+}
+
 export function parseOptions(
 	options: OptionDef[],
 	rawArgs: string[],
@@ -155,8 +164,14 @@ export function parseOptions(
 			args[opt.name] = rawArgs.slice(idx).join(" ") || undefined;
 			idx = rawArgs.length;
 		} else if (opt.kind === "duration") {
-			args[opt.name] =
-				rawArgs[idx] !== undefined ? parseDuration(rawArgs[idx]) : undefined;
+			const raw = rawArgs[idx];
+			if (raw === undefined) {
+				args[opt.name] = undefined;
+			} else if (hasLiteralChoice(opt, raw)) {
+				args[opt.name] = raw;
+			} else {
+				args[opt.name] = parseDuration(raw);
+			}
 			idx++;
 		} else {
 			args[opt.name] = rawArgs[idx];

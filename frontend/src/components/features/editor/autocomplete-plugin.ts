@@ -288,7 +288,7 @@ export function createAutocompletePlugin(
 
 		const slot = getActiveSlot(args, view.state.selection.from);
 		if (!slot) return false;
-		if (slot.option.kind !== "user" && slot.option.kind !== "duration") {
+		if (!slot.option.autocomplete.length) {
 			return false;
 		}
 		if (isArgTrigger(slot.query)) return false;
@@ -319,13 +319,25 @@ export function createAutocompletePlugin(
 		}
 
 		const state = view.state;
-		const replacement =
-			slot.option.kind === "user" && item?.type === "user"
-				? state.schema.nodes.mention.create({
-						user: item.user_id,
-						name: item.name,
-					})
-				: state.schema.text(quoteArg(value));
+		let replacement;
+		if (item?.type === "user") {
+			replacement = state.schema.nodes.mention.create({
+				user: item.user_id,
+				name: item.name,
+			});
+		} else if (item?.type === "role") {
+			replacement = state.schema.nodes.mentionRole.create({
+				role: item.role_id,
+				name: item.name,
+			});
+		} else if (item?.type === "channel") {
+			replacement = state.schema.nodes.mentionChannel.create({
+				channel: item.channel_id,
+				name: item.name,
+			});
+		} else {
+			replacement = state.schema.text(quoteArg(value));
+		}
 
 		const to = slot.filled ? slot.end : slot.start;
 		let tr = state.tr.replaceWith(slot.start, to, replacement);
