@@ -104,6 +104,7 @@ export function createDropdown<T>(props: {
 	placeholder?: string;
 	enableWheel?: boolean;
 	placement?: Placement;
+	tabNavigatesOptions?: boolean;
 }) {
 	const [shown, setShown] = createSignal(false);
 	const [inputEl, setInputEl] = createSignal<HTMLInputElement>();
@@ -154,8 +155,10 @@ export function createDropdown<T>(props: {
 
 	const binds = createKeybinds({
 		ArrowUp: (e) => {
-			if (!shown()) {
-				e.preventDefault();
+			e.preventDefault();
+			if (shown()) {
+				selector.prev();
+			} else {
 				const options = props.options();
 				const idx = options.findIndex((i) => i.item === selected());
 				const next = (options.length + idx - 1) % options.length;
@@ -163,22 +166,24 @@ export function createDropdown<T>(props: {
 			}
 		},
 		ArrowDown: (e) => {
-			if (!shown()) {
-				e.preventDefault();
+			e.preventDefault();
+			if (shown()) {
+				selector.next();
+			} else {
 				const options = props.options();
 				const idx = options.findIndex((i) => i.item === selected());
 				const next = (idx + 1) % options.length;
 				select(options[next]?.item);
 			}
 		},
-		"ArrowUp, Shift-Tab": (e) => {
-			if (shown()) {
+		"Shift-Tab": (e) => {
+			if (shown() && props.tabNavigatesOptions !== false) {
 				e.preventDefault();
 				selector.prev();
 			}
 		},
-		"ArrowDown, Tab": (e) => {
-			if (shown()) {
+		Tab: (e) => {
+			if (shown() && props.tabNavigatesOptions !== false) {
 				e.preventDefault();
 				selector.next();
 			}

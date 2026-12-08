@@ -1150,3 +1150,71 @@
 		gap: 8px;
 	}
 }
+
+.room-settings-invites {
+	.invites-actions {
+		display: flex;
+		align-items: stretch;
+		gap: 8px;
+		flex-wrap: wrap;
+	}
+
+	.invite-pause-control {
+		display: flex;
+	}
+
+	.invite-pause-btn,
+	.invite-pause-chevron {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		gap: 6px;
+
+		& > .chevron {
+			width: 10px;
+			height: 10px;
+			background: currentColor;
+			rotate: 90deg;
+			transition: rotate 100ms;
+		}
+
+		&.active > .chevron {
+			rotate: -90deg;
+		}
+	}
+
+	.invite-pause-split {
+		display: flex;
+		align-items: stretch;
+
+		& > .invite-pause-chevron {
+			border-left: none;
+			padding-inline: 8px;
+		}
+	}
+
+	.invite-pause-picker {
+		display: flex;
+		align-items: stretch;
+		min-width: 180px;
+
+		& > .duration-input {
+			width: 100%;
+			display: flex;
+			align-items: stretch;
+
+			& > .dropdown-container {
+				display: flex;
+				align-items: stretch;
+			}
+		}
+	}
+
+	.invites-paused-banner {
+		margin-bottom: 6px;
+
+		& > .paused-label {
+			color: $color-red;
+		}
+	}
+}

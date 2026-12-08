@@ -1,4 +1,4 @@
-import { createEffect, createSignal } from "solid-js";
+import { createEffect, createSignal, onMount } from "solid-js";
 import { createDropdown, type DropdownItem } from "./Dropdown";
 
 const UNITS: Record<string, number> = {
@@ -92,6 +92,11 @@ const DEFAULT_PRESETS: DurationPreset[] = [
 type DurationInputProps = {
 	value?: number | "forever" | null;
 	onInput: (durationInSeconds: number | "forever" | null) => void;
+	onBlur?: () => void;
+	onCancel?: () => void;
+	autoOpen?: boolean;
+	showCustom?: boolean;
+	tabNavigatesOptions?: boolean;
 	presets?: DurationPreset[];
 	showForever?: boolean;
 	mount?: Element | DocumentFragment | null;
@@ -135,7 +140,9 @@ export const DurationInput = (props: DurationInputProps) => {
 		if (props.showForever) {
 			opts.push({ item: "forever", label: "forever" });
 		}
-		opts.push({ item: "custom", label: "custom..." });
+		if (props.showCustom !== false) {
+			opts.push({ item: "custom", label: "custom..." });
+		}
 		return opts;
 	};
 
@@ -145,7 +152,14 @@ export const DurationInput = (props: DurationInputProps) => {
 			return;
 		}
 
-		if (val.toLowerCase() === "forever" && props.showForever) {
+		if (
+			(val.toLowerCase() === "forever" && props.showForever) ||
+			presets().some(
+				(p) =>
+					p.seconds === "forever" &&
+					p.label.toLowerCase() === val.toLowerCase(),
+			)
+		) {
 			props.onInput("forever");
 			return;
 		}
@@ -199,9 +213,16 @@ export const DurationInput = (props: DurationInputProps) => {
 		},
 		onInput: setText,
 		onKeyDown: (e) => {
-			if (e.key === "Enter") commit(text());
+			if (e.key === "Enter") {
+				commit(text());
+			} else if (e.key === "Escape") {
+				props.onCancel?.();
+			}
 		},
-		onBlur: () => commit(text()),
+		onBlur: () => {
+			commit(text());
+			props.onBlur?.();
+		},
 		options,
 		get mount() {
 			return props.mount ?? document.getElementById("overlay") ?? document.body;
@@ -209,6 +230,16 @@ export const DurationInput = (props: DurationInputProps) => {
 		get placeholder() {
 			return props.placeholder;
 		},
+		get tabNavigatesOptions() {
+			return props.tabNavigatesOptions;
+		},
+	});
+
+	onMount(() => {
+		if (props.autoOpen) {
+			dropdown.open();
+			dropdown.focus();
+		}
 	});
 
 	createEffect((prev) => {

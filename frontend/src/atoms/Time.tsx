@@ -59,6 +59,27 @@ export function timeAgo(date: Date): string {
 	return "long ago"; // fixme: i18n
 }
 
+export function timeDuration(date: Date): string {
+	const diff = Math.abs(+date - Date.now());
+	const MS_MINUTE = 1000 * 60;
+	const MS_HOUR = MS_MINUTE * 60;
+	const MS_DAY = MS_HOUR * 24;
+	const MS_WEEK = MS_DAY * 7;
+	const MS_MONTH = MS_DAY * 30;
+	const MS_YEAR = MS_DAY * 365;
+
+	const plural = (n: number, unit: string) =>
+		`${n} ${unit}${n === 1 ? "" : "s"}`;
+
+	if (diff < MS_MINUTE) return "less than a minute";
+	if (diff < MS_HOUR) return plural(Math.round(diff / MS_MINUTE), "minute");
+	if (diff < MS_DAY) return plural(Math.round(diff / MS_HOUR), "hour");
+	if (diff < MS_WEEK) return plural(Math.round(diff / MS_DAY), "day");
+	if (diff < MS_MONTH) return plural(Math.round(diff / MS_WEEK), "week");
+	if (diff < MS_YEAR) return plural(Math.round(diff / MS_MONTH), "month");
+	return plural(Math.round(diff / MS_YEAR), "year");
+}
+
 export function formatTime(
 	date: Date,
 	format: TimeFormat,
@@ -75,6 +96,8 @@ export function formatTime(
 	switch (format) {
 		case "relative":
 			return timeAgo(date);
+		case "duration":
+			return timeDuration(date);
 		case "time":
 			return `${TWENTYFOUR_HOUR ? date.getHours() : date.getHours() % 12 || 12}:${date.getMinutes().toString().padStart(2, "0")}`;
 		case "full":
@@ -86,7 +109,7 @@ export function formatTime(
 	}
 }
 
-type TimeFormat = "relative" | "time" | "full";
+type TimeFormat = "relative" | "duration" | "time" | "full";
 
 type TimeProps = {
 	animGroup?: string;
