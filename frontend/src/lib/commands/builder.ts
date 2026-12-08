@@ -6,6 +6,7 @@ import type { Args, Command, OptionDef, OptionKind } from "./types";
 
 export type CommandBuilder<O extends OptionDef[]> = {
 	name(name: string): CommandBuilder<O>;
+	alias(...aliases: string[]): CommandBuilder<O>;
 	description(desc: string): CommandBuilder<O>;
 	option<Kind extends OptionKind, B extends OptionDef>(
 		type: Kind,
@@ -24,6 +25,7 @@ export type CommandBuilder<O extends OptionDef[]> = {
 type BuilderState<O extends OptionDef[]> = {
 	id: string;
 	name: string;
+	aliases: string[];
 	description: string;
 	options: O;
 	permissions: Permission[][];
@@ -131,6 +133,11 @@ function createCommandBuilder<O extends OptionDef[]>(
 
 	return {
 		name: (name) => createCommandBuilder({ ...state, name }),
+		alias: (...aliases) =>
+			createCommandBuilder({
+				...state,
+				aliases: [...state.aliases, ...aliases],
+			}),
 		description: (description) =>
 			createCommandBuilder({ ...state, description }),
 
@@ -165,6 +172,7 @@ function createCommandBuilder<O extends OptionDef[]>(
 				createCommandBuilder({
 					id: `${state.id}.${name}`,
 					name,
+					aliases: [],
 					description: "",
 					options: [],
 					permissions: [],
@@ -182,6 +190,7 @@ function createCommandBuilder<O extends OptionDef[]>(
 		executes: (execFn) => ({
 			id: state.id,
 			name: state.name,
+			aliases: state.aliases,
 			description: state.description,
 			options: state.options.map((o) => ({
 				name: o.name,
@@ -217,6 +226,7 @@ export const command = (id: string): CommandBuilder<[]> =>
 	createCommandBuilder({
 		id,
 		name: id,
+		aliases: [],
 		description: "",
 		options: [],
 		permissions: [],

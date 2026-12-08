@@ -387,6 +387,7 @@ function membershipCommands(_ctx: ChatCtx, api: Api): Command[] {
 			}),
 
 		command("part")
+			.alias("leave")
 			.description("Leave a room")
 			.requires((b) => b.insideRoom())
 			.executes(async (ctx) => {

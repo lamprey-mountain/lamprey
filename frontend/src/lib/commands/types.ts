@@ -13,6 +13,7 @@ export type OptionDef = {
 export type Command = {
 	id: string;
 	name: string;
+	aliases: string[];
 	description: string;
 	options: OptionDef[];
 	subcommands: Command[];

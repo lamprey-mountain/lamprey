@@ -360,23 +360,36 @@ export const useAutocompleteData = () => {
 
 			return [];
 		} else if (type === "command") {
-			const results = go(query, allCommands(), {
+			const entries = query
+				? allCommands().flatMap((cmd) => [
+						{ name: cmd.name, cmd },
+						...cmd.aliases.map((alias) => ({ name: alias, cmd })),
+					])
+				: allCommands().map((cmd) => ({ name: cmd.name, cmd }));
+
+			const results = go(query, entries, {
 				key: "name",
-				limit: 10,
 				all: true,
 			});
-			return results.map(
-				(r): AutocompleteSearchResult => ({
+
+			const seen = new Set<string>();
+			const deduped: AutocompleteSearchResult[] = [];
+			for (const r of results) {
+				if (seen.has(r.obj.cmd.id)) continue;
+				seen.add(r.obj.cmd.id);
+				deduped.push({
 					obj: {
 						type: "command" as const,
 						command: r.obj.name,
-						id: r.obj.id,
-						description: r.obj.description,
+						id: r.obj.cmd.id,
+						description: r.obj.cmd.description,
 					},
 					score: r.score,
 					hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
-				}),
-			);
+				});
+				if (deduped.length >= 10) break;
+			}
+			return deduped;
 		}
 
 		return [];

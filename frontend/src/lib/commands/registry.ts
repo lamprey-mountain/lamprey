@@ -19,7 +19,9 @@ export class SlashCommands {
 	}
 
 	find(name: string): Command | undefined {
-		return this.commands.find((cmd) => cmd.name === name);
+		return this.commands.find(
+			(cmd) => cmd.name === name || cmd.aliases.includes(name),
+		);
 	}
 
 	/** resolve `/command subcommand ...`, returning the deepest command and the
@@ -35,10 +37,14 @@ export class SlashCommands {
 		let idx = 1;
 
 		while (command.subcommands?.length) {
-			const sub = command.subcommands.find((s) => s.name === parts[idx]);
+			const part = parts[idx];
+			if (!part) break;
+			const sub = command.subcommands.find(
+				(s) => s.name === part || s.aliases.includes(part),
+			);
 			if (!sub) break;
 			command = sub;
-			consumed += 1 + sub.name.length;
+			consumed += 1 + part.length;
 			idx++;
 		}
 
