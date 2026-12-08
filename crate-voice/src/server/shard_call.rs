@@ -5,9 +5,9 @@ use std::{
 
 use crate::{
     client::webrtc::{
-        PeerChange, Webrtc,
+        OutboundApplyOutcome, PeerChange, Webrtc,
         signalling::AnswerOutcome,
-        track::{Inbound, Outbound, TrackState},
+        track::{Inbound, Outbound, OutboundState, TrackState},
     },
     metrics::ShardMetrics,
     prelude::*,
@@ -87,34 +87,67 @@ impl ShardCall {
             .collect()
     }
 
-    pub fn remove_peer(&mut self, peer_slot: PeerSlot) {
-        if let Some(peer) = self.peers.remove(peer_slot) {
-            info!(user_id = %peer.user_id(), channel_id = %self.channel_id, "remove peer");
-            if let Some(metrics) = &self.metrics {
-                metrics.peer_removed(peer.stats().bwe_tx());
-            }
-            let user_id = peer.user_id();
-            if self.users.get(&user_id) == Some(&peer_slot) {
-                self.users.remove(&user_id);
-            }
-            self.paused.remove(&peer_slot);
+    /// remove a dead peer, transitioning other peers' subscriptions to its tracks into
+    /// closing states so they renegotiate `stop_media`, and returning track-removal events.
+    pub fn remove_peer(&mut self, peer_slot: PeerSlot) -> Vec<(UserId, SignallingEvent)> {
+        let mut events = Vec::new();
+        let Some(peer) = self.peers.remove(peer_slot) else {
+            warn!(?peer_slot, channel_id = %self.channel_id, "attempted to remove unknown peer");
+            return events;
+        };
 
-            // find tracks published by this peer
-            let tracks_to_remove: HashSet<InboundSlot> = self
-                .inbound
-                .iter()
-                .filter(|(_, t)| t.publisher == peer_slot)
-                .map(|(id, _)| id)
-                .collect();
-
-            self.inbound.retain(|_, t| t.publisher != peer_slot);
-
-            // remove this peer's subscriptions to other peers' tracks and other peers' subscriptions to this peer's tracks
-            self.outbound
-                .retain(|_, o| o.subscriber != peer_slot && !tracks_to_remove.contains(&o.source));
-        } else {
-            // TODO: warn
+        let user_id = peer.user_id();
+        info!(%user_id, channel_id = %self.channel_id, "remove peer");
+        if let Some(metrics) = &self.metrics {
+            metrics.peer_removed(peer.stats().bwe_tx());
         }
+        if self.users.get(&user_id) == Some(&peer_slot) {
+            self.users.remove(&user_id);
+        }
+        self.paused.remove(&peer_slot);
+
+        // find tracks published by this peer
+        let tracks_to_remove: HashSet<InboundSlot> = self
+            .inbound
+            .iter()
+            .filter(|(_, t)| t.publisher == peer_slot)
+            .map(|(id, _)| id)
+            .collect();
+        let removed_track_ids: Vec<TrackId> = tracks_to_remove
+            .iter()
+            .map(|id| TrackId(id.data().as_ffi()))
+            .collect();
+
+        self.inbound.retain(|_, t| t.publisher != peer_slot);
+
+        // drop this peer's own outbound subscriptions immediately since its rtc is gone
+        self.outbound.retain(|_, o| o.subscriber != peer_slot);
+
+        // gracefully close other peers' outbound tracks sourced from this peer so they renegotiate stop_media
+        let affected_outbound: Vec<OutboundSlot> = self
+            .outbound
+            .iter()
+            .filter(|(_, o)| tracks_to_remove.contains(&o.source))
+            .map(|(out_id, _)| out_id)
+            .collect();
+        for out_id in affected_outbound {
+            self.cancel_outbound(out_id);
+        }
+
+        if !removed_track_ids.is_empty() {
+            for (_, other_peer) in &self.peers {
+                events.push((
+                    other_peer.user_id(),
+                    SignallingEvent::Tracks {
+                        user_id,
+                        added: vec![],
+                        removed: removed_track_ids.clone(),
+                    },
+                ));
+            }
+        }
+
+        events
     }
 
     /// a signalling command from a peer
@@ -137,11 +170,14 @@ impl ShardCall {
                     Ok(offer) => {
                         let publisher_user_id = self.peers[peer].user_id();
 
-                        // the peer's offer rolled back our offer, so these tracks were
-                        // never negotiated and have to be offered again
-                        for mid in offer.rolled_back {
-                            roll_back_outbound(&mut self.outbound, peer, mid);
+                        // the peer's offer rolled back our offer, so opened tracks have to be
+                        // offered again (or dropped if cancelled) and closed tracks retried
+                        for mid in offer.rolled_back_opened {
+                            roll_back_opened_outbound(&mut self.outbound, peer, mid);
                             self.peers[peer].mapping_mut().remove_outbound_by_mid(mid);
+                        }
+                        for mid in offer.rolled_back_closed {
+                            roll_back_closed_outbound(&mut self.outbound, peer, mid);
                         }
 
                         events.push((peer, SignallingEvent::Answer { sdp: offer.answer }));
@@ -211,21 +247,19 @@ impl ShardCall {
                             }
                         }
 
-                        // remove dead tracks
+                        // remove dead inbound tracks and gracefully close associated outbound tracks
                         for (track_id, mid) in dead_tracks {
                             self.inbound.remove(track_id);
                             self.peers[peer].mapping_mut().remove_inbound_by_mid(mid);
 
-                            // the peer is no longer publishing these tracks
-                            // remove associated outbound subscriptions
-                            let mut dead_outbound = Vec::new();
-                            for (out_id, out) in self.outbound.iter() {
-                                if out.source == track_id {
-                                    dead_outbound.push(out_id);
-                                }
-                            }
+                            let dead_outbound: Vec<OutboundSlot> = self
+                                .outbound
+                                .iter()
+                                .filter(|(_, out)| out.source == track_id)
+                                .map(|(out_id, _)| out_id)
+                                .collect();
                             for out_id in dead_outbound {
-                                self.outbound.remove(out_id);
+                                self.cancel_outbound(out_id);
                             }
                         }
 
@@ -267,35 +301,35 @@ impl ShardCall {
                     }
                 }
 
-                // update inbound tracks
-                for (_, t) in self.inbound.iter_mut().filter(|(_, t)| t.publisher == peer) {
-                    if let TrackState::Negotiating(mid) = t.state {
-                        t.state = TrackState::Open(mid);
-                    }
-                }
-
-                // update outbound tracks
+                // update outbound tracks for the answered offer
                 let mut outbound_to_remove = Vec::new();
-                for (track_id, out) in self
+                for (out_id, out) in self
                     .outbound
                     .iter_mut()
                     .filter(|(_, o)| o.subscriber == peer)
                 {
                     match out.state {
-                        TrackState::Negotiating(mid) => out.state = TrackState::Open(mid),
-                        TrackState::Closing(_) => {
-                            outbound_to_remove.push(track_id);
+                        OutboundState::NegotiatingOpen(mid) => {
+                            out.state = OutboundState::Open(mid);
                         }
-                        _ => {}
+                        OutboundState::CancellingOpen(mid) => {
+                            out.state = OutboundState::PendingClose(mid);
+                        }
+                        OutboundState::NegotiatingClose(_) => {
+                            outbound_to_remove.push(out_id);
+                        }
+                        OutboundState::Pending
+                        | OutboundState::Open(_)
+                        | OutboundState::PendingClose(_) => {}
                     }
                 }
 
-                // remove based on outbound_to_remove
-                for track_id in outbound_to_remove {
-                    self.outbound.remove(track_id);
+                // remove outbound tracks whose close offer was just answered
+                for out_id in outbound_to_remove {
+                    self.outbound.remove(out_id);
                     self.peers[peer]
                         .mapping_mut()
-                        .remove_outbound_by_track(track_id);
+                        .remove_outbound_by_track(out_id);
                 }
             }
             SignallingCommand::Candidate { candidate } => {
@@ -307,22 +341,14 @@ impl ShardCall {
                 // handle remove
                 for track_id in update.remove {
                     let source_slot = InboundSlot::from(slotmap::KeyData::from_ffi(track_id.0));
-
-                    let mut target_outbound = None;
-                    for (out_id, out) in self.outbound.iter() {
-                        if out.subscriber == peer && out.source == source_slot {
-                            target_outbound = Some(out_id);
-                            break;
-                        }
-                    }
-
-                    if let Some(out_id) = target_outbound {
-                        let out = self.outbound.get_mut(out_id).unwrap();
-                        if let Some(mid) = out.state.mid() {
-                            out.state = TrackState::Closing(mid);
-                        } else {
-                            self.outbound.remove(out_id);
-                        }
+                    let targets: Vec<OutboundSlot> = self
+                        .outbound
+                        .iter()
+                        .filter(|(_, out)| out.subscriber == peer && out.source == source_slot)
+                        .map(|(out_id, _)| out_id)
+                        .collect();
+                    for out_id in targets {
+                        self.cancel_outbound(out_id);
                     }
                 }
 
@@ -556,10 +582,10 @@ impl ShardCall {
                     return;
                 }
 
-                // get subscribers
+                // get open subscribers
                 let mut subscriber_peers = Vec::new();
                 for (outbound_id, outbound) in self.outbound.iter() {
-                    if outbound.source == track_id {
+                    if outbound.source == track_id && outbound.state.is_open() {
                         subscriber_peers.push((outbound.subscriber, outbound_id));
                     }
                 }
@@ -661,7 +687,7 @@ impl ShardCall {
                     // broadcast to other peers
                     // PERF: O(n) iteration over every outbound track. maybe i should add back the old Router struct?
                     for (_, outbound) in &self.outbound {
-                        if outbound.source != track_id {
+                        if outbound.source != track_id || !outbound.state.is_open() {
                             continue;
                         }
 
@@ -693,27 +719,21 @@ impl ShardCall {
         // PERF: store a list of dirty tracks and/or peers instead of iterating over every outbound track
 
         let mut changes: HashMap<PeerSlot, Vec<PeerChange>> = HashMap::new();
+        let mut stale_pending = Vec::new();
 
         // only outbound changes need to be handled, inbound is handled during client negotiation
         for (outbound_slot, outbound) in &self.outbound {
             match outbound.state {
-                TrackState::Pending => {
-                    if let Some(inbound) = self.inbound.get(outbound.source) {
-                        if self
-                            .peers
-                            .get(outbound.subscriber)
-                            .is_some_and(Webrtc::can_offer)
-                        {
-                            changes
-                                .entry(outbound.subscriber)
-                                .or_default()
-                                .push(PeerChange::Open(outbound_slot, inbound.kind()));
-                        }
-                    } else {
-                        warn!(?outbound_slot, ?outbound.source, "Found pending outbound track with missing inbound source");
-                    }
-                }
-                TrackState::Closing(mid) => {
+                OutboundState::Pending => {
+                    let Some(inbound) = self.inbound.get(outbound.source) else {
+                        warn!(
+                            ?outbound_slot,
+                            ?outbound.source,
+                            "Found pending outbound track with missing inbound source, removing"
+                        );
+                        stale_pending.push(outbound_slot);
+                        continue;
+                    };
                     if self
                         .peers
                         .get(outbound.subscriber)
@@ -722,11 +742,30 @@ impl ShardCall {
                         changes
                             .entry(outbound.subscriber)
                             .or_default()
-                            .push(PeerChange::Close(mid));
+                            .push(PeerChange::Open(outbound_slot, inbound.kind()));
                     }
                 }
-                _ => {}
+                OutboundState::PendingClose(mid) => {
+                    if self
+                        .peers
+                        .get(outbound.subscriber)
+                        .is_some_and(Webrtc::can_offer)
+                    {
+                        changes
+                            .entry(outbound.subscriber)
+                            .or_default()
+                            .push(PeerChange::Close(outbound_slot, mid));
+                    }
+                }
+                OutboundState::NegotiatingOpen(_)
+                | OutboundState::CancellingOpen(_)
+                | OutboundState::Open(_)
+                | OutboundState::NegotiatingClose(_) => {}
             }
+        }
+
+        for slot in stale_pending {
+            self.outbound.remove(slot);
         }
 
         if changes.is_empty() {
@@ -738,36 +777,72 @@ impl ShardCall {
 
         // apply changes for each peer
         for (peer_slot, pending) in changes {
-            let peer = &mut self.peers[peer_slot];
-            match peer.apply_outbound_changes(&pending) {
-                Ok(Some((mids, offer))) => {
-                    let user_id = peer.user_id();
+            let outcome = {
+                let Some(peer) = self.peers.get_mut(peer_slot) else {
+                    continue;
+                };
+                peer.apply_outbound_changes(&pending)
+            };
+
+            match outcome {
+                Ok(OutboundApplyOutcome::Offer(applied)) => {
+                    let user_id = self.peers[peer_slot].user_id();
 
                     // the tracks stay negotiating until the peer answers this offer, since a
                     // colliding offer from the peer would roll it back
-                    for (slot, mid) in mids {
+                    for (slot, mid) in applied.opened {
                         if let Some(outbound) = self.outbound.get_mut(slot) {
-                            outbound.state = TrackState::Negotiating(mid);
+                            outbound.state = OutboundState::NegotiatingOpen(mid);
+                        }
+                    }
+                    for (slot, mid) in applied.closed {
+                        if let Some(outbound) = self.outbound.get_mut(slot) {
+                            outbound.state = OutboundState::NegotiatingClose(mid);
                         }
                     }
 
-                    // collect track metadata for SignallingEvent::Offer
+                    // collect active track metadata for SignallingEvent::Offer
                     let mut tracks = vec![];
                     for outbound in self.outbound.values().filter(|o| o.subscriber == peer_slot) {
-                        // TODO: handle outbound with state Closing
-
-                        if let Some(mid) = outbound.state.mid() {
-                            tracks.push(TrackMapping {
-                                mid: mid.into(),
-                                id: TrackId(outbound.source.data().as_ffi()),
-                            });
+                        match outbound.state {
+                            OutboundState::NegotiatingOpen(mid) | OutboundState::Open(mid) => {
+                                tracks.push(TrackMapping {
+                                    mid: mid.into(),
+                                    id: TrackId(outbound.source.data().as_ffi()),
+                                });
+                            }
+                            OutboundState::Pending
+                            | OutboundState::CancellingOpen(_)
+                            | OutboundState::PendingClose(_)
+                            | OutboundState::NegotiatingClose(_) => {}
                         }
                     }
 
-                    events.push((user_id, SignallingEvent::Offer { sdp: offer, tracks }));
+                    events.push((
+                        user_id,
+                        SignallingEvent::Offer {
+                            sdp: applied.sdp,
+                            tracks,
+                        },
+                    ));
                 }
-                Ok(None) => {}
-                Err(_) => todo!("handle error"),
+                Ok(OutboundApplyOutcome::AlreadyClosed(slots)) => {
+                    for slot in slots {
+                        self.outbound.remove(slot);
+                    }
+                }
+                Ok(OutboundApplyOutcome::None) => {}
+                Err(e) => {
+                    let user_id = self.peers[peer_slot].user_id();
+                    warn!(
+                        channel_id = ?self.channel_id,
+                        ?peer_slot,
+                        %user_id,
+                        error = %e,
+                        "Failed to apply outbound SDP changes, disconnecting peer"
+                    );
+                    self.peers[peer_slot].disconnect();
+                }
             }
         }
 
@@ -783,30 +858,90 @@ impl ShardCall {
             return;
         }
 
-        if self
-            .outbound
-            .values()
-            .any(|out| out.subscriber == subscriber && out.source == source)
-        {
-            return;
+        for (_, out) in self.outbound.iter_mut() {
+            if out.subscriber == subscriber && out.source == source {
+                match out.state {
+                    OutboundState::Pending
+                    | OutboundState::NegotiatingOpen(_)
+                    | OutboundState::Open(_) => return,
+                    OutboundState::PendingClose(mid) => {
+                        out.state = OutboundState::Open(mid);
+                        return;
+                    }
+                    OutboundState::CancellingOpen(mid) => {
+                        out.state = OutboundState::NegotiatingOpen(mid);
+                        return;
+                    }
+                    OutboundState::NegotiatingClose(_) => {}
+                }
+            }
         }
 
         self.outbound.insert(Outbound {
             subscriber,
             source,
-            state: TrackState::Pending,
+            state: OutboundState::Pending,
         });
+    }
+
+    /// cancel or schedule closure of an outbound subscription
+    fn cancel_outbound(&mut self, out_id: OutboundSlot) {
+        let Some(out) = self.outbound.get_mut(out_id) else {
+            return;
+        };
+        match out.state {
+            OutboundState::Pending => {
+                self.outbound.remove(out_id);
+            }
+            OutboundState::NegotiatingOpen(mid) => {
+                out.state = OutboundState::CancellingOpen(mid);
+            }
+            OutboundState::Open(mid) => {
+                out.state = OutboundState::PendingClose(mid);
+            }
+            OutboundState::CancellingOpen(_)
+            | OutboundState::PendingClose(_)
+            | OutboundState::NegotiatingClose(_) => {}
+        }
     }
 }
 
-/// reset an outbound track whose mid came from a local offer that was rolled back
-///
-/// the mid was never negotiated, so the track has to be offered again. the caller is expected
-/// to drop the mid from the peer's mapping
-fn roll_back_outbound(outbound: &mut SlotMap<OutboundSlot, Outbound>, peer: PeerSlot, mid: SMid) {
+/// reset or drop an outbound track whose open mid came from a rolled-back local offer
+fn roll_back_opened_outbound(
+    outbound: &mut SlotMap<OutboundSlot, Outbound>,
+    peer: PeerSlot,
+    mid: SMid,
+) {
+    let mut to_remove = None;
+    for (slot, out) in outbound.iter_mut() {
+        if out.subscriber == peer {
+            match out.state {
+                OutboundState::NegotiatingOpen(m) if m == mid => {
+                    out.state = OutboundState::Pending;
+                    return;
+                }
+                OutboundState::CancellingOpen(m) if m == mid => {
+                    to_remove = Some(slot);
+                    break;
+                }
+                _ => {}
+            }
+        }
+    }
+    if let Some(slot) = to_remove {
+        outbound.remove(slot);
+    }
+}
+
+/// restore a closing outbound track whose `stop_media` came from a rolled-back local offer
+fn roll_back_closed_outbound(
+    outbound: &mut SlotMap<OutboundSlot, Outbound>,
+    peer: PeerSlot,
+    mid: SMid,
+) {
     for (_, out) in outbound.iter_mut() {
-        if out.subscriber == peer && out.state.mid() == Some(mid) {
-            out.state = TrackState::Pending;
+        if out.subscriber == peer && out.state == OutboundState::NegotiatingClose(mid) {
+            out.state = OutboundState::PendingClose(mid);
             return;
         }
     }
@@ -819,7 +954,10 @@ mod tests {
     use common::v1::types::{
         ConnectionId, SessionId,
         misc::Time,
-        voice::{SessionDescription, TrackCreate, TrackMetadata, internal::SfuVoiceFlags},
+        voice::{
+            SessionDescription, SubscriptionUpdate, TrackCreate, TrackMetadata,
+            internal::SfuVoiceFlags,
+        },
     };
     use str0m::{Candidate, RtcConfig};
 
@@ -866,6 +1004,12 @@ mod tests {
         );
         let (offer, pending) = api.apply().unwrap();
         (SessionDescription(offer.to_sdp_string()), mid, pending)
+    }
+
+    fn accept_sfu_offer_on_client(client: &mut Rtc, sdp: &SessionDescription) -> SessionDescription {
+        let offer = str0m::change::SdpOffer::from_sdp_string(sdp).unwrap();
+        let answer = client.sdp_api().accept_offer(offer).unwrap();
+        SessionDescription(answer.to_sdp_string())
     }
 
     #[test]
@@ -973,5 +1117,651 @@ mod tests {
         // Now both peers have remote descriptions, so SFU negotiates both outbound tracks
         let neg_events = call.process_sdp_negotiations();
         assert_eq!(neg_events.len(), 2);
+    }
+
+    #[test]
+    fn outbound_close_waits_for_its_own_close_offer_and_survives_rollback() {
+        let mut call = ShardCall::new(ChannelId::new(), None);
+        let user_a = UserId::new();
+        let user_b = UserId::new();
+        let peer_a = call.create_peer(test_voice_state(user_a), test_sfu_rtc());
+        let peer_b = call.create_peer(test_voice_state(user_b), test_sfu_rtc());
+
+        let mut client_a = test_client_rtc();
+        let mut client_b = test_client_rtc();
+
+        // Both send initial offers with audio
+        let (offer_a, mid_a, pending_a) = make_client_offer_with_audio(&mut client_a);
+        let ev = call.handle_signalling(
+            peer_a,
+            SignallingCommand::Offer {
+                sdp: offer_a,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_a.into(),
+                }],
+            },
+        );
+        let ans_a = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_a => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_a
+            .sdp_api()
+            .accept_answer(
+                pending_a,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_a).unwrap(),
+            )
+            .unwrap();
+
+        let (offer_b, mid_b, pending_b) = make_client_offer_with_audio(&mut client_b);
+        let ev = call.handle_signalling(
+            peer_b,
+            SignallingCommand::Offer {
+                sdp: offer_b,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_b.into(),
+                }],
+            },
+        );
+        let ans_b = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_b
+            .sdp_api()
+            .accept_answer(
+                pending_b,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_b).unwrap(),
+            )
+            .unwrap();
+
+        // SFU offers A's track to B and B's track to A (both become NegotiatingOpen)
+        let neg = call.process_sdp_negotiations();
+        let offer_to_b = neg
+            .iter()
+            .find_map(|(u, e)| match e {
+                SignallingEvent::Offer { sdp, tracks } if *u == user_b => {
+                    Some((sdp.clone(), tracks.clone()))
+                }
+                _ => None,
+            })
+            .unwrap();
+        assert_eq!(offer_to_b.1.len(), 1);
+        let track_a_id = offer_to_b.1[0].id;
+
+        // While the OPEN offer to B is still in flight, B unsubscribes -> must become CancellingOpen
+        call.handle_signalling(
+            peer_b,
+            SignallingCommand::Subscribe(SubscriptionUpdate {
+                add: vec![],
+                remove: vec![track_a_id],
+            }),
+        );
+        let out_b = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .unwrap();
+        assert!(matches!(out_b.state, OutboundState::CancellingOpen(_)));
+
+        // B answers the OPEN offer -> track must move to PendingClose (NOT be deleted yet!)
+        let ans_from_b = accept_sfu_offer_on_client(&mut client_b, &offer_to_b.0);
+        call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans_from_b });
+        let out_b = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .unwrap();
+        assert!(matches!(out_b.state, OutboundState::PendingClose(_)));
+
+        // Next negotiation sends stop_media offer (tracks list excludes closing track) -> NegotiatingClose
+        let neg_close = call.process_sdp_negotiations();
+        let close_offer_to_b = neg_close
+            .iter()
+            .find_map(|(u, e)| match e {
+                SignallingEvent::Offer { sdp, tracks } if *u == user_b => {
+                    Some((sdp.clone(), tracks.clone()))
+                }
+                _ => None,
+            })
+            .expect("peer B should receive close offer");
+        assert!(close_offer_to_b.1.is_empty());
+        let out_b = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .unwrap();
+        assert!(matches!(out_b.state, OutboundState::NegotiatingClose(_)));
+
+        // Repeated negotiation while awaiting answer does NOT re-send or spam
+        assert!(call.process_sdp_negotiations().is_empty());
+
+        // B answers the close offer -> outbound track and its mapping are removed cleanly
+        let ans_close = accept_sfu_offer_on_client(&mut client_b, &close_offer_to_b.0);
+        call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans_close });
+        assert_eq!(
+            call.outbound
+                .values()
+                .filter(|o| o.subscriber == peer_b)
+                .count(),
+            0
+        );
+    }
+
+    #[test]
+    fn remove_peer_closes_subscriber_outbound_tracks_and_emits_tracks_removed() {
+        let mut call = ShardCall::new(ChannelId::new(), None);
+        let user_a = UserId::new();
+        let user_b = UserId::new();
+        let peer_a = call.create_peer(test_voice_state(user_a), test_sfu_rtc());
+        let peer_b = call.create_peer(test_voice_state(user_b), test_sfu_rtc());
+
+        let mut client_a = test_client_rtc();
+        let mut client_b = test_client_rtc();
+
+        let (offer_a, mid_a, pending_a) = make_client_offer_with_audio(&mut client_a);
+        let ev = call.handle_signalling(
+            peer_a,
+            SignallingCommand::Offer {
+                sdp: offer_a,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_a.into(),
+                }],
+            },
+        );
+        let ans_a = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_a => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_a
+            .sdp_api()
+            .accept_answer(
+                pending_a,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_a).unwrap(),
+            )
+            .unwrap();
+
+        let (offer_b, mid_b, pending_b) = make_client_offer_with_audio(&mut client_b);
+        let ev = call.handle_signalling(
+            peer_b,
+            SignallingCommand::Offer {
+                sdp: offer_b,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_b.into(),
+                }],
+            },
+        );
+        let ans_b = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_b
+            .sdp_api()
+            .accept_answer(
+                pending_b,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_b).unwrap(),
+            )
+            .unwrap();
+
+        // Open A's track to B
+        let neg = call.process_sdp_negotiations();
+        let offer_to_b = neg
+            .iter()
+            .find_map(|(u, e)| match e {
+                SignallingEvent::Offer { sdp, .. } if *u == user_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        let ans_from_b = accept_sfu_offer_on_client(&mut client_b, &offer_to_b);
+        call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans_from_b });
+
+        // Disconnect and remove peer A
+        let removed_events = call.remove_peer(peer_a);
+        assert!(removed_events.iter().any(|(u, e)| {
+            *u == user_b
+                && matches!(
+                    e,
+                    SignallingEvent::Tracks {
+                        user_id,
+                        added,
+                        removed
+                    } if *user_id == user_a && added.is_empty() && removed.len() == 1
+                )
+        }));
+
+        // B's outbound track for A should now be PendingClose, ready for stop_media negotiation
+        let out_b = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .expect("outbound track should stay PendingClose until stop_media is negotiated");
+        assert!(matches!(out_b.state, OutboundState::PendingClose(_)));
+    }
+
+    #[test]
+    fn offer_collision_rolls_back_open_cancelling_and_closing_outbound_tracks() {
+        let mut call = ShardCall::new(ChannelId::new(), None);
+        let user_a = UserId::new();
+        let user_b = UserId::new();
+        let peer_a = call.create_peer(test_voice_state(user_a), test_sfu_rtc());
+        let peer_b = call.create_peer(test_voice_state(user_b), test_sfu_rtc());
+
+        let mut client_a = test_client_rtc();
+        let mut client_b = test_client_rtc();
+
+        // Peer A publishes an audio track and a video track
+        let mut api_a = client_a.sdp_api();
+        let mid_a_audio = api_a.add_media(
+            str0m::media::MediaKind::Audio,
+            SDirection::SendOnly,
+            None,
+            None,
+            None,
+        );
+        let mid_a_video = api_a.add_media(
+            str0m::media::MediaKind::Video,
+            SDirection::SendOnly,
+            None,
+            None,
+            None,
+        );
+        let (offer_a, pending_a) = api_a.apply().unwrap();
+        let ev = call.handle_signalling(
+            peer_a,
+            SignallingCommand::Offer {
+                sdp: SessionDescription(offer_a.to_sdp_string()),
+                tracks: vec![
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Audio,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_a_audio.into(),
+                    },
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Video,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_a_video.into(),
+                    },
+                ],
+            },
+        );
+        let ans_a = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_a => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_a
+            .sdp_api()
+            .accept_answer(
+                pending_a,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_a).unwrap(),
+            )
+            .unwrap();
+
+        let video_track_id = ev
+            .iter()
+            .find_map(|(_, e)| match e {
+                SignallingEvent::Tracks { added, .. } => added
+                    .iter()
+                    .find(|t| t.inner.kind == MediaKind::Video)
+                    .map(|t| t.id),
+                _ => None,
+            })
+            .unwrap();
+
+        // Peer B sends initial offer with audio
+        let (offer_b, mid_b, pending_b) = make_client_offer_with_audio(&mut client_b);
+        let ev = call.handle_signalling(
+            peer_b,
+            SignallingCommand::Offer {
+                sdp: offer_b,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_b.into(),
+                }],
+            },
+        );
+        let ans_b = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_b
+            .sdp_api()
+            .accept_answer(
+                pending_b,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_b).unwrap(),
+            )
+            .unwrap();
+
+        // Open A's audio on B completely first so we can later test NegotiatingClose rollback
+        let neg = call.process_sdp_negotiations();
+        let offer_to_b = neg
+            .iter()
+            .find_map(|(u, e)| match e {
+                SignallingEvent::Offer { sdp, tracks } if *u == user_b => {
+                    Some((sdp.clone(), tracks.clone()))
+                }
+                _ => None,
+            })
+            .unwrap();
+        let audio_track_id = offer_to_b.1[0].id;
+        let ans_from_b = accept_sfu_offer_on_client(&mut client_b, &offer_to_b.0);
+        call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans_from_b });
+
+        // Now B subscribes to A's video AND unsubscribes from A's audio simultaneously
+        call.handle_signalling(
+            peer_b,
+            SignallingCommand::Subscribe(SubscriptionUpdate {
+                add: vec![video_track_id],
+                remove: vec![audio_track_id],
+            }),
+        );
+
+        // SFU generates a combined offer (opening video + closing audio)
+        let neg2 = call.process_sdp_negotiations();
+        assert!(neg2.iter().any(|(u, _)| *u == user_b));
+
+        // Before B answers, B cancels video -> CancellingOpen, while audio is NegotiatingClose
+        call.handle_signalling(
+            peer_b,
+            SignallingCommand::Subscribe(SubscriptionUpdate {
+                add: vec![],
+                remove: vec![video_track_id],
+            }),
+        );
+
+        // B sends a colliding offer (adding a video track of its own)
+        let mut api_b2 = client_b.sdp_api();
+        let mid_b_video = api_b2.add_media(
+            str0m::media::MediaKind::Video,
+            SDirection::SendOnly,
+            None,
+            None,
+            None,
+        );
+        let (colliding_offer_b, pending_b2) = api_b2.apply().unwrap();
+        let ev_collide = call.handle_signalling(
+            peer_b,
+            SignallingCommand::Offer {
+                sdp: SessionDescription(colliding_offer_b.to_sdp_string()),
+                tracks: vec![
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Audio,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_b.into(),
+                    },
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Video,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_b_video.into(),
+                    },
+                ],
+            },
+        );
+        let ans_collide = ev_collide
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_b
+            .sdp_api()
+            .accept_answer(
+                pending_b2,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_collide).unwrap(),
+            )
+            .unwrap();
+
+        // After rollback:
+        // - video (was CancellingOpen) MUST have been dropped immediately (not resurrected!)
+        // - audio (was NegotiatingClose) MUST have rolled back to PendingClose
+        assert!(call.peers[peer_b].is_alive());
+        let b_outbounds: Vec<_> = call
+            .outbound
+            .values()
+            .filter(|o| o.subscriber == peer_b)
+            .collect();
+        assert_eq!(b_outbounds.len(), 1);
+        assert!(matches!(b_outbounds[0].state, OutboundState::PendingClose(_)));
+
+        // Next negotiation either retries stop_media (if str0m rolled back the stop) or
+        // sees AlreadyClosed (if str0m already rejected the stopped mid in ans_collide).
+        // Either way, peer B stays alive and the track finishes closing cleanly!
+        let retry_close = call.process_sdp_negotiations();
+        assert!(call.peers[peer_b].is_alive());
+        if let Some((sdp, tracks)) = retry_close.iter().find_map(|(u, e)| match e {
+            SignallingEvent::Offer { sdp, tracks } if *u == user_b => {
+                Some((sdp.clone(), tracks.clone()))
+            }
+            _ => None,
+        }) {
+            assert!(tracks.is_empty());
+            let ans = accept_sfu_offer_on_client(&mut client_b, &sdp);
+            call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans });
+        }
+        assert_eq!(
+            call.outbound
+                .values()
+                .filter(|o| o.subscriber == peer_b)
+                .count(),
+            0,
+            "audio outbound track should be fully removed after close completes; ans_collide:\n{}",
+            ans_collide.0
+        );
+    }
+
+    #[test]
+    fn offer_collision_rolls_back_negotiating_open_back_to_pending() {
+        let mut call = ShardCall::new(ChannelId::new(), None);
+        let user_a = UserId::new();
+        let user_b = UserId::new();
+        let peer_a = call.create_peer(test_voice_state(user_a), test_sfu_rtc());
+        let peer_b = call.create_peer(test_voice_state(user_b), test_sfu_rtc());
+
+        let mut client_a = test_client_rtc();
+        let mut client_b = test_client_rtc();
+
+        // Both send initial offers with audio
+        let (offer_a, mid_a, pending_a) = make_client_offer_with_audio(&mut client_a);
+        let ev = call.handle_signalling(
+            peer_a,
+            SignallingCommand::Offer {
+                sdp: offer_a,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_a.into(),
+                }],
+            },
+        );
+        let ans_a = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_a => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_a
+            .sdp_api()
+            .accept_answer(
+                pending_a,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_a).unwrap(),
+            )
+            .unwrap();
+
+        let (offer_b, mid_b, pending_b) = make_client_offer_with_audio(&mut client_b);
+        let ev = call.handle_signalling(
+            peer_b,
+            SignallingCommand::Offer {
+                sdp: offer_b,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_b.into(),
+                }],
+            },
+        );
+        let ans_b = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_b
+            .sdp_api()
+            .accept_answer(
+                pending_b,
+                str0m::change::SdpAnswer::from_sdp_string(&ans_b).unwrap(),
+            )
+            .unwrap();
+
+        // SFU offers A's audio to B -> NegotiatingOpen(mid)
+        let neg = call.process_sdp_negotiations();
+        assert!(neg.iter().any(|(u, _)| *u == user_b));
+        let orig_mid = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .unwrap()
+            .state
+            .mid()
+            .unwrap();
+        assert!(call.peers[peer_b].mapping().lookup_outbound_track(orig_mid).is_some());
+
+        // B sends a colliding offer instead of answering -> must roll back to Pending and clear mapping
+        let mut api_b2 = client_b.sdp_api();
+        let mid_b_video = api_b2.add_media(
+            str0m::media::MediaKind::Video,
+            SDirection::SendOnly,
+            None,
+            None,
+            None,
+        );
+        let (colliding_offer_b, pending_b2) = api_b2.apply().unwrap();
+        let ev = call.handle_signalling(
+            peer_b,
+            SignallingCommand::Offer {
+                sdp: SessionDescription(colliding_offer_b.to_sdp_string()),
+                tracks: vec![
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Audio,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_b.into(),
+                    },
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Video,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_b_video.into(),
+                    },
+                ],
+            },
+        );
+        let ans = ev
+            .iter()
+            .find_map(|(p, e)| match e {
+                SignallingEvent::Answer { sdp } if *p == peer_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .unwrap();
+        client_b
+            .sdp_api()
+            .accept_answer(
+                pending_b2,
+                str0m::change::SdpAnswer::from_sdp_string(&ans).unwrap(),
+            )
+            .unwrap();
+
+        let out_b = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .unwrap();
+        assert_eq!(out_b.state, OutboundState::Pending);
+        assert!(call.peers[peer_b].mapping().lookup_outbound_track(orig_mid).is_none());
+
+        // Re-negotiating offers A's audio to B again and completes cleanly
+        let retry = call.process_sdp_negotiations();
+        let retry_sdp = retry
+            .iter()
+            .find_map(|(u, e)| match e {
+                SignallingEvent::Offer { sdp, .. } if *u == user_b => Some(sdp.clone()),
+                _ => None,
+            })
+            .expect("peer B should receive re-offered audio track");
+        let ans_from_b = accept_sfu_offer_on_client(&mut client_b, &retry_sdp);
+        call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans_from_b });
+
+        let out_b = call
+            .outbound
+            .values()
+            .find(|o| o.subscriber == peer_b)
+            .unwrap();
+        assert!(out_b.state.is_open());
     }
 }

@@ -28,7 +28,9 @@ pub enum SignallingState {
 pub struct LocalOffer {
     pending: SdpPendingOffer,
     /// mids added by this offer, needed to roll the tracks back if the offer never completes
-    mids: Vec<SMid>,
+    opened: Vec<SMid>,
+    /// mids stopped by this offer, needed to retry `stop_media` if the offer is rolled back
+    closed: Vec<SMid>,
 }
 
 /// the result of accepting an offer from the peer
@@ -37,10 +39,15 @@ pub struct OfferOutcome {
     /// the answer to send back to the peer
     pub answer: SessionDescription,
 
-    /// mids of a local offer that this offer rolled back
+    /// mids of newly opened tracks from a local offer that this offer rolled back
     ///
-    /// the tracks behind these mids were never negotiated and have to be offered again
-    pub rolled_back: Vec<SMid>,
+    /// these tracks were never negotiated and have to be offered again (or dropped if cancelled)
+    pub rolled_back_opened: Vec<SMid>,
+
+    /// mids of closing tracks from a local offer that this offer rolled back
+    ///
+    /// `stop_media` was never negotiated for these tracks and has to be offered again
+    pub rolled_back_closed: Vec<SMid>,
 }
 
 /// the result of handling an answer from the peer
@@ -103,13 +110,14 @@ impl Signalling {
         let offer = SdpOffer::from_sdp_string(&sdp)?;
 
         // accepting an offer invalidates any pending local offer, so this is the rollback
-        let rolled_back = match std::mem::replace(&mut self.state, SignallingState::Stable) {
-            SignallingState::HaveLocalOffer(local) => {
-                warn!("offer collision, rolling back local offer");
-                local.mids
-            }
-            SignallingState::Stable => Vec::new(),
-        };
+        let (rolled_back_opened, rolled_back_closed) =
+            match std::mem::replace(&mut self.state, SignallingState::Stable) {
+                SignallingState::HaveLocalOffer(local) => {
+                    warn!("offer collision, rolling back local offer");
+                    (local.opened, local.closed)
+                }
+                SignallingState::Stable => (Vec::new(), Vec::new()),
+            };
 
         let answer = match rtc.sdp_api().accept_offer(offer) {
             Ok(answer) => answer,
@@ -125,18 +133,20 @@ impl Signalling {
 
         Ok(OfferOutcome {
             answer: SessionDescription(answer.to_sdp_string()),
-            rolled_back,
+            rolled_back_opened,
+            rolled_back_closed,
         })
     }
 
     /// send an sdp offer if we have tracks that haven't been negotiated yet
     ///
-    /// `mids` are the mids added by `change`. they are kept until the answer arrives so that a
-    /// colliding offer from the peer can roll the tracks back
+    /// `opened` and `closed` are the mids added/stopped by `change`. they are kept until the
+    /// answer arrives so that a colliding offer from the peer can roll them back.
     pub fn negotiate_if_needed(
         &mut self,
         change: SdpApi,
-        mids: Vec<SMid>,
+        opened: Vec<SMid>,
+        closed: Vec<SMid>,
     ) -> Result<Option<SdpOffer>> {
         if !self.has_remote_description {
             return Ok(None);
@@ -155,7 +165,11 @@ impl Signalling {
             return Err(Error::Backend("failed to apply sdp changes".to_string()));
         };
 
-        self.state = SignallingState::HaveLocalOffer(LocalOffer { pending, mids });
+        self.state = SignallingState::HaveLocalOffer(LocalOffer {
+            pending,
+            opened,
+            closed,
+        });
 
         Ok(Some(offer))
     }

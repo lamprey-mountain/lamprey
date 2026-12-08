@@ -173,14 +173,25 @@ impl Shard {
     fn cleanup_dead_peers(&mut self) {
         // PERF: theres probably a better way to do this than iterating over every call every loop
         for (call_slot, call) in self.calls.iter_mut() {
+            let channel_id = call.channel_id();
             let dead_peers = call.get_dead_peers();
             for peer_slot in dead_peers {
-                call.remove_peer(peer_slot);
+                let events = call.remove_peer(peer_slot);
 
                 self.addrs
                     .retain(|_, (c_slot, p_slot)| *c_slot != call_slot || *p_slot != peer_slot);
                 self.ufrags
                     .retain(|_, (c_slot, p_slot)| *c_slot != call_slot || *p_slot != peer_slot);
+
+                for (user_id, signalling_event) in events {
+                    if let Err(e) = self.backend.send(SfuEvent::VoiceDispatch {
+                        user_id,
+                        channel_id,
+                        payload: Box::new(signalling_event),
+                    }) {
+                        warn!("Failed to dispatch peer removal tracks event: {:?}", e);
+                    }
+                }
             }
         }
     }

@@ -33,7 +33,24 @@ pub struct Webrtc {
 
 pub enum PeerChange {
     Open(OutboundSlot, MediaKind),
-    Close(SMid),
+    Close(OutboundSlot, SMid),
+}
+
+pub struct AppliedOutbound {
+    pub opened: Vec<(OutboundSlot, SMid)>,
+    pub closed: Vec<(OutboundSlot, SMid)>,
+    pub sdp: SessionDescription,
+}
+
+pub enum OutboundApplyOutcome {
+    /// a new local offer was generated and is waiting for the peer's answer
+    Offer(AppliedOutbound),
+
+    /// all pending changes were closes for mids that were already stopped in str0m
+    AlreadyClosed(Vec<OutboundSlot>),
+
+    /// peer is not ready to negotiate or no sdp changes were required
+    None,
 }
 
 // TODO: figure out how big webrtc is
@@ -188,28 +205,28 @@ impl Webrtc {
     /// apply changes to outbound tracks, renegotiating if needed
     ///
     /// on success the returned mids are part of the offer that is now waiting for an answer;
-    /// the caller has to keep those tracks in [`TrackState::Negotiating`] until the answer is
-    /// accepted, since the offer can still be rolled back by a colliding offer from the peer
-    pub fn apply_outbound_changes(
-        &mut self,
-        pending: &[PeerChange],
-    ) -> Result<Option<(Vec<(OutboundSlot, SMid)>, SessionDescription)>> {
+    /// the caller has to keep opened tracks in [`OutboundState::NegotiatingOpen`] and closed
+    /// tracks in [`OutboundState::NegotiatingClose`] until the answer is accepted, since the
+    /// offer can still be rolled back by a colliding offer from the peer.
+    pub fn apply_outbound_changes(&mut self, pending: &[PeerChange]) -> Result<OutboundApplyOutcome> {
         if !self.can_offer() || pending.is_empty() {
-            return Ok(None);
+            return Ok(OutboundApplyOutcome::None);
         }
 
         let mut changes = self.rtc.sdp_api();
-        let mut tracks = vec![];
-        let mut new_mappings = vec![];
+        let mut opened = vec![];
+        let mut closed = vec![];
         for change in pending {
             match change {
                 PeerChange::Open(slot, kind) => {
                     let mid =
                         changes.add_media((*kind).into(), SDirection::SendOnly, None, None, None);
-                    tracks.push((*slot, mid));
-                    new_mappings.push((mid, *slot));
+                    opened.push((*slot, mid));
                 }
-                PeerChange::Close(mid) => changes.stop_media(*mid),
+                PeerChange::Close(slot, mid) => {
+                    changes.stop_media(*mid);
+                    closed.push((*slot, *mid));
+                }
             }
         }
 
@@ -217,18 +234,37 @@ impl Webrtc {
         // changes.add_channel_with_config(str0m::channel::ChannelConfig { label: (), ordered: (), reliability: (), negotiated: (), protocol: () });
         // changes.set_direction(mid, dir);
 
-        let mids: Vec<SMid> = new_mappings.iter().map(|(mid, _)| *mid).collect();
+        if !changes.has_changes() {
+            if opened.is_empty() && !closed.is_empty() {
+                for &(slot, _) in &closed {
+                    self.mapping.remove_outbound_by_track(slot);
+                }
+                return Ok(OutboundApplyOutcome::AlreadyClosed(
+                    closed.into_iter().map(|(slot, _)| slot).collect(),
+                ));
+            }
+            return Ok(OutboundApplyOutcome::None);
+        }
 
-        let out = match self.signalling.negotiate_if_needed(changes, mids)? {
+        let opened_mids: Vec<SMid> = opened.iter().map(|(_, mid)| *mid).collect();
+        let closed_mids: Vec<SMid> = closed.iter().map(|(_, mid)| *mid).collect();
+
+        match self
+            .signalling
+            .negotiate_if_needed(changes, opened_mids, closed_mids)?
+        {
             Some(o) => {
-                for (mid, slot) in new_mappings {
+                for &(slot, mid) in &opened {
                     self.mapping.insert_outbound(mid, slot);
                 }
                 let sdp = SessionDescription(o.to_sdp_string());
-                Some((tracks, sdp))
+                Ok(OutboundApplyOutcome::Offer(AppliedOutbound {
+                    opened,
+                    closed,
+                    sdp,
+                }))
             }
-            None => None,
-        };
-        Ok(out)
+            None => Ok(OutboundApplyOutcome::None),
+        }
     }
 }

@@ -2,7 +2,7 @@ use common::v1::types::voice::{MediaKind, TrackKey, TrackMetadata2};
 
 use crate::prelude::*;
 
-/// the current state of a webrtc track
+/// the current state of an inbound webrtc track
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum TrackState {
     /// track exists but needs to be created
@@ -16,18 +16,32 @@ pub enum TrackState {
 
     /// this track is going to be closed
     Closing(SMid),
-    // Closed,
 }
 
-impl TrackState {
-    pub fn mid(&self) -> Option<SMid> {
-        match self {
-            TrackState::Pending => None,
-            TrackState::Negotiating(mid) => Some(*mid),
-            TrackState::Open(mid) => Some(*mid),
-            TrackState::Closing(mid) => Some(*mid),
-        }
-    }
+/// the lifecycle state of an outbound webrtc track
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OutboundState {
+    /// track needs to be added in the next local sdp offer
+    Pending,
+
+    /// track was added in an in-flight local sdp offer, waiting for the peer's answer
+    NegotiatingOpen(SMid),
+
+    /// track was added in an in-flight local sdp offer, then cancelled before the answer arrived:
+    /// - if the peer answers the offer, transition to [`OutboundState::PendingClose`]
+    /// - if a colliding peer offer rolls back our offer, drop the track immediately
+    CancellingOpen(SMid),
+
+    /// track is negotiated and open for forwarding media
+    Open(SMid),
+
+    /// track is negotiated open and needs `stop_media` in the next local sdp offer
+    PendingClose(SMid),
+
+    /// `stop_media` was sent in an in-flight local sdp offer, waiting for the peer's answer:
+    /// - if the peer answers the offer, remove the track and its mapping
+    /// - if a colliding peer offer rolls back our offer, transition back to [`OutboundState::PendingClose`]
+    NegotiatingClose(SMid),
 }
 
 /// info about a track that the sfu is receiving
@@ -43,7 +57,35 @@ pub struct Inbound {
 pub struct Outbound {
     pub subscriber: PeerSlot,
     pub source: InboundSlot,
-    pub state: TrackState,
+    pub state: OutboundState,
+}
+
+impl TrackState {
+    pub fn mid(&self) -> Option<SMid> {
+        match self {
+            TrackState::Pending => None,
+            TrackState::Negotiating(mid) => Some(*mid),
+            TrackState::Open(mid) => Some(*mid),
+            TrackState::Closing(mid) => Some(*mid),
+        }
+    }
+}
+
+impl OutboundState {
+    pub fn mid(&self) -> Option<SMid> {
+        match self {
+            OutboundState::Pending => None,
+            OutboundState::NegotiatingOpen(mid)
+            | OutboundState::CancellingOpen(mid)
+            | OutboundState::Open(mid)
+            | OutboundState::PendingClose(mid)
+            | OutboundState::NegotiatingClose(mid) => Some(*mid),
+        }
+    }
+
+    pub fn is_open(&self) -> bool {
+        matches!(self, OutboundState::Open(_))
+    }
 }
 
 impl Inbound {
