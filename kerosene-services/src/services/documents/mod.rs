@@ -1,5 +1,4 @@
 mod actor;
-mod compact;
 mod graph;
 pub mod repo;
 mod serialized;

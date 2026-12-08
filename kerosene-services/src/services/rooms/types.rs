@@ -103,8 +103,6 @@ pub struct LoadedRoom {
     /// may be None if threads are still loading
     // TODO: use a custom enum like with RoomMembers
     pub threads: Option<ImMap<ChannelId, CachedThread>>,
-    // NOTE: i could move documents, flumes, automod, etc here? note that flumes can exist outside of a room
-    // pub documents: Option<ImMap<EditContextId, Document>>,
 }
 
 /// the members for a room
