@@ -10,17 +10,28 @@ function loadSavedConfig(): Config | null {
 	return JSON.parse(c);
 }
 
-async function fetchConfig(): Promise<Config> {
-	const env = (globalThis as any).ENV;
+function loadInlineConfig(): Config | null {
+	const el = document.getElementById("lamprey-env");
+	if (el?.textContent) {
+		try {
+			return JSON.parse(el.textContent);
+		} catch (e) {
+			log.error("failed to parse inline env config", e);
+		}
+	}
+	return (globalThis as any).ENV ?? null;
+}
+
+async function fetchConfig(): Promise<Config | null> {
+	const env = loadInlineConfig();
 	if (env) {
 		log.info("using server defined env", env);
 		return env;
 	} else {
-		const c: Config = await fetch("/config.json").then(
-			(res) => res.json(),
-			() => null,
-		);
-		log.info("using server defined env", c);
+		const c: Config | null = await fetch("/config.json")
+			.then((res) => (res.ok ? res.json() : null))
+			.catch(() => null);
+		log.info("using fetched config.json", c);
 		return c;
 	}
 }
@@ -35,7 +46,7 @@ export function useAppConfig() {
 	(async () => {
 		if (localStorage.dontFetchConfig) return;
 
-		const c = await fetchConfig();
+		const c = (await fetchConfig()) ?? ({} as Config);
 
 		if (c.api_url && typeof c?.api_url !== "string") {
 			throw new Error("config.api_url is not a string");

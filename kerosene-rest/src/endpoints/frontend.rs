@@ -8,7 +8,6 @@ use axum::{
     response::{IntoResponse, Response},
     routing::get,
 };
-use base64::{Engine, engine::general_purpose::STANDARD};
 use common::{
     v1::types::{
         ApplicationId, Channel, ChannelId, InviteCode, InviteTarget, MediaId,
@@ -17,7 +16,6 @@ use common::{
     v2::types::media::MediaMetadata,
 };
 use minijinja::{Environment, context, value::Serde};
-use rand::Rng;
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 
@@ -521,11 +519,11 @@ async fn not_found(globals: &Globals) -> Result<Response> {
 
 async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
     let config = globals.config();
-    let nonce = make_nonce();
 
     let webui_config = WebuiConfig::from_config(config)?;
 
     let env_json = serde_json::to_string(&webui_config).map_err(Error::internal)?;
+    let env_json_html = safe_inline_json(&env_json);
     let env = Environment::new();
 
     let tpl_data = if let Some(fs_path) = &config.ui.path {
@@ -544,8 +542,7 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
         .render_str(
             template,
             context! {
-                nonce => &nonce,
-                env   => &env_json,
+                env => &env_json,
             },
         )
         .map_err(Error::internal)?;
@@ -569,7 +566,7 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
     rendered = rendered.replace("<!-- VITE_JINJA_PLACEHOLDER:meta -->", &meta_tags);
     rendered = rendered.replace(
         "<!-- VITE_JINJA_PLACEHOLDER:script -->",
-        &format!(r#"<script nonce="{nonce}">globalThis.ENV = {env_json};</script>"#),
+        &format!(r#"<script id="lamprey-env" type="application/json">{env_json_html}</script>"#),
     );
 
     Ok(Response::builder()
@@ -624,10 +621,10 @@ fn mime_from_ext(path: &str) -> &'static str {
     }
 }
 
-fn make_nonce() -> String {
-    let mut bytes = [0u8; 16];
-    rand::rng().fill_bytes(&mut bytes);
-    STANDARD.encode(bytes)
+fn safe_inline_json(json: &str) -> String {
+    json.replace('<', r"\u003c")
+        .replace('>', r"\u003e")
+        .replace('&', r"\u0026")
 }
 
 #[cfg(test)]
@@ -676,5 +673,16 @@ mod tests {
                 "cdn_url": "https://cdn.example.com/",
             })
         );
+    }
+
+    #[test]
+    fn safe_inline_json_escapes_script_breakers_and_round_trips() {
+        let raw = r#"{"a":"</script><img &>"}"#;
+        let escaped = safe_inline_json(raw);
+        assert!(!escaped.contains('<'));
+        assert!(!escaped.contains('>'));
+        assert!(!escaped.contains('&'));
+        let parsed: serde_json::Value = serde_json::from_str(&escaped).expect("valid json");
+        assert_eq!(parsed["a"], "</script><img &>");
     }
 }
