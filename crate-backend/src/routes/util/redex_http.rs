@@ -11,14 +11,14 @@ use axum_extra::TypedHeader;
 use common::v1::types::{
     error::{ApiError, ErrorCode},
     ids::RedexId,
-    redex::{EvalInput, EvalStatus},
+    redex::{EvalInput, EvalStatus, RedexStatus},
 };
 use headers::Host;
 use lamprey_script::engine::ExecutionEvent;
 
 use crate::prelude::*;
 
-pub async fn script_http(
+pub async fn redex_http(
     TypedHeader(host): TypedHeader<Host>,
     State(globals): State<Globals>,
     req: Request,
@@ -59,33 +59,38 @@ pub async fn script_http(
     }
 
     let mut data = globals.begin_read().await?;
-    let script = if let Ok(script_id) = RedexId::from_str(prefix) {
-        data.script_get(script_id).await?
+    let redex = if let Ok(redex_id) = RedexId::from_str(prefix) {
+        data.script_get(redex_id).await?
     } else {
         data.script_get_by_shortname(prefix).await?
     };
-    let Some(script) = script else {
+    let Some(redex) = redex else {
         return redex_not_found(globals.config().html_url.as_str());
     };
 
-    let script_id = script.id;
+    let Some(deploy) = redex
+        .latest_deploy
+        .filter(|d| d.status == RedexStatus::Valid)
+    else {
+        return Err(Error::ApiError(ApiError::from_code(
+            ErrorCode::RedexNotDeployed,
+        )));
+    };
 
     let (parts, body) = req.into_parts();
     let body_bytes = to_bytes(body, 1024 * 1024 * 16)
         .await
         .map_err(|e| Error::Internal(format!("Failed to read body: {}", e)))?;
-    let req_for_script = Request::from_parts(parts, body_bytes);
+    let req_for_redex = Request::from_parts(parts, body_bytes);
 
     let srv = globals.services();
-    let redex_version_id = script.latest_version.version_id;
     let mut handle = srv
-        .scripts
+        .redexes
         .spawn(
-            script.channel_id,
-            script_id,
-            redex_version_id,
+            redex.id,
+            deploy.id,
             EvalInput::Http {
-                request: req_for_script,
+                request: req_for_redex,
             },
         )
         .await?;
@@ -100,7 +105,7 @@ pub async fn script_http(
             ExecutionEvent::Status(EvalStatus::Crashed) => {
                 return Err(Error::ApiError(ApiError::with_message(
                     ErrorCode::ScriptError,
-                    "script crashed while generating a response".to_string(),
+                    "redex crashed while generating a response".to_string(),
                 )));
             }
             ExecutionEvent::Status(EvalStatus::Exited) => break,
@@ -110,7 +115,7 @@ pub async fn script_http(
 
     Err(Error::ApiError(ApiError::with_message(
         ErrorCode::ScriptError,
-        "script failed to respond with a response".to_string(),
+        "redex failed to respond with a response".to_string(),
     )))
 }
 

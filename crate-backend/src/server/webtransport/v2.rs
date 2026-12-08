@@ -4,6 +4,11 @@ use common::v2::types::sync::dispatch::channel::{
 };
 use common::v2::types::sync::dispatch::client::{DispatchClient, ReadState, ReadStateUpdate};
 use common::v2::types::sync::dispatch::global::{Ambient, DispatchGlobal};
+use common::v2::types::sync::dispatch::redex::{
+    DispatchRedex, EvalCreate as DispatchEvalCreate, EvalUpdate as DispatchEvalUpdate,
+    RedexCreate as DispatchRedexCreate, RedexDelete as DispatchRedexDelete,
+    RedexUpdate as DispatchRedexUpdate,
+};
 use common::v2::types::sync::dispatch::room::RoomCreate;
 use common::v2::types::sync::dispatch::{Dispatch, Ready};
 use futures::SinkExt;
@@ -22,12 +27,13 @@ use common::v1::types::{
 };
 use common::v2::types::ConnectionId;
 use common::v2::types::sync::stream::{
-    channel, document, flume, hello, member_list, repo, room, voice,
+    channel, document, flume, hello, member_list, redex, repo, room, voice,
 };
 use common::v2::types::sync::transport::webtransport::Params;
 use kerosene_services::compat::routes::util::auth::Auth4;
 use kerosene_services::services::documents::DocumentEvent;
 use kerosene_services::services::member_lists::util::MemberListTarget as ServiceMemberListTarget;
+use kerosene_services::services::redexes::RedexStreamEvent;
 use kerosene_sync::v2::codec::Codec;
 use kerosene_sync::v2::transport::TransportStream;
 use kerosene_sync::v2::transport::webtransport::WebtransportTransport;
@@ -756,6 +762,69 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
 
             Ok(())
         }
+        StreamHeader::Redex => {
+            let session = state.session().await?;
+            let user_id = session.user_id().ok_or(Error::UnauthSession)?;
+            let codec = Codec::<redex::Protocol>::new(state.params.clone());
+            let (init, mut framed) = codec.accept(stream).await.map_err(cast_sync_error)?;
+
+            let srv = state.globals.services();
+            let rx_model = state
+                .globals
+                .begin_read()
+                .await?
+                .script_get(init.redex_id)
+                .await?
+                .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
+
+            srv.perms
+                .for_channel3(Some(user_id), rx_model.channel_id)
+                .await?
+                .ensure_view()?
+                .needs(Permission::ScriptInspect)
+                .check()?;
+
+            let mut redex_rx = srv.redexes.subscribe_redex(init.redex_id);
+
+            framed
+                .send(redex::Event::Subscribed)
+                .await
+                .map_err(cast_sync_error)?;
+
+            loop {
+                tokio::select! {
+                    event = redex_rx.recv() => {
+                        match event {
+                            Ok(RedexStreamEvent::EvalCreate { eval }) => {
+                                framed
+                                    .send(redex::Event::EvalCreate { eval })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Ok(RedexStreamEvent::EvalUpdate { eval }) => {
+                                framed
+                                    .send(redex::Event::EvalUpdate { eval })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Ok(RedexStreamEvent::LogCreate { eval_id, entry }) => {
+                                framed
+                                    .send(redex::Event::LogCreate { eval_id, entry })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Err(broadcast::error::RecvError::Closed) => break,
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        }
+                    }
+                    _ = framed.next() => {
+                        break;
+                    }
+                }
+            }
+
+            Ok(())
+        }
         StreamHeader::Repo => {
             let session = state.session().await?;
             let user_id = session.user_id().ok_or(Error::UnauthSession)?;
@@ -1086,6 +1155,42 @@ async fn broadcast_to_dispatch(
                 user_id: typing_user_id,
                 until,
                 room_id,
+            })
+            .into()
+        }
+        MessageSync::ScriptCreate { script } => {
+            DispatchRedex::RedexCreate(DispatchRedexCreate {
+                redex: Box::new(script),
+            })
+            .into()
+        }
+        MessageSync::ScriptUpdate { script } => {
+            DispatchRedex::RedexUpdate(DispatchRedexUpdate {
+                redex: Box::new(script),
+            })
+            .into()
+        }
+        MessageSync::ScriptDelete {
+            channel_id,
+            redex_id,
+        } => DispatchRedex::RedexDelete(DispatchRedexDelete {
+            channel_id,
+            redex_id,
+        })
+        .into(),
+        MessageSync::ScriptRunCreate { channel_id, run } => {
+            DispatchRedex::EvalCreate(DispatchEvalCreate {
+                channel_id,
+                redex_id: run.redex_id,
+                eval: Box::new(run),
+            })
+            .into()
+        }
+        MessageSync::ScriptRunUpdate { channel_id, run } => {
+            DispatchRedex::EvalUpdate(DispatchEvalUpdate {
+                channel_id,
+                redex_id: run.redex_id,
+                eval: Box::new(run),
             })
             .into()
         }
