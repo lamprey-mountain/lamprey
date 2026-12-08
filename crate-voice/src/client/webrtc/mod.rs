@@ -120,6 +120,11 @@ impl Webrtc {
         self.rtc.is_alive()
     }
 
+    /// whether this peer is alive, has completed its initial offer, and has no in-flight local offer
+    pub fn can_offer(&self) -> bool {
+        self.is_alive() && self.signalling.can_offer()
+    }
+
     /// accept an offer from the peer, rolling back a local offer if it collides
     pub fn handle_offer(&mut self, sdp: SessionDescription) -> Result<OfferOutcome> {
         self.signalling.handle_offer(&mut self.rtc, sdp)
@@ -189,6 +194,10 @@ impl Webrtc {
         &mut self,
         pending: &[PeerChange],
     ) -> Result<Option<(Vec<(OutboundSlot, SMid)>, SessionDescription)>> {
+        if !self.can_offer() || pending.is_empty() {
+            return Ok(None);
+        }
+
         let mut changes = self.rtc.sdp_api();
         let mut tracks = vec![];
         let mut new_mappings = vec![];
