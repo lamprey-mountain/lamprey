@@ -42,10 +42,10 @@ async fn main() -> Result<()> {
     //     process::exit(1);
     // }
 
-    let _handle = Sfu::serve(config).await;
+    let handle = Sfu::serve(config).await?;
 
     // TODO: proper shutdown handling
-    futures::future::pending::<()>().await;
+    handle.wait().await?;
 
     Ok(())
 }

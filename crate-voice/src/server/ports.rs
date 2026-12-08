@@ -18,6 +18,10 @@ impl PortAllocator {
         workers: usize,
         reserved: impl IntoIterator<Item = u16>,
     ) -> Result<Self> {
+        if workers == 0 {
+            return Err(Error::Config("workers must be at least 1".into()));
+        }
+
         if min < 1024 {
             return Err(Error::Config(format!(
                 "rtp_port_min {min} is a privileged port"
@@ -117,6 +121,7 @@ mod tests {
 
     #[test]
     fn rejects_small_ranges() {
+        assert!(PortAllocator::new(56000, 56001, 0, []).is_err());
         assert!(PortAllocator::new(56000, 56001, 3, []).is_err());
         assert!(PortAllocator::new(56001, 56000, 1, []).is_err());
         assert!(PortAllocator::new(100, 200, 1, []).is_err());

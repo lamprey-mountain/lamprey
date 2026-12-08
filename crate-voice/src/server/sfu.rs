@@ -20,7 +20,7 @@ use common::{
 };
 use futures::StreamExt;
 use lamprey_backend_core::config::{Config, ConfigVoice};
-use tokio::task::{Id, JoinError, JoinSet};
+use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
 use tracing::{debug, error, info, warn};
 
 /// how long a shard has to live before its exit is not considered a startup failure
@@ -64,15 +64,33 @@ struct SfuShard {
 }
 
 pub struct SfuHandle {
-    // TODO
+    task: JoinHandle<()>,
 }
 
 impl Sfu {
     pub async fn serve(config: Config) -> Result<SfuHandle> {
-        let voice_config = config.voice.clone().expect("voice config required");
+        let voice_config = config
+            .voice
+            .clone()
+            .ok_or_else(|| Error::Config("voice config required".into()))?;
 
-        // PERF: init in parallel
-        let backend = BackendConnection::connect(config.clone()).await?;
+        let num_shards = match voice_config.workers {
+            Some(0) => return Err(Error::Config("voice.workers must be at least 1".into())),
+            Some(workers) => usize::from(workers),
+            None => num_cpus::get().max(1),
+        };
+
+        let mut ports = PortAllocator::new(
+            voice_config.rtp_port_min,
+            voice_config.rtp_port_max,
+            num_shards,
+            [voice_config.quic_port, voice_config.stun_port.unwrap_or(0)],
+        )?;
+
+        let (backend_conn, backend) = BackendConnection::new(config.clone())?;
+        // subscribe before connecting to the backend so initial commands (e.g. Init) are not dropped
+        let commands = backend.subscribe();
+
         // TEMP: quic mesh experiment disabled for now
         // let mesh = Mesh::spawn(&config).await?;
         let metrics = config.otel.enabled.then(|| {
@@ -81,7 +99,7 @@ impl Sfu {
             metrics
         });
 
-        let me = Sfu {
+        let mut me = Sfu {
             backend,
             // mesh,
             shards: HashMap::new(),
@@ -94,59 +112,59 @@ impl Sfu {
             metrics,
         };
 
-        let handle = SfuHandle {
-            // TODO
-        };
-
-        tokio::spawn(me.run());
-
-        Ok(handle)
-    }
-
-    async fn run(mut self) {
-        let num_shards = self.config.workers.unwrap_or_else(|| num_cpus::get() as u8);
-
-        let mut ports = match PortAllocator::new(
-            self.config.rtp_port_min,
-            self.config.rtp_port_max,
-            num_shards as usize,
-            [self.config.quic_port, self.config.stun_port.unwrap_or(0)],
-        ) {
-            Ok(ports) => ports,
-            Err(e) => {
-                error!("Invalid rtp port range: {e}");
-                return;
-            }
-        };
-
+        // spawn shards before connecting to the backend so this sfu is ready to accept calls
         info!("Spawning {num_shards} shards");
         let mut started = 0;
         for _ in 0..num_shards {
-            match self.spawn_shard(&mut ports).await {
+            match me.spawn_shard(&mut ports).await {
                 Ok(()) => started += 1,
                 Err(e) => error!("Failed to spawn shard: {e}"),
             }
         }
 
         if started == 0 {
-            error!("Failed to spawn any shards");
-            return;
+            me.shard_tasks.shutdown().await;
+            return Err(Error::Config("failed to spawn any shards".into()));
         }
         info!("Spawned {started}/{num_shards} shards");
 
-        let backend = self.backend.clone();
-        let mut commands = Box::pin(backend.subscribe());
+        let backend_task = backend_conn.spawn();
+        let task = tokio::spawn(me.run(ports, commands, backend_task));
+
+        Ok(SfuHandle { task })
+    }
+
+    async fn run(
+        mut self,
+        mut ports: PortAllocator,
+        commands: impl Stream<Item = SfuCommand> + Send + 'static,
+        backend_task: JoinHandle<()>,
+    ) {
+        let mut commands = Box::pin(commands);
 
         loop {
             tokio::select! {
-                Some(cmd) = commands.next() => {
+                cmd = commands.next() => {
+                    let Some(cmd) = cmd else {
+                        error!("Backend command stream closed, stopping SFU");
+                        break;
+                    };
                     self.handle_command(cmd).await;
                 }
-                Some(res) = self.shard_tasks.join_next_with_id() => {
+                Some(res) = self.shard_tasks.join_next_with_id(), if !self.shard_tasks.is_empty() => {
                     self.handle_shard_exit(res, &mut ports).await;
+                    if self.shards.is_empty() {
+                        error!("All shards exited and none could be respawned, stopping SFU");
+                        break;
+                    }
                 }
             }
         }
+
+        // disconnect from the backend and shut down any remaining shards so the backend
+        // stops routing calls to this sfu
+        backend_task.abort();
+        self.shard_tasks.shutdown().await;
     }
 
     async fn handle_command(&mut self, cmd: SfuCommand) {
@@ -343,6 +361,13 @@ impl Call {
 }
 
 impl SfuHandle {
+    /// wait for the sfu task to exit
+    pub async fn wait(self) -> Result<()> {
+        self.task
+            .await
+            .map_err(|e| Error::Backend(format!("sfu task failed: {e}")))
+    }
+
     /// cleanly shutdown this sfu
     pub async fn shutdown(self) -> Result<()> {
         // probably use CancellationToken
