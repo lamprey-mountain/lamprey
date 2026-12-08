@@ -3129,15 +3129,80 @@ button.big {
 	.help {
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		padding: 6px 4px;
-		font-size: 0.85em;
-		color: $fg-400;
+		flex-shrink: 0;
 
-		& > div {
-			display: flex;
-			align-items: center;
+		.item.help-filter {
 			gap: 8px;
+			text-align: left;
+
+			& > .help-filter-label {
+				flex: 0 0 auto;
+				color: $fg-200;
+			}
+
+			& > .help-filter-desc {
+				flex: 1;
+				min-width: 0;
+				text-align: right;
+				color: $fg-500;
+				font-size: 0.85em;
+				@include truncate;
+			}
+
+			&.selected kbd {
+				border-color: $sep-400;
+				background: $bg-300;
+				color: $fg-100;
+			}
+		}
+
+		.help-columns {
+			display: grid;
+			grid-template-columns: 1fr 1fr;
+			gap: 12px;
+			margin-top: 8px;
+
+			& > div {
+				min-width: 0;
+			}
+
+			.item.section-header {
+				position: static;
+			}
+		}
+
+		.help-shortcuts {
+			display: flex;
+			flex-direction: column;
+			gap: 6px;
+			padding: 3px 6px;
+			font-size: 0.8em;
+			color: $fg-400;
+
+			& > div {
+				display: flex;
+				align-items: center;
+				justify-content: space-between;
+				gap: 6px;
+				min-width: 0;
+			}
+
+			.help-keys {
+				display: inline-flex;
+				align-items: center;
+				gap: 3px;
+				flex-shrink: 0;
+			}
+		}
+
+		.help-tips {
+			display: flex;
+			flex-direction: column;
+			gap: 8px;
+			padding: 3px 6px;
+			font-size: 0.8em;
+			color: $fg-400;
+			line-height: 1.4;
 		}
 	}
 

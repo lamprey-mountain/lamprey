@@ -51,6 +51,8 @@ type PaletteItem = {
 	room?: Room;
 };
 
+const FILTER_PREFIXES: readonly FilterPrefix[] = ["@", "#", "*", "!", "&"];
+
 const FILTER_KEYS = {
 	"@": "dms",
 	"#": "channels",
@@ -145,6 +147,7 @@ export const ModalPalette = () => {
 	const [query, setQuery] = createSignal("");
 	const [selectedIndex, setSelectedIndex] = createSignal(0);
 	let itemsEl: HTMLDivElement | undefined;
+	let inputEl: HTMLInputElement | undefined;
 
 	// try to load all threads
 	const _rooms = rooms2.useList();
@@ -481,6 +484,7 @@ export const ModalPalette = () => {
 	});
 
 	createEffect(() => {
+		query();
 		setSelectedIndex(0);
 	});
 
@@ -491,7 +495,32 @@ export const ModalPalette = () => {
 		});
 	});
 
+	const applyFilter = (prefix: FilterPrefix) => {
+		setQuery(prefix);
+		setSelectedIndex(0);
+		queueMicrotask(() => {
+			inputEl?.focus();
+			inputEl?.setSelectionRange(prefix.length, prefix.length);
+		});
+	};
+
 	const handleKeyDown = (e: KeyboardEvent) => {
+		if (showHelp()) {
+			const len = FILTER_PREFIXES.length;
+			if (e.key === "ArrowDown" || (e.key === "Tab" && !e.shiftKey)) {
+				e.preventDefault();
+				setSelectedIndex((i) => (i + 1) % len);
+			} else if (e.key === "ArrowUp" || (e.key === "Tab" && e.shiftKey)) {
+				e.preventDefault();
+				setSelectedIndex((i) => (i - 1 + len) % len);
+			} else if (e.key === "Enter") {
+				e.preventDefault();
+				const prefix = FILTER_PREFIXES[selectedIndex()];
+				if (prefix) applyFilter(prefix);
+			}
+			return;
+		}
+
 		const navigableItems = visibleItems().filter(
 			(item) => item.type !== "section",
 		);
@@ -534,10 +563,13 @@ export const ModalPalette = () => {
 			<div
 				onKeyDown={handleKeyDown}
 				class="palette"
-				classList={{ "has-filter": !!parsedQuery().prefix }}
+				classList={{ "has-filter": !!parsedQuery().prefix || showHelp() }}
 			>
 				<Search
-					ref={(a) => queueMicrotask(() => a.focus())}
+					ref={(a) => {
+						inputEl = a;
+						queueMicrotask(() => a.focus());
+					}}
 					value={query}
 					onInput={setQuery}
 					placeholder={t("palette.placeholder")}
@@ -547,31 +579,77 @@ export const ModalPalette = () => {
 						when={!showHelp()}
 						fallback={
 							<div class="help">
-								<div>{t("palette.help.search")}</div>
-								<div>{t("palette.help.paste_link")}</div>
-								<div>
-									<kbd>@</kbd>
-									<span>{t("palette.help.dms")}</span>
+								<div class="item section-header">
+									{t("palette.help.sections.filters")}
 								</div>
-								<div>
-									<kbd>#</kbd>
-									<span>{t("palette.help.channels")}</span>
-								</div>
-								<div>
-									<kbd data-key="*">*</kbd>
-									<span>{t("palette.help.rooms")}</span>
-								</div>
-								<div>
-									<kbd>!</kbd>
-									<span>{t("palette.help.voice")}</span>
-								</div>
-								<div>
-									<kbd>&amp;</kbd>
-									<span>{t("palette.help.threads")}</span>
-								</div>
-								<div>
-									<kbd>?</kbd>
-									<span>{t("palette.help.help")}</span>
+								<For each={FILTER_PREFIXES}>
+									{(prefix, i) => {
+										const key = FILTER_KEYS[prefix];
+										return (
+											<button
+												type="button"
+												tabIndex={-1}
+												class="item help-filter"
+												classList={{ selected: selectedIndex() === i() }}
+												onMouseDown={(e) => e.preventDefault()}
+												onClick={() => applyFilter(prefix)}
+												onMouseEnter={() => setSelectedIndex(i())}
+											>
+												<kbd data-key={prefix}>{prefix}</kbd>
+												<span class="help-filter-label">
+													{t(`palette.filters.${key}.label`)}
+												</span>
+												<span class="help-filter-desc">
+													{t(`palette.filters.${key}.description`)}
+												</span>
+											</button>
+										);
+									}}
+								</For>
+								<div class="help-columns">
+									<div>
+										<div class="item section-header">
+											{t("palette.help.sections.shortcuts")}
+										</div>
+										<div class="help-shortcuts">
+											<div>
+												<span>{t("palette.help.shortcuts.navigate")}</span>
+												<span class="help-keys">
+													<kbd>↑</kbd>
+													<kbd>↓</kbd>
+													<kbd>Tab</kbd>
+												</span>
+											</div>
+											<div>
+												<span>{t("palette.help.shortcuts.open")}</span>
+												<span class="help-keys">
+													<kbd>Enter</kbd>
+												</span>
+											</div>
+											<div>
+												<span>{t("palette.help.shortcuts.close")}</span>
+												<span class="help-keys">
+													<kbd>Esc</kbd>
+												</span>
+											</div>
+											<div>
+												<span>{t("palette.help.shortcuts.toggle")}</span>
+												<span class="help-keys">
+													<kbd>Ctrl</kbd>
+													<kbd>K</kbd>
+												</span>
+											</div>
+										</div>
+									</div>
+									<div>
+										<div class="item section-header">
+											{t("palette.help.sections.tips")}
+										</div>
+										<div class="help-tips">
+											<div>{t("palette.help.tips.search")}</div>
+											<div>{t("palette.help.tips.paste_link")}</div>
+										</div>
+									</div>
 								</div>
 							</div>
 						}
