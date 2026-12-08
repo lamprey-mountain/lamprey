@@ -75,21 +75,25 @@ impl Webrtc {
         self.datachannels.handle(event, &mut self.rtc);
     }
 
-    pub fn write_media(&mut self, track: OutboundSlot, media: &str0m::media::MediaData) {
+    /// write media to an outbound track, returning true if the packet was queued in str0m
+    pub fn write_media(&mut self, track: OutboundSlot, media: &str0m::media::MediaData) -> bool {
         let Some(mid) = self.mapping.lookup_outbound_mid(track) else {
             trace!(track = ?track, "Failed to lookup mid");
-            return;
+            return false;
         };
 
         let Some(writer) = self.rtc.writer(mid) else {
             trace!(track = ?track, mid = ?mid, "Failed to get writer");
-            return;
+            return false;
         };
 
         if let Some(pt) = writer.match_params(media.params) {
-            let _ = writer.write(pt, media.network_time, media.time, Arc::clone(&media.data));
+            writer
+                .write(pt, media.network_time, media.time, Arc::clone(&media.data))
+                .is_ok()
         } else {
             trace!(track = ?track, "Failed to match media params");
+            false
         }
     }
 
@@ -99,18 +103,22 @@ impl Webrtc {
         track: InboundSlot,
         rid: Option<SRid>,
         kind: SKeyframeRequestKind,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let Some(mid) = self.mapping.lookup_inbound_mid(track) else {
             // NOTE: maybe return Err(Error::TrackDoesntExist)
-            return Ok(());
+            return Ok(false);
         };
 
-        if let Some(mut w) = self.rtc.writer(mid) {
-            let _ = w.request_keyframe(rid.map(Into::into), kind.into());
-        }
+        let sent = if let Some(mut w) = self.rtc.writer(mid) {
+            w.request_keyframe(rid.map(Into::into), kind.into()).is_ok()
+        } else {
+            false
+        };
 
-        debug!("Keyframe requested for track {:?}", track);
-        Ok(())
+        if sent {
+            debug!("Keyframe requested for track {:?}", track);
+        }
+        Ok(sent)
     }
 
     pub fn datachannels(&self) -> &Datachannels {

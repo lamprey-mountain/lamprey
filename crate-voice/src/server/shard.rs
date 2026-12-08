@@ -132,13 +132,20 @@ impl Shard {
         let mut buf_v6 = [0u8; 2000];
 
         loop {
-            self.cleanup_dead_peers();
-
             // drain rtc output (transmits + events) for all calls
             self.drain_calls().await;
 
+            // clean up dead peers before negotiating so dead peers aren't offered to and
+            // their subscribers immediately renegotiate stop_media
+            self.cleanup_dead_peers();
+
             // run sdp renegotiation and dispatch resulting offers/answers back to clients
-            self.process_all_negotiations();
+            if self.process_all_negotiations() {
+                // drain again so updated str0m timeouts/outputs from new offers are scheduled,
+                // and clean up any peer disconnected by an SDP error
+                self.drain_calls().await;
+                self.cleanup_dead_peers();
+            }
 
             tokio::select! {
                 // TODO: warn if local_addr is None
@@ -154,15 +161,18 @@ impl Shard {
                     }
                 }
 
-                Some(cmd) = self.control_rx.recv() => {
+                cmd = self.control_rx.recv() => {
+                    let Some(cmd) = cmd else {
+                        debug!("Shard control channel closed, exiting");
+                        break;
+                    };
                     self.handle_command(cmd);
                 }
 
-                Some(expired) = self.timeout_queue.next() => {
+                Some(expired) = self.timeout_queue.next(), if !self.timeout_queue.is_empty() => {
                     let (call_slot, peer_slot) = expired.into_inner();
                     self.timeout_keys.remove(&(call_slot, peer_slot));
                     if let Some(call) = self.calls.get_mut(call_slot) {
-                        call.unpause(peer_slot);
                         call.handle_timeout(peer_slot);
                     }
                 }
@@ -178,6 +188,9 @@ impl Shard {
             for peer_slot in dead_peers {
                 let events = call.remove_peer(peer_slot);
 
+                if let Some(key) = self.timeout_keys.remove(&(call_slot, peer_slot)) {
+                    self.timeout_queue.remove(&key);
+                }
                 self.addrs
                     .retain(|_, (c_slot, p_slot)| *c_slot != call_slot || *p_slot != peer_slot);
                 self.ufrags
@@ -196,11 +209,15 @@ impl Shard {
         }
     }
 
-    fn process_all_negotiations(&mut self) {
+    fn process_all_negotiations(&mut self) -> bool {
+        let mut negotiated = false;
         for (_call_slot, call) in self.calls.iter_mut() {
             let channel_id = call.channel_id();
 
             let events = call.process_sdp_negotiations();
+            if !events.is_empty() {
+                negotiated = true;
+            }
             for (user_id, signalling_event) in events {
                 if let Err(e) = self.backend.send(SfuEvent::VoiceDispatch {
                     user_id,
@@ -211,20 +228,24 @@ impl Shard {
                 }
             }
         }
+        negotiated
     }
 
     async fn drain_calls(&mut self) {
         for (call_slot, call) in self.calls.iter_mut() {
-            let (transmits, timeouts, signalling_events) = call.drain();
+            let drained = call.drain();
 
-            for (peer_slot, t) in timeouts {
+            for (peer_slot, t) in drained.timeouts {
+                if let Some(old_key) = self.timeout_keys.remove(&(call_slot, peer_slot)) {
+                    self.timeout_queue.remove(&old_key);
+                }
                 let key = self
                     .timeout_queue
                     .insert_at((call_slot, peer_slot), t.into());
                 self.timeout_keys.insert((call_slot, peer_slot), key);
             }
 
-            for t in transmits {
+            for t in drained.transmits {
                 let res = if t.destination.is_ipv4() {
                     self.sock_v4.send_to(&t.contents, t.destination).await
                 } else {
@@ -238,9 +259,8 @@ impl Shard {
                 }
             }
 
-            for (user_id, event) in signalling_events {
-                let channel_id = call.channel_id();
-
+            let channel_id = call.channel_id();
+            for (user_id, event) in drained.signalling_events {
                 if let Err(e) = self.backend.send(SfuEvent::VoiceDispatch {
                     user_id,
                     channel_id,
