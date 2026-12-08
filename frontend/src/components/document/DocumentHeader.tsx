@@ -1,5 +1,6 @@
 import { autoUpdate, flip, offset, shift } from "@floating-ui/dom";
 import { TextSelection } from "prosemirror-state";
+import type { Bookmark } from "sdk";
 import { useFloating } from "solid-floating-ui";
 import {
 	createEffect,
@@ -14,7 +15,6 @@ import {
 	Switch,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import type { Bookmark } from "sdk";
 import { useChannels, useRepos, useUsers } from "@/api";
 import { useCtx } from "@/app/context";
 import { Icon } from "@/atoms/Icon";
@@ -174,7 +174,8 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 	});
 
 	const isDefaultBookmark = () => doc.bookmarkId() === defaultBookmarkId();
-	const isCurrentActive = () => (currentBookmark()?.state ?? "Active") === "Active";
+	const isCurrentActive = () =>
+		(currentBookmark()?.state ?? "Active") === "Active";
 
 	const toggleHistory = () => {
 		setCh("history_view", !ch.history_view);
@@ -615,7 +616,9 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 											<Icon src={icPin} />
 											<div class="info">
 												<div>Pin revision</div>
-												<div class="dim">Tag the current state of this branch</div>
+												<div class="dim">
+													Tag the current state of this branch
+												</div>
 											</div>
 										</button>
 									</li>
@@ -707,7 +710,9 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 												<Icon src={icDelete} />
 												<div class="info">
 													<div style="color: $color-warn">delete</div>
-													<div class="dim">permanently remove this bookmark</div>
+													<div class="dim">
+														permanently remove this bookmark
+													</div>
 												</div>
 											</button>
 										</li>

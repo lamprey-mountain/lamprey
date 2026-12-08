@@ -5,7 +5,14 @@ import type {
 	HistoryPagination,
 	User,
 } from "sdk";
-import { createEffect, createMemo, createSignal, For, on, Show } from "solid-js";
+import {
+	createEffect,
+	createMemo,
+	createSignal,
+	For,
+	on,
+	Show,
+} from "solid-js";
 import { useApi } from "@/api";
 import { Icon } from "@/atoms/Icon";
 import { Time } from "@/atoms/Time.tsx";
@@ -338,11 +345,7 @@ export const DocumentHistory = (_props: DocumentHistoryProps) => {
 			<div class="document-revert" classList={{ show: !!isRevertShown() }}>
 				<div class="inner">
 					<div class="warning">Viewing revision</div>
-					<button
-						type="button"
-						class="button reset"
-						onClick={close}
-					>
+					<button type="button" class="button reset" onClick={close}>
 						Cancel
 					</button>
 					<Show when={activeDocumentId()}>

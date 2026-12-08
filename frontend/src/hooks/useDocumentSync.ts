@@ -1,10 +1,10 @@
-import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
 import type {
 	MessageEnvelope,
 	MessageSync,
 	Stream,
 	WebtransportClient,
 } from "sdk";
+import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
 import * as Y from "yjs";
 import { type Api, useApi } from "@/api";
 import {
@@ -49,15 +49,17 @@ function getWsRegistry(api: Api): Map<string, WsDocEntry> {
 }
 
 function sendWsSubscriptions(api: Api, registry: Map<string, WsDocEntry>) {
-	const documents = Array.from(registry.entries()).map(([document_id, entry]) => {
-		const primary = entry.docs.values().next().value as Y.Doc | undefined;
-		return {
-			document_id,
-			state_vector: primary
-				? base64UrlEncode(Y.encodeStateVector(primary))
-				: undefined,
-		};
-	});
+	const documents = Array.from(registry.entries()).map(
+		([document_id, entry]) => {
+			const primary = entry.docs.values().next().value as Y.Doc | undefined;
+			return {
+				document_id,
+				state_vector: primary
+					? base64UrlEncode(Y.encodeStateVector(primary))
+					: undefined,
+			};
+		},
+	);
 
 	api.client.send({
 		type: "Subscribe",
@@ -71,9 +73,7 @@ function decodeUpdate(update: unknown): Uint8Array {
 	return new Uint8Array();
 }
 
-export function useDocumentSync(
-	opts: DocumentSyncOptions,
-): DocumentSyncHandle {
+export function useDocumentSync(opts: DocumentSyncOptions): DocumentSyncHandle {
 	const api = useApi();
 	const [isSubscribed, setIsSubscribed] = createSignal(false);
 	let stream: Stream | null = null;

@@ -557,7 +557,9 @@ export class RepoService extends BaseService<Repo> {
 				if (existing) {
 					this.files.set(
 						dispatch.file.bookmark_id,
-						existing.map((f) => (f.id === dispatch.file.id ? dispatch.file : f)),
+						existing.map((f) =>
+							f.id === dispatch.file.id ? dispatch.file : f,
+						),
 					);
 				}
 				break;

@@ -37,6 +37,7 @@ import {
 	ViewUpdate,
 	WidgetType,
 } from "@codemirror/view";
+import type { Redex } from "sdk";
 import {
 	createEffect,
 	createResource,
@@ -44,7 +45,6 @@ import {
 	onCleanup,
 	onMount,
 } from "solid-js";
-import type { Redex } from "sdk";
 import { yCollab } from "y-codemirror.next";
 import * as Y from "yjs";
 import { useApi } from "@/api";
