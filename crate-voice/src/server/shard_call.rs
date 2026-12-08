@@ -35,6 +35,7 @@ pub struct ShardCall {
     /// peers connected to this call
     peers: SlotMap<PeerSlot, Webrtc>,
     users: HashMap<UserId, PeerSlot>,
+
     inbound: SlotMap<InboundSlot, Inbound>,   // formerly `tracks`
     outbound: SlotMap<OutboundSlot, Outbound>, // formerly `sinks`
     paused: HashSet<PeerSlot>,
@@ -46,6 +47,14 @@ pub struct ShardCall {
     // - list/set of implicit tracks to autosubscribe to on connect
 
     // NOTE: should mapping be here or in Webrtc? probably in webrtc
+}
+
+/// outputs collected while draining all unpaused peers in a call
+#[derive(Default)]
+pub struct ShardCallDrain {
+    pub transmits: Vec<str0m::net::Transmit>,
+    pub timeouts: HashMap<PeerSlot, Instant>,
+    pub signalling_events: Vec<(UserId, SignallingEvent)>,
 }
 
 impl ShardCall {
@@ -163,10 +172,17 @@ impl ShardCall {
         }
 
         match cmd {
-            SignallingCommand::Disconnect => self.peers[peer].disconnect(),
-            SignallingCommand::VoiceState { state } => self.peers[peer].update_voice_state(state),
+            SignallingCommand::Disconnect => {
+                self.peers[peer].disconnect();
+                self.unpause(peer);
+            }
+            SignallingCommand::VoiceState { state } => {
+                self.peers[peer].update_voice_state(state);
+            }
             SignallingCommand::Offer { sdp, tracks } => {
-                match self.peers[peer].handle_offer(sdp) {
+                let offer_res = self.peers[peer].handle_offer(sdp);
+                self.unpause(peer);
+                match offer_res {
                     Ok(offer) => {
                         let publisher_user_id = self.peers[peer].user_id();
 
@@ -292,7 +308,9 @@ impl ShardCall {
                 }
             }
             SignallingCommand::Answer { sdp } => {
-                match self.peers[peer].handle_answer(sdp) {
+                let answer_res = self.peers[peer].handle_answer(sdp);
+                self.unpause(peer);
+                match answer_res {
                     Ok(AnswerOutcome::Accepted) => {}
                     Ok(AnswerOutcome::Ignored) => return events,
                     Err(e) => {
@@ -380,25 +398,6 @@ impl ShardCall {
         self.peers[peer].user_id()
     }
 
-    // /// request a keyframe to be generated
-    // pub fn generate_keyframe(
-    //     &mut self,
-    //     user_id: UserId,
-    //     mid: Mid,
-    //     rid: Option<Rid>,
-    //     kind: SKeyframeRequestKind,
-    // ) {
-    //     if let Some(&peer) = self.users.get(&user_id) {
-    //         if let Some(p) = self.peers.get_mut(peer) {
-    //             let mid = mid.into();
-    //             let rid = rid.map(Into::into);
-    //             if let Some(track) = p.mapping().lookup_track(mid) {
-    //                 let _ = p.request_keyframe(track, rid, kind);
-    //             }
-    //         }
-    //     }
-    // }
-
     /// handle str0m input for a peer
     pub fn handle_input(&mut self, peer: PeerSlot, input: SInput) {
         self.unpause(peer);
@@ -409,48 +408,58 @@ impl ShardCall {
         }
     }
 
-    /// get rtc output events
-    // TODO: use proper type for return type (instead of tuple)
-    pub fn drain(
-        &mut self,
-    ) -> (
-        Vec<str0m::net::Transmit>,
-        Vec<(PeerSlot, Instant)>,
-        Vec<(UserId, SignallingEvent)>,
-    ) {
-        // PERF: reuse `Vec`s
-        let mut transmits = Vec::new();
-        let mut events = Vec::new();
-        let mut timeouts = Vec::new();
-        let mut signalling_events = Vec::new();
+    /// drain rtc outputs for all unpaused peers, looping until cross-peer writes settle
+    pub fn drain(&mut self) -> ShardCallDrain {
+        let mut out = ShardCallDrain::default();
 
-        for (peer_id, p) in self.peers.iter_mut() {
-            if self.paused.contains(&peer_id) {
-                continue;
-            }
+        loop {
+            let mut events = Vec::new();
+            let mut polled_any = false;
 
-            while let Ok(output) = p.poll_output() {
-                match output {
-                    SOutput::Transmit(t) => {
-                        transmits.push(t);
-                    }
-                    SOutput::Event(event) => {
-                        events.push((peer_id, event));
-                    }
-                    SOutput::Timeout(instant) => {
-                        self.paused.insert(peer_id);
-                        timeouts.push((peer_id, instant));
-                        break;
+            for (peer_id, p) in self.peers.iter_mut() {
+                if self.paused.contains(&peer_id) || !p.is_alive() {
+                    continue;
+                }
+                polled_any = true;
+
+                loop {
+                    match p.poll_output() {
+                        Ok(SOutput::Transmit(t)) => {
+                            out.transmits.push(t);
+                        }
+                        Ok(SOutput::Event(event)) => {
+                            events.push((peer_id, event));
+                        }
+                        Ok(SOutput::Timeout(instant)) => {
+                            self.paused.insert(peer_id);
+                            out.timeouts.insert(peer_id, instant);
+                            break;
+                        }
+                        Err(e) => {
+                            warn!(
+                                channel_id = ?self.channel_id,
+                                user_id = %p.user_id(),
+                                error = %e,
+                                "RTC poll_output error, disconnecting peer"
+                            );
+                            p.disconnect();
+                            self.paused.insert(peer_id);
+                            break;
+                        }
                     }
                 }
             }
+
+            if !polled_any {
+                break;
+            }
+
+            for (peer, event) in events {
+                self.handle_peer_event(peer, event, &mut out.signalling_events);
+            }
         }
 
-        for (peer, event) in events {
-            self.handle_peer_event(peer, event, &mut signalling_events);
-        }
-
-        (transmits, timeouts, signalling_events)
+        out
     }
 
     pub fn unpause(&mut self, peer_slot: PeerSlot) {
@@ -458,9 +467,205 @@ impl ShardCall {
     }
 
     pub fn handle_timeout(&mut self, peer: PeerSlot) {
+        self.unpause(peer);
         let now = Instant::now();
         if let Some(p) = self.peers.get_mut(peer) {
-            let _ = p.handle_input(SInput::Timeout(now));
+            if let Err(e) = p.handle_input(SInput::Timeout(now)) {
+                warn!("Timeout input error: {:?}", e);
+            }
+        }
+    }
+
+    /// create a sdp offer for any local track changes on this sfu
+    pub fn process_sdp_negotiations(&mut self) -> Vec<(UserId, SignallingEvent)> {
+        // PERF: store a list of dirty tracks and/or peers instead of iterating over every outbound track
+
+        let mut changes: HashMap<PeerSlot, Vec<PeerChange>> = HashMap::new();
+        let mut stale_pending = Vec::new();
+
+        // only outbound changes need to be handled, inbound is handled during client negotiation
+        for (outbound_slot, outbound) in &self.outbound {
+            match outbound.state {
+                OutboundState::Pending => {
+                    let Some(inbound) = self.inbound.get(outbound.source) else {
+                        warn!(
+                            ?outbound_slot,
+                            ?outbound.source,
+                            "Found pending outbound track with missing inbound source, removing"
+                        );
+                        stale_pending.push(outbound_slot);
+                        continue;
+                    };
+                    if self
+                        .peers
+                        .get(outbound.subscriber)
+                        .is_some_and(Webrtc::can_offer)
+                    {
+                        changes
+                            .entry(outbound.subscriber)
+                            .or_default()
+                            .push(PeerChange::Open(outbound_slot, inbound.kind()));
+                    }
+                }
+                OutboundState::PendingClose(mid) => {
+                    if self
+                        .peers
+                        .get(outbound.subscriber)
+                        .is_some_and(Webrtc::can_offer)
+                    {
+                        changes
+                            .entry(outbound.subscriber)
+                            .or_default()
+                            .push(PeerChange::Close(outbound_slot, mid));
+                    }
+                }
+                OutboundState::NegotiatingOpen(_)
+                | OutboundState::CancellingOpen(_)
+                | OutboundState::Open(_)
+                | OutboundState::NegotiatingClose(_) => {}
+            }
+        }
+
+        for slot in stale_pending {
+            self.outbound.remove(slot);
+        }
+
+        if changes.is_empty() {
+            return Vec::new();
+        }
+
+        let _span = tracing::info_span!("sfu.renegotiate").entered();
+        let mut events = vec![];
+
+        // apply changes for each peer
+        for (peer_slot, pending) in changes {
+            let outcome = {
+                let Some(peer) = self.peers.get_mut(peer_slot) else {
+                    continue;
+                };
+                peer.apply_outbound_changes(&pending)
+            };
+
+            match outcome {
+                Ok(OutboundApplyOutcome::Offer(applied)) => {
+                    let user_id = self.peers[peer_slot].user_id();
+                    self.unpause(peer_slot);
+
+                    // the tracks stay negotiating until the peer answers this offer, since a
+                    // colliding offer from the peer would roll it back
+                    for (slot, mid) in applied.opened {
+                        if let Some(outbound) = self.outbound.get_mut(slot) {
+                            outbound.state = OutboundState::NegotiatingOpen(mid);
+                        }
+                    }
+                    for (slot, mid) in applied.closed {
+                        if let Some(outbound) = self.outbound.get_mut(slot) {
+                            outbound.state = OutboundState::NegotiatingClose(mid);
+                        }
+                    }
+
+                    // collect active track metadata for SignallingEvent::Offer
+                    let mut tracks = vec![];
+                    for outbound in self.outbound.values().filter(|o| o.subscriber == peer_slot) {
+                        match outbound.state {
+                            OutboundState::NegotiatingOpen(mid) | OutboundState::Open(mid) => {
+                                tracks.push(TrackMapping {
+                                    mid: mid.into(),
+                                    id: TrackId(outbound.source.data().as_ffi()),
+                                });
+                            }
+                            OutboundState::Pending
+                            | OutboundState::CancellingOpen(_)
+                            | OutboundState::PendingClose(_)
+                            | OutboundState::NegotiatingClose(_) => {}
+                        }
+                    }
+
+                    events.push((
+                        user_id,
+                        SignallingEvent::Offer {
+                            sdp: applied.sdp,
+                            tracks,
+                        },
+                    ));
+                }
+                Ok(OutboundApplyOutcome::AlreadyClosed(slots)) => {
+                    for slot in slots {
+                        self.outbound.remove(slot);
+                    }
+                }
+                Ok(OutboundApplyOutcome::None) => {}
+                Err(e) => {
+                    let user_id = self.peers[peer_slot].user_id();
+                    warn!(
+                        channel_id = ?self.channel_id,
+                        ?peer_slot,
+                        %user_id,
+                        error = %e,
+                        "Failed to apply outbound SDP changes, disconnecting peer"
+                    );
+                    self.peers[peer_slot].disconnect();
+                    self.unpause(peer_slot);
+                }
+            }
+        }
+
+        events
+    }
+
+    /// ensure `subscriber` has an active outbound subscription for `source`
+    fn subscribe_outbound(&mut self, subscriber: PeerSlot, source: InboundSlot) {
+        let Some(inbound) = self.inbound.get(source) else {
+            return;
+        };
+        if inbound.publisher == subscriber {
+            return;
+        }
+
+        for (_, out) in self.outbound.iter_mut() {
+            if out.subscriber == subscriber && out.source == source {
+                match out.state {
+                    OutboundState::Pending
+                    | OutboundState::NegotiatingOpen(_)
+                    | OutboundState::Open(_) => return,
+                    OutboundState::PendingClose(mid) => {
+                        out.state = OutboundState::Open(mid);
+                        return;
+                    }
+                    OutboundState::CancellingOpen(mid) => {
+                        out.state = OutboundState::NegotiatingOpen(mid);
+                        return;
+                    }
+                    OutboundState::NegotiatingClose(_) => {}
+                }
+            }
+        }
+
+        self.outbound.insert(Outbound {
+            subscriber,
+            source,
+            state: OutboundState::Pending,
+        });
+    }
+
+    /// cancel or schedule closure of an outbound subscription
+    fn cancel_outbound(&mut self, out_id: OutboundSlot) {
+        let Some(out) = self.outbound.get_mut(out_id) else {
+            return;
+        };
+        match out.state {
+            OutboundState::Pending => {
+                self.outbound.remove(out_id);
+            }
+            OutboundState::NegotiatingOpen(mid) => {
+                out.state = OutboundState::CancellingOpen(mid);
+            }
+            OutboundState::Open(mid) => {
+                out.state = OutboundState::PendingClose(mid);
+            }
+            OutboundState::CancellingOpen(_)
+            | OutboundState::PendingClose(_)
+            | OutboundState::NegotiatingClose(_) => {}
         }
     }
 
@@ -591,17 +796,22 @@ impl ShardCall {
                 }
 
                 for (sub_peer_id, outbound_id) in subscriber_peers {
-                    if let Some(target) = self.peers.get_mut(sub_peer_id) {
+                    let wrote = if let Some(target) = self.peers.get_mut(sub_peer_id) {
                         let target_perms = target.permissions();
 
                         // if target is deafened and track is audio, skip writing
                         if kind == MediaKind::Audio && target_perms.deaf {
-                            continue;
+                            false
+                        } else {
+                            trace!(user_id = ?target.user_id(), "write media");
+                            target.write_media(outbound_id, &media)
                         }
+                    } else {
+                        false
+                    };
 
-                        trace!(user_id = ?target.user_id(), "write media");
-
-                        target.write_media(outbound_id, &media);
+                    if wrote {
+                        self.unpause(sub_peer_id);
                     }
                 }
             }
@@ -622,12 +832,21 @@ impl ShardCall {
                 };
                 let publisher_id = inbound.publisher;
 
-                if let Some(publisher) = self.peers.get_mut(publisher_id) {
-                    let _ = publisher.request_keyframe(
-                        inbound_track_id,
-                        keyframe_request.rid.map(Into::into),
-                        keyframe_request.kind,
-                    );
+                let sent = if let Some(publisher) = self.peers.get_mut(publisher_id) {
+                    matches!(
+                        publisher.request_keyframe(
+                            inbound_track_id,
+                            keyframe_request.rid.map(Into::into),
+                            keyframe_request.kind,
+                        ),
+                        Ok(true)
+                    )
+                } else {
+                    false
+                };
+
+                if sent {
+                    self.unpause(publisher_id);
                 }
             }
 
@@ -684,6 +903,10 @@ impl ShardCall {
                         return;
                     }
 
+                    let mut buf = Vec::with_capacity(9);
+                    speaking.encode(&mut buf);
+
+                    let mut to_unpause = Vec::new();
                     // broadcast to other peers
                     // PERF: O(n) iteration over every outbound track. maybe i should add back the old Router struct?
                     for (_, outbound) in &self.outbound {
@@ -691,7 +914,9 @@ impl ShardCall {
                             continue;
                         }
 
-                        let target_peer = &mut self.peers[outbound.subscriber];
+                        let Some(target_peer) = self.peers.get_mut(outbound.subscriber) else {
+                            continue;
+                        };
                         let target_perms = target_peer.permissions();
 
                         // if target is deafened and track is audio, skip writing speaking indicator
@@ -701,207 +926,20 @@ impl ShardCall {
 
                         if let Some(chan) = target_peer.datachannels().speaking() {
                             if let Some(mut c) = target_peer.rtc_mut().channel(chan) {
-                                let mut buf = Vec::new();
-                                speaking.encode(&mut buf);
-                                let _ = c.write(true, &buf);
+                                if c.write(true, &buf).is_ok() {
+                                    to_unpause.push(outbound.subscriber);
+                                }
                             }
                         }
+                    }
+
+                    for sub in to_unpause {
+                        self.unpause(sub);
                     }
                 }
             }
 
             _ => {}
-        }
-    }
-
-    /// create a sdp offer for any local track changes on this sfu
-    pub fn process_sdp_negotiations(&mut self) -> Vec<(UserId, SignallingEvent)> {
-        // PERF: store a list of dirty tracks and/or peers instead of iterating over every outbound track
-
-        let mut changes: HashMap<PeerSlot, Vec<PeerChange>> = HashMap::new();
-        let mut stale_pending = Vec::new();
-
-        // only outbound changes need to be handled, inbound is handled during client negotiation
-        for (outbound_slot, outbound) in &self.outbound {
-            match outbound.state {
-                OutboundState::Pending => {
-                    let Some(inbound) = self.inbound.get(outbound.source) else {
-                        warn!(
-                            ?outbound_slot,
-                            ?outbound.source,
-                            "Found pending outbound track with missing inbound source, removing"
-                        );
-                        stale_pending.push(outbound_slot);
-                        continue;
-                    };
-                    if self
-                        .peers
-                        .get(outbound.subscriber)
-                        .is_some_and(Webrtc::can_offer)
-                    {
-                        changes
-                            .entry(outbound.subscriber)
-                            .or_default()
-                            .push(PeerChange::Open(outbound_slot, inbound.kind()));
-                    }
-                }
-                OutboundState::PendingClose(mid) => {
-                    if self
-                        .peers
-                        .get(outbound.subscriber)
-                        .is_some_and(Webrtc::can_offer)
-                    {
-                        changes
-                            .entry(outbound.subscriber)
-                            .or_default()
-                            .push(PeerChange::Close(outbound_slot, mid));
-                    }
-                }
-                OutboundState::NegotiatingOpen(_)
-                | OutboundState::CancellingOpen(_)
-                | OutboundState::Open(_)
-                | OutboundState::NegotiatingClose(_) => {}
-            }
-        }
-
-        for slot in stale_pending {
-            self.outbound.remove(slot);
-        }
-
-        if changes.is_empty() {
-            return Vec::new();
-        }
-
-        let _span = tracing::info_span!("sfu.renegotiate").entered();
-        let mut events = vec![];
-
-        // apply changes for each peer
-        for (peer_slot, pending) in changes {
-            let outcome = {
-                let Some(peer) = self.peers.get_mut(peer_slot) else {
-                    continue;
-                };
-                peer.apply_outbound_changes(&pending)
-            };
-
-            match outcome {
-                Ok(OutboundApplyOutcome::Offer(applied)) => {
-                    let user_id = self.peers[peer_slot].user_id();
-
-                    // the tracks stay negotiating until the peer answers this offer, since a
-                    // colliding offer from the peer would roll it back
-                    for (slot, mid) in applied.opened {
-                        if let Some(outbound) = self.outbound.get_mut(slot) {
-                            outbound.state = OutboundState::NegotiatingOpen(mid);
-                        }
-                    }
-                    for (slot, mid) in applied.closed {
-                        if let Some(outbound) = self.outbound.get_mut(slot) {
-                            outbound.state = OutboundState::NegotiatingClose(mid);
-                        }
-                    }
-
-                    // collect active track metadata for SignallingEvent::Offer
-                    let mut tracks = vec![];
-                    for outbound in self.outbound.values().filter(|o| o.subscriber == peer_slot) {
-                        match outbound.state {
-                            OutboundState::NegotiatingOpen(mid) | OutboundState::Open(mid) => {
-                                tracks.push(TrackMapping {
-                                    mid: mid.into(),
-                                    id: TrackId(outbound.source.data().as_ffi()),
-                                });
-                            }
-                            OutboundState::Pending
-                            | OutboundState::CancellingOpen(_)
-                            | OutboundState::PendingClose(_)
-                            | OutboundState::NegotiatingClose(_) => {}
-                        }
-                    }
-
-                    events.push((
-                        user_id,
-                        SignallingEvent::Offer {
-                            sdp: applied.sdp,
-                            tracks,
-                        },
-                    ));
-                }
-                Ok(OutboundApplyOutcome::AlreadyClosed(slots)) => {
-                    for slot in slots {
-                        self.outbound.remove(slot);
-                    }
-                }
-                Ok(OutboundApplyOutcome::None) => {}
-                Err(e) => {
-                    let user_id = self.peers[peer_slot].user_id();
-                    warn!(
-                        channel_id = ?self.channel_id,
-                        ?peer_slot,
-                        %user_id,
-                        error = %e,
-                        "Failed to apply outbound SDP changes, disconnecting peer"
-                    );
-                    self.peers[peer_slot].disconnect();
-                }
-            }
-        }
-
-        events
-    }
-
-    /// ensure `subscriber` has an active outbound subscription for `source`
-    fn subscribe_outbound(&mut self, subscriber: PeerSlot, source: InboundSlot) {
-        let Some(inbound) = self.inbound.get(source) else {
-            return;
-        };
-        if inbound.publisher == subscriber {
-            return;
-        }
-
-        for (_, out) in self.outbound.iter_mut() {
-            if out.subscriber == subscriber && out.source == source {
-                match out.state {
-                    OutboundState::Pending
-                    | OutboundState::NegotiatingOpen(_)
-                    | OutboundState::Open(_) => return,
-                    OutboundState::PendingClose(mid) => {
-                        out.state = OutboundState::Open(mid);
-                        return;
-                    }
-                    OutboundState::CancellingOpen(mid) => {
-                        out.state = OutboundState::NegotiatingOpen(mid);
-                        return;
-                    }
-                    OutboundState::NegotiatingClose(_) => {}
-                }
-            }
-        }
-
-        self.outbound.insert(Outbound {
-            subscriber,
-            source,
-            state: OutboundState::Pending,
-        });
-    }
-
-    /// cancel or schedule closure of an outbound subscription
-    fn cancel_outbound(&mut self, out_id: OutboundSlot) {
-        let Some(out) = self.outbound.get_mut(out_id) else {
-            return;
-        };
-        match out.state {
-            OutboundState::Pending => {
-                self.outbound.remove(out_id);
-            }
-            OutboundState::NegotiatingOpen(mid) => {
-                out.state = OutboundState::CancellingOpen(mid);
-            }
-            OutboundState::Open(mid) => {
-                out.state = OutboundState::PendingClose(mid);
-            }
-            OutboundState::CancellingOpen(_)
-            | OutboundState::PendingClose(_)
-            | OutboundState::NegotiatingClose(_) => {}
         }
     }
 }
@@ -991,9 +1029,7 @@ mod tests {
         rtc
     }
 
-    fn make_client_offer_with_audio(
-        client: &mut Rtc,
-    ) -> (SessionDescription, SMid, str0m::change::SdpPendingOffer) {
+    fn make_client_offer_with_audio(client: &mut Rtc) -> (SessionDescription, SMid, str0m::change::SdpPendingOffer) {
         let mut api = client.sdp_api();
         let mid = api.add_media(
             str0m::media::MediaKind::Audio,
@@ -1368,6 +1404,41 @@ mod tests {
             .find(|o| o.subscriber == peer_b)
             .expect("outbound track should stay PendingClose until stop_media is negotiated");
         assert!(matches!(out_b.state, OutboundState::PendingClose(_)));
+    }
+
+    #[test]
+    fn drain_unpauses_on_signalling_and_handles_disconnected_peer() {
+        let mut call = ShardCall::new(ChannelId::new(), None);
+        let peer_a = call.create_peer(test_voice_state(UserId::new()), test_sfu_rtc());
+        let mut client_a = test_client_rtc();
+
+        // Initial drain pauses peer_a
+        let d1 = call.drain();
+        assert!(d1.timeouts.contains_key(&peer_a));
+        assert!(call.paused.contains(&peer_a));
+
+        // Signalling offer must unpause peer_a
+        let (offer_a, mid_a, _) = make_client_offer_with_audio(&mut client_a);
+        call.handle_signalling(
+            peer_a,
+            SignallingCommand::Offer {
+                sdp: offer_a,
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid_a.into(),
+                }],
+            },
+        );
+        assert!(!call.paused.contains(&peer_a));
+
+        // Draining again polls peer_a and re-pauses it with a fresh timeout
+        let d2 = call.drain();
+        assert!(d2.timeouts.contains_key(&peer_a));
+        assert!(call.paused.contains(&peer_a));
     }
 
     #[test]
