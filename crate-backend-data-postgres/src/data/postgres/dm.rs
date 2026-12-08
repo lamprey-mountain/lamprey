@@ -62,16 +62,16 @@ impl DataDm for Postgres {
         user_id: UserId,
         channel_id: ChannelId,
         hidden: bool,
-    ) -> Result<()> {
+    ) -> Result<bool> {
         let mut conn = self.acquire().await?;
-        if hidden {
+        let res = if hidden {
             query!(
                 "DELETE FROM dm_visible WHERE user_id = $1 AND channel_id = $2",
                 *user_id,
                 *channel_id,
             )
             .execute(conn.ext())
-            .await?;
+            .await?
         } else {
             query!(
                 r#"
@@ -83,26 +83,34 @@ impl DataDm for Postgres {
                 *channel_id,
             )
             .execute(conn.ext())
-            .await?;
-        }
-        Ok(())
+            .await?
+        };
+        Ok(res.rows_affected() > 0)
     }
 
-    async fn dm_unhide(&mut self, channel_id: ChannelId) -> Result<()> {
+    async fn dm_unhide(&mut self, channel_id: ChannelId) -> Result<Vec<UserId>> {
         let mut conn = self.acquire().await?;
-        query!(
+        let rows = query_scalar!(
             r#"
             INSERT INTO dm_visible (user_id, channel_id)
-            SELECT user_a_id, channel_id FROM dm WHERE channel_id = $1
-            UNION ALL
-            SELECT user_b_id, channel_id FROM dm WHERE channel_id = $1
+            SELECT user_id, channel_id FROM (
+                SELECT user_a_id AS user_id, channel_id FROM dm WHERE channel_id = $1
+                UNION
+                SELECT user_b_id AS user_id, channel_id FROM dm WHERE channel_id = $1
+                UNION
+                SELECT tm.user_id, tm.channel_id
+                FROM thread_member tm
+                INNER JOIN channel c ON c.id = tm.channel_id
+                WHERE tm.channel_id = $1 AND c.type = 'Gdm' AND tm.membership = 'Join'
+            ) u
             ON CONFLICT DO NOTHING
+            RETURNING user_id
             "#,
             *channel_id,
         )
-        .execute(conn.ext())
+        .fetch_all(conn.ext())
         .await?;
-        Ok(())
+        Ok(rows.into_iter().map(UserId::from).collect())
     }
 
     async fn dm_get(&mut self, user_a_id: UserId, user_b_id: UserId) -> Result<Option<ChannelId>> {
@@ -142,8 +150,12 @@ impl DataDm for Postgres {
             query_scalar!(
                 r#"
                 SELECT count(*)
-                FROM dm
-                WHERE user_a_id = $1 OR user_b_id = $1
+                FROM channel
+                LEFT JOIN dm ON dm.channel_id = channel.id
+                LEFT JOIN thread_member tm ON channel.id = tm.channel_id AND tm.user_id = $1
+                INNER JOIN dm_visible dv ON dv.channel_id = channel.id AND dv.user_id = $1
+                WHERE (channel.type = 'Dm' AND (dm.user_a_id = $1 OR dm.user_b_id = $1))
+                   OR (channel.type = 'Gdm' AND tm.user_id IS NOT NULL AND tm.membership = 'Join')
                 "#,
                 user_id.into_inner()
             ),

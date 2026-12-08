@@ -279,6 +279,11 @@ impl Connection {
                 // poll sushi
                 Some(msg) = sushi.next() => {
                     if let Broadcast::Sync(sync) = msg {
+                        if let Some(target_user_id) = sync.target_user_id {
+                            if self.session.user_id() != Some(target_user_id) {
+                                continue;
+                            }
+                        }
                         if let Err(err) = self.queue_message(Box::new(sync.message), sync.nonce).await {
                             error!("failed to queue sushi message: {err}");
                         }
@@ -376,7 +381,10 @@ impl Connection {
             for (channel_id, typing_user_id, until) in typing_states {
                 if let Ok(perms) = srv.perms.for_channel3(Some(uid), channel_id).await {
                     if perms.visible {
-                        let channel = srv.channels.get(channel_id, None).await?;
+                        let channel = srv.channels.get(channel_id, Some(uid)).await?;
+                        if channel.hidden == Some(true) {
+                            continue;
+                        }
                         stream.queue.push_sync(
                             MessageSync::ChannelTyping {
                                 room_id: channel.room_id,
@@ -987,6 +995,20 @@ impl Connection {
         };
 
         if should_send {
+            if let MessageSync::ChannelTyping {
+                channel_id,
+                room_id: None,
+                ..
+            } = &*msg
+            {
+                if let Some(uid) = self.session.user_id() {
+                    let chan = srv.channels.get(*channel_id, Some(uid)).await?;
+                    if chan.hidden == Some(true) {
+                        return Ok(());
+                    }
+                }
+            }
+
             let msg = match *msg {
                 MessageSync::ChannelCreate { channel } => MessageSync::ChannelCreate {
                     channel: Box::new(srv.channels.get(channel.id, self.session.user_id()).await?),

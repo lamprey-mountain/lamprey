@@ -938,6 +938,12 @@ async fn broadcast_to_dispatch(
         return None;
     };
 
+    if let Some(target_user_id) = sync.target_user_id {
+        if user_id != Some(target_user_id) {
+            return None;
+        }
+    }
+
     let dispatch: Dispatch = match sync.message {
         MessageSync::RoomCreate { mut room } => {
             let srv = globals.services();
@@ -1059,7 +1065,7 @@ async fn broadcast_to_dispatch(
         }
         MessageSync::ChannelTyping {
             channel_id,
-            user_id,
+            user_id: typing_user_id,
             until,
             room_id,
         } => {
@@ -1067,10 +1073,17 @@ async fn broadcast_to_dispatch(
             if room_id.is_some() {
                 return None;
             }
+            if let Some(uid) = user_id {
+                if let Ok(chan) = globals.services().channels.get(channel_id, Some(uid)).await {
+                    if chan.hidden == Some(true) {
+                        return None;
+                    }
+                }
+            }
 
             DispatchChannel::ChannelTyping(ChannelTyping {
                 channel_id,
-                user_id,
+                user_id: typing_user_id,
                 until,
                 room_id,
             })

@@ -157,7 +157,7 @@ impl ServiceUsers {
         user_id: UserId,
         other_id: UserId,
         locked: bool,
-    ) -> Result<(Channel, bool)> {
+    ) -> Result<(Channel, bool, bool)> {
         let requester_id = user_id;
         let key = DmKey::new(user_id, other_id)?;
         let (user_id, other_id) = key.get_users();
@@ -178,10 +178,10 @@ impl ServiceUsers {
             txn.thread_member_put(thread_id, other_id, ThreadMemberCreate::default())
                 .await?;
             // opening a dm shows it again
-            txn.dm_set_hidden(requester_id, thread_id, false).await?;
+            let unhidden = txn.dm_set_hidden(requester_id, thread_id, false).await?;
             txn.commit().await?;
             let chan = srv.channels.get(thread_id, Some(requester_id)).await?;
-            return Ok((chan, false));
+            return Ok((chan, false, unhidden));
         }
         let thread_id = txn
             .channel_create(DbChannelCreate {
@@ -217,7 +217,7 @@ impl ServiceUsers {
             .await?;
         txn.commit().await?;
         let chan = srv.channels.get(thread_id, Some(requester_id)).await?;
-        Ok((chan, true))
+        Ok((chan, true, false))
     }
 
     /// add private user data to each user (TODO)

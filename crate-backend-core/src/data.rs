@@ -893,15 +893,15 @@ pub trait DataDm {
         channel_id: ChannelId,
         creator_id: UserId,
     ) -> Result<()>;
-    /// hide or show a dm for a single user
+    /// hide or show a dm/gdm for a single user. returns true if visibility changed.
     async fn dm_set_hidden(
         &mut self,
         user_id: UserId,
         channel_id: ChannelId,
         hidden: bool,
-    ) -> Result<()>;
-    /// show a dm for both users
-    async fn dm_unhide(&mut self, channel_id: ChannelId) -> Result<()>;
+    ) -> Result<bool>;
+    /// show a dm/gdm for all members. returns the user ids that were newly unhidden.
+    async fn dm_unhide(&mut self, channel_id: ChannelId) -> Result<Vec<UserId>>;
     async fn dm_get(&mut self, user_a_id: UserId, user_b_id: UserId) -> Result<Option<ChannelId>>;
     async fn dm_list(
         &mut self,

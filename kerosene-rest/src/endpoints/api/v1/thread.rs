@@ -165,9 +165,33 @@ pub async fn member_add(
             .message_get(body.thread_id, message_id)
             .await
             .cast_internal()?;
+        let unhidden_users = if thread.ty == ChannelType::Gdm {
+            data.dm_unhide(body.thread_id).await.cast_internal()?
+        } else {
+            Vec::new()
+        };
         data.commit().await.cast_internal()?;
 
         srv.channels.invalidate(body.thread_id).await;
+        if !unhidden_users.is_empty() {
+            let chan = srv
+                .channels
+                .get(body.thread_id, None)
+                .await
+                .cast_internal()?;
+            for uid in &unhidden_users {
+                globals
+                    .messaging()
+                    .broadcast_user(
+                        *uid,
+                        MessageSync::ChannelCreate {
+                            channel: Box::new(chan.clone()),
+                        },
+                    )
+                    .await
+                    .cast_internal()?;
+            }
+        }
         globals
             .messaging()
             .broadcast_channel(body.thread_id, MessageSync::MessageCreate { message })
@@ -186,7 +210,33 @@ pub async fn member_add(
                 .success();
         }
     } else {
+        let unhidden = if thread.ty == ChannelType::Gdm {
+            data.dm_set_hidden(target_user_id, body.thread_id, false)
+                .await
+                .cast_internal()?
+        } else {
+            false
+        };
         data.commit().await.cast_internal()?;
+
+        if unhidden {
+            srv.channels.invalidate(body.thread_id).await;
+            let chan = srv
+                .channels
+                .get(body.thread_id, None)
+                .await
+                .cast_internal()?;
+            globals
+                .messaging()
+                .broadcast_user(
+                    target_user_id,
+                    MessageSync::ChannelCreate {
+                        channel: Box::new(chan),
+                    },
+                )
+                .await
+                .cast_internal()?;
+        }
     }
 
     globals

@@ -81,9 +81,9 @@ pub mod dm_list {
 
 /// Channel hide dm
 ///
-/// Hide a direct message channel from the dm list. It will be shown again when
-/// a message is sent, when it's searched for, or when a dm is started with the
-/// other user.
+/// Hide a direct message or group direct message channel from the dm list. It
+/// will be shown again when a message is sent, when it's searched for, or when
+/// a dm is started with the other user.
 #[endpoint(
     put,
     path = "/channel/{channel_id}/hide",
@@ -93,6 +93,32 @@ pub mod dm_list {
     response(OK, body = Channel, description = "success"),
 )]
 pub mod dm_hide {
+    use crate::v1::types::{Channel, ChannelId};
+
+    pub struct Request {
+        #[path]
+        pub channel_id: ChannelId,
+    }
+
+    pub struct Response {
+        #[json]
+        pub channel: Channel,
+    }
+}
+
+/// Channel unhide dm
+///
+/// Show a hidden direct message or group direct message channel in the dm list
+/// again.
+#[endpoint(
+    post,
+    path = "/channel/{channel_id}/unhide",
+    tags = ["dm"],
+    scopes = [Full],
+    permissions = [ChannelView],
+    response(OK, body = Channel, description = "success"),
+)]
+pub mod dm_unhide {
     use crate::v1::types::{Channel, ChannelId};
 
     pub struct Request {

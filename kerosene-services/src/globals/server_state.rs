@@ -154,14 +154,12 @@ impl ServerStateInner {
     /// emit a message to a user with a nonce
     pub async fn broadcast_user_with_nonce(
         &self,
-        _user_id: UserId,
+        user_id: UserId,
         nonce: Option<&str>,
         msg: MessageSync,
     ) -> Result<()> {
-        self.broadcast_inner(MessageBroadcastInner {
-            message: msg,
-            nonce: nonce.map(|s| s.to_string()),
-        })
+        let broadcast = Broadcast::sync(msg).with_option_nonce(nonce);
+        self.messaging.broadcast_user(user_id, broadcast).await
     }
 
     /// emit a message to everyone
@@ -183,6 +181,7 @@ impl ServerStateInner {
         let broadcast = BroadcastSync {
             message: msg.message,
             nonce: msg.nonce,
+            target_user_id: None,
         };
         tokio::spawn(async move {
             let _ = messaging.broadcast_global(broadcast).await;

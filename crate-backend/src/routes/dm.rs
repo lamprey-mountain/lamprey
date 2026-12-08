@@ -59,14 +59,20 @@ async fn dm_init(
         }
     }
 
-    let (thread, is_new) = srv
+    let (thread, is_new, unhidden) = srv
         .users
         .init_dm(auth.user.id, req.target_id, false)
         .await?;
 
-    s.broadcast(MessageSync::ChannelCreate {
-        channel: Box::new(thread.clone()),
-    })?;
+    if is_new || unhidden {
+        s.broadcast_user(
+            auth.user.id,
+            MessageSync::ChannelCreate {
+                channel: Box::new(thread.clone()),
+            },
+        )
+        .await?;
+    }
     if is_new {
         Ok((StatusCode::CREATED, Json(thread)))
     } else {
@@ -90,9 +96,18 @@ async fn dm_get(
         return Err(Error::ApiError(ApiError::from_code(ErrorCode::UnknownDm)));
     };
     // opening a dm shows it again
-    data.dm_set_hidden(auth.user.id, thread_id, false).await?;
+    let unhidden = data.dm_set_hidden(auth.user.id, thread_id, false).await?;
     let srv = s.services();
     let thread = srv.channels.get(thread_id, Some(auth.user.id)).await?;
+    if unhidden {
+        s.broadcast_user(
+            auth.user.id,
+            MessageSync::ChannelCreate {
+                channel: Box::new(thread.clone()),
+            },
+        )
+        .await?;
+    }
     Ok(Json(thread))
 }
 
@@ -137,7 +152,7 @@ async fn dm_hide(
     auth.ensure_scopes(&[Scope::Full])?;
     let srv = s.services();
     let channel = srv.channels.get(req.channel_id, Some(auth.user.id)).await?;
-    if channel.ty != ChannelType::Dm {
+    if !matches!(channel.ty, ChannelType::Dm | ChannelType::Gdm) {
         return Err(ApiError::from_code(ErrorCode::InvalidThreadType).into());
     }
     srv.perms
@@ -146,11 +161,57 @@ async fn dm_hide(
         .ensure_view()?
         .check()?;
 
-    s.data()
+    let changed = s
+        .data()
         .dm_set_hidden(auth.user.id, req.channel_id, true)
         .await?;
 
     let channel = srv.channels.get(req.channel_id, Some(auth.user.id)).await?;
+    if changed {
+        s.broadcast_user(
+            auth.user.id,
+            MessageSync::ChannelUpdate {
+                channel: Box::new(channel.clone()),
+            },
+        )
+        .await?;
+    }
+    Ok(Json(channel))
+}
+
+#[handler(routes::dm_unhide)]
+async fn dm_unhide(
+    auth: Auth,
+    State(s): State<Arc<ServerState>>,
+    req: routes::dm_unhide::Request,
+) -> Result<impl IntoResponse> {
+    auth.ensure_scopes(&[Scope::Full])?;
+    let srv = s.services();
+    let channel = srv.channels.get(req.channel_id, Some(auth.user.id)).await?;
+    if !matches!(channel.ty, ChannelType::Dm | ChannelType::Gdm) {
+        return Err(ApiError::from_code(ErrorCode::InvalidThreadType).into());
+    }
+    srv.perms
+        .for_channel3(Some(auth.user.id), req.channel_id)
+        .await?
+        .ensure_view()?
+        .check()?;
+
+    let unhidden = s
+        .data()
+        .dm_set_hidden(auth.user.id, req.channel_id, false)
+        .await?;
+
+    let channel = srv.channels.get(req.channel_id, Some(auth.user.id)).await?;
+    if unhidden {
+        s.broadcast_user(
+            auth.user.id,
+            MessageSync::ChannelCreate {
+                channel: Box::new(channel.clone()),
+            },
+        )
+        .await?;
+    }
     Ok(Json(channel))
 }
 
@@ -160,4 +221,5 @@ pub fn routes() -> OpenApiRouter<Arc<ServerState>> {
         .routes(routes2!(dm_get))
         .routes(routes2!(dm_list))
         .routes(routes2!(dm_hide))
+        .routes(routes2!(dm_unhide))
 }

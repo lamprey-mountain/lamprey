@@ -109,6 +109,8 @@ struct Committed {
     message: Message,
     permissions: MessagePermissions,
     sanitized: MessageSanitized,
+    /// users for whom this dm/gdm was unhidden by this message
+    unhidden_users: Vec<UserId>,
 }
 
 pub(super) struct MessagePermissions {
@@ -677,7 +679,7 @@ impl ServiceMessages {
             .await?;
 
         // TODO: skip all of these for ephemeral messages
-        let message = self.persist_to_database(&mut op).await?;
+        let (message, unhidden_users) = self.persist_to_database(&mut op).await?;
         let version_id = *message.latest_version.version_id;
         self.claim_media(&mut op.stage.all_media_ids, message_id, version_id)
             .await?;
@@ -687,6 +689,7 @@ impl ServiceMessages {
             permissions: old.permissions,
             message,
             sanitized: old.sanitized,
+            unhidden_users,
         }))
     }
 
@@ -709,6 +712,26 @@ impl ServiceMessages {
         self.ensure_thread_membership(&mut op).await?;
         self.spawn_unfurler_tasks(&mut op).await?;
         self.spawn_notification_tasks(&mut op).await?;
+
+        if !op.stage.unhidden_users.is_empty() {
+            let chan = self
+                .globals
+                .services()
+                .channels
+                .get(op.channel.id, None)
+                .await?;
+            for uid in &op.stage.unhidden_users {
+                self.globals
+                    .messaging()
+                    .broadcast_user(
+                        *uid,
+                        MessageSync::ChannelCreate {
+                            channel: Box::new(chan.clone()),
+                        },
+                    )
+                    .await?;
+            }
+        }
 
         let sync = match &op.kind {
             MessageOperationKind::MessageCreate(_) => MessageSync::MessageCreate {
@@ -1076,7 +1099,7 @@ impl ServiceMessages {
     async fn persist_to_database(
         &self,
         op: &mut MessageOperation<'_, Prepared>,
-    ) -> Result<Message> {
+    ) -> Result<(Message, Vec<UserId>)> {
         let mut txn = self.globals.begin().await?;
         let user_id = op.author_id();
 
@@ -1122,6 +1145,7 @@ impl ServiceMessages {
             MessageType::DefaultMarkdown(payload)
         };
 
+        let mut unhidden_users = Vec::new();
         match &op.kind {
             MessageOperationKind::MessageCreate(_) => {
                 txn.message_create(crate::types::DbMessageCreate {
@@ -1145,9 +1169,9 @@ impl ServiceMessages {
                 })
                 .await?;
 
-                // a new message makes the dm visible for both users again
-                if op.channel.ty == ChannelType::Dm {
-                    txn.dm_unhide(op.channel.id).await?;
+                // a new message makes the dm/gdm visible for all members again
+                if matches!(op.channel.ty, ChannelType::Dm | ChannelType::Gdm) {
+                    unhidden_users = txn.dm_unhide(op.channel.id).await?;
                 }
             }
             MessageOperationKind::MessageEdit(_) => {
@@ -1169,7 +1193,8 @@ impl ServiceMessages {
         }
         txn.commit().await?;
 
-        self.get(op.channel.id, op.message_id, None).await
+        let msg = self.get(op.channel.id, op.message_id, None).await?;
+        Ok((msg, unhidden_users))
     }
 
     /// Validate media ownership and reuse (no side effects).

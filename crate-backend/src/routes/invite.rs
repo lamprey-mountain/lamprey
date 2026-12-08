@@ -524,7 +524,19 @@ async fn invite_use(
 
             d.thread_member_put(channel.id, auth.user.id, Default::default())
                 .await?;
+            let unhidden = d.dm_set_hidden(auth.user.id, channel.id, false).await?;
             let member = d.thread_member_get(channel.id, auth.user.id).await?;
+            if unhidden {
+                srv.channels.invalidate(channel.id).await;
+                let chan = srv.channels.get(channel.id, Some(auth.user.id)).await?;
+                s.broadcast_user(
+                    auth.user.id,
+                    MessageSync::ChannelCreate {
+                        channel: Box::new(chan),
+                    },
+                )
+                .await?;
+            }
             s.broadcast_channel(
                 channel.id,
                 auth.user.id,

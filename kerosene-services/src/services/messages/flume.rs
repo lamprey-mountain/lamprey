@@ -152,6 +152,14 @@ impl ServiceMessages {
             ephemeral: false,
         })
         .await?;
+        let unhidden_users = if matches!(
+            channel.ty,
+            common::v1::types::ChannelType::Dm | common::v1::types::ChannelType::Gdm
+        ) {
+            txn.dm_unhide(channel_id).await?
+        } else {
+            Vec::new()
+        };
         txn.commit().await?;
 
         // 4. validate media ownership
@@ -178,6 +186,21 @@ impl ServiceMessages {
                 expire_handle,
             },
         );
+
+        if !unhidden_users.is_empty() {
+            let chan = srv.channels.get(channel_id, None).await?;
+            for uid in &unhidden_users {
+                self.globals
+                    .messaging()
+                    .broadcast_user(
+                        *uid,
+                        MessageSync::ChannelCreate {
+                            channel: Box::new(chan.clone()),
+                        },
+                    )
+                    .await?;
+            }
+        }
 
         self.globals
             .messaging()

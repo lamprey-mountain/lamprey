@@ -63,14 +63,20 @@ async fn admin_whisper_impl(
     })
     .await?;
 
-    let (thread, _) = srv
+    let (thread, is_new, unhidden) = srv
         .users
         .init_dm(auth.user.id, req.body.user_id, true)
         .await?;
 
-    s.broadcast(MessageSync::ChannelCreate {
-        channel: Box::new(thread.clone()),
-    })?;
+    if is_new || unhidden {
+        s.broadcast_user(
+            auth.user.id,
+            MessageSync::ChannelCreate {
+                channel: Box::new(thread.clone()),
+            },
+        )
+        .await?;
+    }
 
     // TODO: verify that create2/create3 works with system messages
     // srv.messages
@@ -137,11 +143,18 @@ async fn admin_broadcast(
             let ss = s.clone();
             tokio::spawn(async move {
                 let srv = ss.services();
-                let (thread, _) = srv.users.init_dm(SERVER_USER_ID, user.id, true).await?;
+                let (thread, is_new, unhidden) =
+                    srv.users.init_dm(SERVER_USER_ID, user.id, true).await?;
 
-                ss.broadcast(MessageSync::ChannelCreate {
-                    channel: Box::new(thread.clone()),
-                })?;
+                if is_new || unhidden {
+                    ss.broadcast_user(
+                        SERVER_USER_ID,
+                        MessageSync::ChannelCreate {
+                            channel: Box::new(thread.clone()),
+                        },
+                    )
+                    .await?;
+                }
 
                 srv.messages.create_system(thread.id, msg).await?;
 

@@ -84,19 +84,24 @@ pub async fn create_dm(
             }
             let target_user_id = recipients[0];
 
-            let (thread, is_new) = srv
+            let (thread, is_new, unhidden) = srv
                 .users
                 .init_dm(user.id, target_user_id, false)
                 .await
                 .cast_internal()?;
 
-            globals
-                .messaging()
-                .broadcast_global(MessageSync::ChannelCreate {
-                    channel: Box::new(thread.clone()),
-                })
-                .await
-                .cast_internal()?;
+            if is_new || unhidden {
+                globals
+                    .messaging()
+                    .broadcast_user(
+                        user.id,
+                        MessageSync::ChannelCreate {
+                            channel: Box::new(thread.clone()),
+                        },
+                    )
+                    .await
+                    .cast_internal()?;
+            }
 
             let status = if is_new {
                 StatusCode::CREATED
@@ -197,16 +202,14 @@ pub async fn create_dm(
                     .cast_internal()?;
             }
 
-            let thread = srv
-                .channels
-                .get(channel_id, Some(user.id))
-                .await
-                .cast_internal()?;
             let mut members = vec![];
 
             if let Some(recipients) = &create.recipients {
                 for id in recipients {
                     data.thread_member_put(channel_id, *id, ThreadMemberCreate {})
+                        .await
+                        .cast_internal()?;
+                    data.dm_set_hidden(*id, channel_id, false)
                         .await
                         .cast_internal()?;
                     let thread_member = data
@@ -217,6 +220,12 @@ pub async fn create_dm(
                 }
             }
             data.commit().await.cast_internal()?;
+
+            let thread = srv
+                .channels
+                .get(channel_id, Some(user.id))
+                .await
+                .cast_internal()?;
 
             globals
                 .messaging()

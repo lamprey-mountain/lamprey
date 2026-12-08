@@ -24,6 +24,9 @@ pub enum Broadcast {
 pub struct BroadcastSync {
     pub message: MessageSync,
     pub nonce: Option<String>,
+    /// if set, only deliver this sync event to connections belonging to this user
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub target_user_id: Option<UserId>,
 }
 
 impl Broadcast {
@@ -31,6 +34,7 @@ impl Broadcast {
         BroadcastSync {
             message,
             nonce: None,
+            target_user_id: None,
         }
     }
 }
@@ -56,6 +60,7 @@ impl From<MessageSync> for Broadcast {
         Broadcast::Sync(BroadcastSync {
             message: value,
             nonce: None,
+            target_user_id: None,
         })
     }
 }
@@ -183,10 +188,14 @@ impl Messaging {
 
     pub async fn broadcast_user(
         &self,
-        _user_id: UserId,
+        user_id: UserId,
         broadcast: impl Into<Broadcast>,
     ) -> Result<()> {
-        self.broadcast_inner(broadcast.into()).await
+        let mut broadcast = broadcast.into();
+        if let Broadcast::Sync(ref mut sync) = broadcast {
+            sync.target_user_id = Some(user_id);
+        }
+        self.broadcast_inner(broadcast).await
     }
 
     pub async fn broadcast_global(&self, broadcast: impl Into<Broadcast>) -> Result<()> {
