@@ -741,14 +741,21 @@
 			"unread": "unread"
 		},
 		"help": {
-			"search": "type to search channels and rooms",
-			"paste_link": "paste a link to jump somewhere",
-			"dms": "dms and groups",
-			"channels": "room channels",
-			"rooms": "rooms",
-			"voice": "voice and broadcast channels",
-			"threads": "active threads",
-			"help": "this help"
+			"sections": {
+				"filters": "filters",
+				"shortcuts": "shortcuts",
+				"tips": "tips"
+			},
+			"shortcuts": {
+				"navigate": "navigate",
+				"open": "open",
+				"close": "close",
+				"toggle": "toggle palette"
+			},
+			"tips": {
+				"search": "type to search channels, rooms, pages, or messages",
+				"paste_link": "paste a channel, message, room, user, or invite link"
+			}
 		},
 		"filters": {
 			"dms": {
