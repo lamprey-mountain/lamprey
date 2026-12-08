@@ -3,11 +3,13 @@ import { useApi } from "@/api";
 import { AnimatedText } from "@/atoms/AnimatedText";
 import { useCurrentUser } from "@/contexts/currentUser";
 import { useModals } from "@/contexts/modal";
+import { useConfig } from "@/lib/config";
 import { flags } from "@/lib/flags";
 import { Search2Testing } from "../features/search2/Testing";
 
 export const Home = () => {
 	const api = useApi();
+	const config = useConfig();
 	const user = useCurrentUser();
 	const [, modalctl] = useModals();
 
@@ -54,7 +56,10 @@ export const Home = () => {
 				</Show>
 			</Show>
 
-			<a target="_self" href="/api/v1/openapi">
+			<a
+				target="_self"
+				href={`${config.api_url.replace(/\/+$/, "")}/api/v1/openapi`}
+			>
 				api docs
 			</a>
 
