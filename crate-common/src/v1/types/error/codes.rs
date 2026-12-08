@@ -293,6 +293,14 @@ pub enum ErrorCode {
     #[error("unknown redex")]
     UnknownRedex,
 
+    /// unknown deploy
+    #[error("unknown deploy")]
+    UnknownDeploy,
+
+    /// redex has no valid active deploy
+    #[error("redex has no valid active deploy")]
+    RedexNotDeployed,
+
     // TODO: rename, merge fix up error codes below
     /// cannot act on behalf of other users
     #[error("cannot act on behalf of other users")]

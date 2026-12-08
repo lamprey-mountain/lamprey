@@ -322,7 +322,7 @@ genid!(Shard);
 
 // redexes
 genid!(Redex, "00000000-0000-0000-0000-0000000redex");
-genid!(RedexVer, "00000000-0000-0000-0ver-0000000redex");
+genid!(Deploy, "00000000-0000-0000-0000-000000deploy");
 genid!(Eval, "00000000-0000-0000-0000-00000000eval");
 
 // voice
@@ -383,5 +383,5 @@ pub const SERVER_REGISTERED_ROLE_ID: RoleId = role_id!("00000000-0000-7265-6769-
 
 export_models!(
     UserId, RoomId, ChannelId, MessageId, MediaId, SessionId, EmojiId, DocumentId, RepoId,
-    BookmarkId, ChangeId, FileId
+    BookmarkId, ChangeId, FileId, RedexId, DeployId, EvalId
 );

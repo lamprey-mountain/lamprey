@@ -5,7 +5,7 @@ use lamprey_macros::record;
 
 use crate::{
     util::registry::export_models,
-    v1::types::{EvalId, MessageSync, RedexId, RedexVerId, UserId, misc::Time},
+    v1::types::{DeployId, EvalId, MessageSync, RedexId, UserId, misc::Time},
 };
 
 /// a redex being run
@@ -13,7 +13,7 @@ use crate::{
 pub struct Eval {
     pub id: EvalId,
     pub redex_id: RedexId,
-    pub redex_version_id: RedexVerId,
+    pub deploy_id: DeployId,
     pub created_at: Time,
     pub stopped_at: Option<Time>,
     pub status: EvalStatus,

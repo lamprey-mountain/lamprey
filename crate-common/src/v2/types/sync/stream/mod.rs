@@ -46,7 +46,7 @@ pub mod flume;
 pub mod hello;
 pub mod invite;
 pub mod member_list;
-// pub mod redex;
+pub mod redex;
 pub mod repo;
 pub mod room;
 // pub mod user;

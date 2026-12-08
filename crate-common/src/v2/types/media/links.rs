@@ -1,8 +1,6 @@
 use crate::{
     util::registry::export_models,
-    v1::types::{
-        ChannelId, EmbedId, MessageId, MessageVerId, RedexId, RedexVerId, RepoId, RoomId, UserId,
-    },
+    v1::types::{ChannelId, EmbedId, MessageId, MessageVerId, RepoId, RoomId, UserId},
     v2::types::EmojiId,
 };
 use lamprey_macros::record;
@@ -63,27 +61,6 @@ pub enum MediaLinkType {
 
     /// this piece of media is used as a custom emoji
     CustomEmoji { room_id: RoomId, emoji_id: EmojiId },
-
-    /// this piece of media is a script
-    ///
-    /// this link should never exist on its own, and always come with at *least
-    /// one* ScriptVersion link
-    // TODO: rename to Redex
-    Script {
-        channel_id: ChannelId,
-        script_id: RedexId,
-    },
-
-    /// this piece of media is a script version
-    ///
-    /// this link should never exist on its own, and always come with *exactly
-    /// one* Script link
-    // TODO: rename to RedexVersion
-    ScriptVersion {
-        channel_id: ChannelId,
-        script_id: RedexId,
-        version_id: RedexVerId,
-    },
 
     /// this piece of media is used in a repo
     ///

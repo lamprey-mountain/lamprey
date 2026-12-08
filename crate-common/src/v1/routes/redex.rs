@@ -9,6 +9,7 @@ use lamprey_macros::endpoint;
     tags = ["redex"],
     scopes = [Full],
     permissions = [ScriptManage],
+    audit_log_events = ["RedexCreate"],
     response(CREATED, body = Redex, description = "Create redex success"),
 )]
 pub mod redex_create {
@@ -33,14 +34,14 @@ pub mod redex_create {
 
 /// Redex list
 ///
-/// List scripts in a channel
+/// List redexes in a channel
 #[endpoint(
     get,
     path = "/channel/{channel_id}/redex",
     tags = ["redex", "badge.public"],
     scopes = [Full],
     permissions = [ChannelView],
-    response(OK, body = PaginationResponse<Redex>, description = "List scripts success"),
+    response(OK, body = PaginationResponse<Redex>, description = "List redexes success"),
 )]
 pub mod redex_list {
     use crate::v1::types::{ChannelId, PaginationQuery, PaginationResponse, RedexId, redex::Redex};
@@ -55,7 +56,7 @@ pub mod redex_list {
 
     pub struct Response {
         #[json]
-        pub scripts: PaginationResponse<Redex>,
+        pub redexes: PaginationResponse<Redex>,
     }
 }
 
@@ -64,19 +65,16 @@ pub mod redex_list {
 /// Get a redex by ID
 #[endpoint(
     get,
-    path = "/channel/{channel_id}/redex/{redex_id}",
+    path = "/redex/{redex_id}",
     tags = ["redex", "badge.public"],
     scopes = [Full],
     permissions = [ChannelView],
     response(OK, body = Redex, description = "Get redex success"),
 )]
 pub mod redex_get {
-    use crate::v1::types::{ChannelId, RedexId, redex::Redex};
+    use crate::v1::types::{RedexId, redex::Redex};
 
     pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
         #[path]
         pub redex_id: RedexId,
     }
@@ -87,25 +85,53 @@ pub mod redex_get {
     }
 }
 
-/// Redex delete
+/// Redex update
 ///
-/// Delete a redex
+/// Update a redex
 #[endpoint(
-    delete,
-    path = "/channel/{channel_id}/redex/{redex_id}",
+    patch,
+    path = "/redex/{redex_id}",
     tags = ["redex"],
     scopes = [Full],
     permissions = [ScriptManage],
-    audit_log_events = ["ScriptDelete"],
-    response(NO_CONTENT, description = "Delete redex success"),
+    response(OK, body = Redex, description = "Update redex success"),
 )]
-pub mod redex_delete {
-    use crate::v1::types::{ChannelId, RedexId};
+pub mod redex_update {
+    use crate::v1::types::{
+        RedexId,
+        redex::{Redex, RedexPatch},
+    };
 
     pub struct Request {
         #[path]
-        pub channel_id: ChannelId,
+        pub redex_id: RedexId,
 
+        #[json]
+        pub patch: RedexPatch,
+    }
+
+    pub struct Response {
+        #[json]
+        pub redex: Redex,
+    }
+}
+
+/// Redex delete
+///
+/// Soft-delete a redex and unload it from the runtime
+#[endpoint(
+    delete,
+    path = "/redex/{redex_id}",
+    tags = ["redex"],
+    scopes = [Full],
+    permissions = [ScriptManage],
+    audit_log_events = ["RedexDelete"],
+    response(NO_CONTENT, description = "Delete redex success"),
+)]
+pub mod redex_delete {
+    use crate::v1::types::RedexId;
+
+    pub struct Request {
         #[path]
         pub redex_id: RedexId,
     }
@@ -113,63 +139,138 @@ pub mod redex_delete {
     pub struct Response {}
 }
 
-/// Redex content update
+/// Redex deploy create
 ///
-/// Update the content of a redex (creates a new version)
+/// Flush a bookmark into a Change or pin an existing Change, extract metadata/handlers, and activate a Deploy
 #[endpoint(
-    put,
-    path = "/channel/{channel_id}/redex/{redex_id}/content",
+    post,
+    path = "/redex/{redex_id}/deploy",
     tags = ["redex"],
     scopes = [Full],
     permissions = [ScriptManage],
-    response(OK, body = RedexVersion, description = "Update redex content success"),
+    audit_log_events = ["RedexDeployCreate"],
+    response(CREATED, body = Deploy, description = "Create deploy success"),
 )]
-pub mod redex_content_update {
+pub mod redex_deploy_create {
     use crate::v1::types::{
-        ChannelId, RedexId,
-        redex::{RedexContentUpdate, RedexContentUpdateQuery, RedexVersion},
+        RedexId,
+        redex::{Deploy, DeployCreate},
     };
 
     pub struct Request {
         #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
         pub redex_id: RedexId,
 
-        #[query]
-        pub query: RedexContentUpdateQuery,
-
         #[json]
-        pub content: RedexContentUpdate,
+        pub deploy: DeployCreate,
     }
 
     pub struct Response {
         #[json]
-        pub version: RedexVersion,
+        pub deploy: Deploy,
     }
+}
+
+/// Redex deploy list
+///
+/// List deploys for a redex
+#[endpoint(
+    get,
+    path = "/redex/{redex_id}/deploy",
+    tags = ["redex"],
+    scopes = [Full],
+    permissions = [ChannelView],
+    response(OK, body = PaginationResponse<Deploy>, description = "List deploys success"),
+)]
+pub mod redex_deploy_list {
+    use crate::v1::types::{DeployId, PaginationQuery, PaginationResponse, RedexId, redex::Deploy};
+
+    pub struct Request {
+        #[path]
+        pub redex_id: RedexId,
+
+        #[query]
+        pub pagination: PaginationQuery<DeployId>,
+    }
+
+    pub struct Response {
+        #[json]
+        pub deploys: PaginationResponse<Deploy>,
+    }
+}
+
+/// Redex deploy get
+///
+/// Get a specific deploy
+#[endpoint(
+    get,
+    path = "/redex/{redex_id}/deploy/{deploy_id}",
+    tags = ["redex"],
+    scopes = [Full],
+    permissions = [ChannelView],
+    response(OK, body = Deploy, description = "Get deploy success"),
+)]
+pub mod redex_deploy_get {
+    use crate::v1::types::{DeployId, RedexId, redex::Deploy};
+
+    pub struct Request {
+        #[path]
+        pub redex_id: RedexId,
+
+        #[path]
+        pub deploy_id: DeployId,
+    }
+
+    pub struct Response {
+        #[json]
+        pub deploy: Deploy,
+    }
+}
+
+/// Redex deploy delete
+///
+/// Soft-delete a specific deploy
+#[endpoint(
+    delete,
+    path = "/redex/{redex_id}/deploy/{deploy_id}",
+    tags = ["redex"],
+    scopes = [Full],
+    permissions = [ScriptManage],
+    audit_log_events = ["RedexDeployDelete"],
+    response(NO_CONTENT, description = "Delete deploy success"),
+)]
+pub mod redex_deploy_delete {
+    use crate::v1::types::{DeployId, RedexId};
+
+    pub struct Request {
+        #[path]
+        pub redex_id: RedexId,
+
+        #[path]
+        pub deploy_id: DeployId,
+    }
+
+    pub struct Response {}
 }
 
 /// Redex trigger
 ///
-/// Run a redex with a trigger input
+/// Run a manual trigger against the active deploy of a redex
 #[endpoint(
     post,
-    path = "/channel/{channel_id}/redex/{redex_id}/trigger",
+    path = "/redex/{redex_id}/trigger",
     tags = ["redex"],
     scopes = [Full],
-    response(CREATED, body = Eval, description = "Start redex run success"),
+    permissions = [ChannelView],
+    response(CREATED, body = Eval, description = "Start redex eval success"),
 )]
 pub mod redex_trigger {
     use crate::v1::types::{
-        ChannelId, RedexId,
+        RedexId,
         redex::{Eval, EvalCreateManual},
     };
 
     pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
         #[path]
         pub redex_id: RedexId,
 
@@ -183,212 +284,21 @@ pub mod redex_trigger {
     }
 }
 
-/// Redex version list
-///
-/// Get version history for a redex
-#[endpoint(
-    get,
-    path = "/channel/{channel_id}/redex/{redex_id}/version",
-    tags = ["redex"],
-    scopes = [Full],
-    permissions = [ChannelView],
-    response(OK, body = PaginationResponse<RedexVersion>, description = "List redex versions success"),
-)]
-pub mod redex_version_list {
-    use crate::v1::types::{
-        ChannelId, PaginationQuery, PaginationResponse, RedexId, RedexVerId, redex::RedexVersion,
-    };
-
-    pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
-        pub redex_id: RedexId,
-
-        #[query]
-        pub pagination: PaginationQuery<RedexVerId>,
-    }
-
-    pub struct Response {
-        #[json]
-        pub versions: PaginationResponse<RedexVersion>,
-    }
-}
-
-/// Redex version get
-///
-/// Get a specific redex version
-#[endpoint(
-    get,
-    path = "/channel/{channel_id}/redex/{redex_id}/version/{version_id}",
-    tags = ["redex"],
-    scopes = [Full],
-    permissions = [ChannelView],
-    response(OK, body = RedexVersion, description = "Get redex version success"),
-)]
-pub mod redex_version_get {
-    use crate::v1::types::{ChannelId, RedexId, RedexVerId, redex::RedexVersion};
-
-    pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
-        pub redex_id: RedexId,
-
-        #[path]
-        pub version_id: RedexVerId,
-    }
-
-    pub struct Response {
-        #[json]
-        pub version: RedexVersion,
-    }
-}
-
-/// Redex version delete
-///
-/// Delete a specific redex version
-#[endpoint(
-    delete,
-    path = "/channel/{channel_id}/redex/{redex_id}/version/{version_id}",
-    tags = ["redex"],
-    scopes = [Full],
-    permissions = [ScriptManage],
-    audit_log_events = ["RedexVersionDelete"],
-    response(NO_CONTENT, description = "Delete redex version success"),
-)]
-pub mod redex_version_delete {
-    use crate::v1::types::{ChannelId, RedexId, RedexVerId};
-
-    pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
-        pub redex_id: RedexId,
-
-        #[path]
-        pub version_id: RedexVerId,
-    }
-
-    pub struct Response {}
-}
-
-/// Redex version restore
-///
-/// Restore a deleted redex version
-#[endpoint(
-    post,
-    path = "/channel/{channel_id}/redex/{redex_id}/version/{version_id}/restore",
-    tags = ["redex"],
-    scopes = [Full],
-    permissions = [ScriptManage],
-    response(OK, body = RedexVersion, description = "Restore redex version success"),
-)]
-pub mod redex_version_restore {
-    use crate::v1::types::{ChannelId, RedexId, RedexVerId, redex::RedexVersion};
-
-    pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
-        pub redex_id: RedexId,
-
-        #[path]
-        pub version_id: RedexVerId,
-    }
-
-    pub struct Response {
-        #[json]
-        pub version: RedexVersion,
-    }
-}
-
-/// Redex dependency graph
-///
-/// Get the dependency graph for a redex
-#[endpoint(
-    get,
-    path = "/channel/{channel_id}/redex/{redex_id}/depends",
-    tags = ["redex"],
-    scopes = [Full],
-    permissions = [ChannelView],
-    response(OK, body = RedexDependencyGraph, description = "Get redex dependencies success"),
-)]
-pub mod redex_depends {
-    use crate::v1::types::{ChannelId, RedexId, redex::RedexDependencyGraph};
-
-    pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
-        pub redex_id: RedexId,
-    }
-
-    pub struct Response {
-        #[json]
-        pub dependencies: RedexDependencyGraph,
-    }
-}
-
-/// Redex dependency update
-///
-/// Update redex dependencies, creates a new version
-#[endpoint(
-    post,
-    path = "/channel/{channel_id}/redex/{redex_id}/depends/update",
-    tags = ["redex"],
-    scopes = [Full],
-    permissions = [ScriptManage],
-    response(OK, body = RedexVersion, description = "Update redex dependencies success"),
-)]
-pub mod redex_depends_update {
-    use crate::v1::types::{
-        ChannelId, RedexId,
-        redex::{RedexDependenciesUpdate, RedexVersion},
-    };
-
-    pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
-        #[path]
-        pub redex_id: RedexId,
-
-        #[json]
-        pub update: RedexDependenciesUpdate,
-    }
-
-    pub struct Response {
-        #[json]
-        pub version: RedexVersion,
-    }
-}
-
 /// Redex eval list
 ///
 /// List evals for a redex
 #[endpoint(
     get,
-    path = "/channel/{channel_id}/redex/{redex_id}/eval",
+    path = "/redex/{redex_id}/eval",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ChannelView],
+    permissions = [ScriptInspect],
     response(OK, body = PaginationResponse<Eval>, description = "List redex evals success"),
 )]
 pub mod redex_eval_list {
-    use crate::v1::types::{
-        ChannelId, EvalId, PaginationQuery, PaginationResponse, RedexId, redex::Eval,
-    };
+    use crate::v1::types::{EvalId, PaginationQuery, PaginationResponse, RedexId, redex::Eval};
 
     pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
         #[path]
         pub redex_id: RedexId,
 
@@ -407,19 +317,16 @@ pub mod redex_eval_list {
 /// Get a specific eval
 #[endpoint(
     get,
-    path = "/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}",
+    path = "/redex/{redex_id}/eval/{eval_id}",
     tags = ["redex"],
     scopes = [Full],
     permissions = [ScriptInspect],
     response(OK, body = Eval, description = "Get redex eval success"),
 )]
 pub mod redex_eval_get {
-    use crate::v1::types::{ChannelId, EvalId, RedexId, redex::Eval};
+    use crate::v1::types::{EvalId, RedexId, redex::Eval};
 
     pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
         #[path]
         pub redex_id: RedexId,
 
@@ -435,22 +342,19 @@ pub mod redex_eval_get {
 
 /// Redex eval stop
 ///
-/// Stop a evalning redex
+/// Stop a running eval
 #[endpoint(
     post,
-    path = "/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/stop",
+    path = "/redex/{redex_id}/eval/{eval_id}/stop",
     tags = ["redex"],
     scopes = [Full],
     permissions = [ScriptManage],
     response(NO_CONTENT, description = "Stop redex eval success"),
 )]
 pub mod redex_eval_stop {
-    use crate::v1::types::{ChannelId, EvalId, RedexId};
+    use crate::v1::types::{EvalId, RedexId};
 
     pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
         #[path]
         pub redex_id: RedexId,
 
@@ -463,24 +367,21 @@ pub mod redex_eval_stop {
 
 /// Redex eval log
 ///
-/// Get logs from a redex eval
+/// Get paginated logs from a redex eval
 #[endpoint(
     get,
-    path = "/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/log",
+    path = "/redex/{redex_id}/eval/{eval_id}/log",
     tags = ["redex"],
     scopes = [Full],
     permissions = [ScriptInspect],
-    response(OK, body = Vec<EvalLogEntry>, description = "Get redex eval logs success"),
+    response(OK, body = PaginationResponse<EvalLogEntry>, description = "Get redex eval logs success"),
 )]
 pub mod redex_eval_log {
     use crate::v1::types::{
-        ChannelId, EvalId, PaginationQuery, PaginationResponse, RedexId, redex::EvalLogEntry,
+        EvalId, PaginationQuery, PaginationResponse, RedexId, redex::EvalLogEntry,
     };
 
     pub struct Request {
-        #[path]
-        pub channel_id: ChannelId,
-
         #[path]
         pub redex_id: RedexId,
 

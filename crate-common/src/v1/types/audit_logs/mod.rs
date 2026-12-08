@@ -6,7 +6,7 @@ use crate::util::registry::export_models;
 use crate::v1::types::{
     ApplicationId, AuditLogEntryId, AutomodRuleId, CalendarEventId, Channel, ChannelId,
     ChannelReorderItem, ChannelType, EmojiId, HarvestId, InviteCode, InviteTargetId, MediaId,
-    MessageId, MessageVerId, PermissionOverwriteType, RedexId, RedexVerId, RoleId, RoomId,
+    MessageId, MessageVerId, PermissionOverwriteType, DeployId, RedexId, RoleId, RoomId,
     RoomMember, SessionId, TagId, User, UserId, WebhookId, application::Scopes, email::EmailAddr,
     reaction::ReactionKeyParam, role::RoleReorderItem, tag::Tag, util::Time, webhook::Webhook,
 };
@@ -667,17 +667,17 @@ pub enum AuditLogEntryType {
         changes: Vec<AuditLogChange>,
     },
 
-    RedexVersionCreate {
+    RedexDeployCreate {
         channel_id: ChannelId,
         redex_id: RedexId,
-        redex_version_id: RedexVerId,
+        deploy_id: DeployId,
         changes: Vec<AuditLogChange>,
     },
 
-    RedexVersionDelete {
+    RedexDeployDelete {
         channel_id: ChannelId,
         redex_id: RedexId,
-        redex_version_id: RedexVerId,
+        deploy_id: DeployId,
         changes: Vec<AuditLogChange>,
     },
 }
@@ -848,8 +848,8 @@ impl AuditLogEntryType {
             | TagDelete { channel_id, .. }
             | RedexCreate { channel_id, .. }
             | RedexDelete { channel_id, .. }
-            | RedexVersionCreate { channel_id, .. }
-            | RedexVersionDelete { channel_id, .. } => Some(*channel_id),
+            | RedexDeployCreate { channel_id, .. }
+            | RedexDeployDelete { channel_id, .. } => Some(*channel_id),
             ThreadMemberAdd { thread_id, .. } | ThreadMemberRemove { thread_id, .. } => {
                 Some(*thread_id)
             }
