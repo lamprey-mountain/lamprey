@@ -15,6 +15,7 @@ import { createTooltip } from "@/atoms/Tooltip";
 import { Avatar } from "@/components/shared/User";
 import { useModals } from "@/contexts/modal";
 import { tick } from "@/hooks/tick";
+import { useRovingTabindex } from "@/hooks/useRovingTabindex";
 import type { RoomT } from "@/types";
 import { Copyable, getDate } from "@/utils/general";
 import { icChevron } from "@/utils/icons";
@@ -38,6 +39,10 @@ export function Invites(props: VoidProps<{ room: RoomT }>) {
 	const [, modalCtl] = useModals();
 
 	const invites = invites2.useRoomList(() => props.room.id);
+
+	const roving = useRovingTabindex({
+		ids: () => invites()?.state.ids ?? [],
+	});
 
 	const pausedUntil = createMemo(() =>
 		props.room.invites_paused_until
@@ -248,7 +253,7 @@ export function Invites(props: VoidProps<{ room: RoomT }>) {
 							when={list().state.ids.length > 0}
 							fallback={<div class="dim empty">no invites yet</div>}
 						>
-							<ul>
+							<ul {...roving.containerProps}>
 								<For each={list().state.ids}>
 									{(code) => {
 										const i = invites2.cache.get(code);
@@ -264,7 +269,20 @@ export function Invites(props: VoidProps<{ room: RoomT }>) {
 											!!i.expires_at &&
 											getDate(i.expires_at).valueOf() < Date.now();
 										return (
-											<li class="invites-invite">
+											<li
+												class="invites-invite"
+												data-roving-id={i.code}
+												tabIndex={roving.tabIndex(i.code)}
+												onKeyDown={(e) => {
+													if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey)
+														return;
+													if (e.key === "Delete" || e.key === "Backspace") {
+														if (i.is_vanity) return;
+														e.preventDefault();
+														deleteInvite(i.code);
+													}
+												}}
+											>
 												<div class="code">
 													<Copyable>{i.code}</Copyable>
 													<Show when={i.description}>
@@ -301,6 +319,7 @@ export function Invites(props: VoidProps<{ room: RoomT }>) {
 														<button
 															type="button"
 															class="button"
+															tabIndex={-1}
 															onClick={() => deleteInvite(i.code)}
 														>
 															delete
