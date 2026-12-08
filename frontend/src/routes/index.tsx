@@ -28,6 +28,7 @@ import { ChatHeader } from "@/components/features/chat/ChatHeader.tsx";
 import { PinnedMessages } from "@/components/features/chat/PinnedMessages.tsx";
 import { SearchResults } from "@/components/features/chat/SearchResults.tsx";
 import { ThreadMembers } from "@/components/features/chat/Thread.tsx";
+import { ThreadCreateSidebar } from "@/components/features/chat/ThreadCreateSidebar.tsx";
 import { Forum } from "@/components/features/forum/Forum";
 import {
 	Forum2,
@@ -545,6 +546,7 @@ const ChannelSidebar = (props: { channel: Channel }) => {
 	const showHistory = () =>
 		props.channel.type === "Document" && ch.history_view;
 	const showDocumentSidebar = () => ch.sidebar_document_id;
+	const showThreadCreateSidebar = () => ch.thread_create_sidebar;
 	const showThreadChatSidebar = () => ch.thread_chat_sidebar_thread_id;
 
 	// TODO: make document sidebar and thread sidebar use different resizable storage keys
@@ -560,6 +562,22 @@ const ChannelSidebar = (props: { channel: Channel }) => {
 				>
 					<DocumentSidebar thread_id={ch.sidebar_document_id!} />
 				</Resizable>
+			</Match>
+			<Match when={showThreadCreateSidebar()}>
+				{(opts) => (
+					<Resizable
+						storageKey="thread-create-sidebar-width"
+						initialWidth={520}
+						minWidth={360}
+						maxWidth={800}
+						classList={{ "thread-chat-sidebar-shell": true }}
+					>
+						<ThreadCreateSidebar
+							channel={props.channel}
+							source_message_id={opts().source_message_id}
+						/>
+					</Resizable>
+				)}
 			</Match>
 			<Match when={showThreadChatSidebar()}>
 				<Resizable

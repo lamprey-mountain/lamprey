@@ -155,20 +155,23 @@ export function MessageMenu(props: MessageMenuProps) {
 		// can create threads in text channels, forums, and similar
 		const parentThreadable =
 			parentChannel &&
-			["Text", "Announcement", "Forum", "Forum2"].includes(parentChannel.type);
+			["Text", "Announcement", "Dm", "Gdm", "Forum", "Forum2"].includes(
+				parentChannel.type,
+			);
 		return (
-			hasPermission("ThreadCreatePublic") && parentThreadable && !msg?.thread
+			hasPermission("ThreadCreatePublic") &&
+			parentThreadable &&
+			!!msg &&
+			msg.latest_version.type === "DefaultMarkdown" &&
+			!msg.is_local &&
+			!msg.thread
 		);
 	};
 
 	const createThread = () => {
-		modalCtl.prompt("thread name?", (name) => {
-			if (!name) return;
-			channels2.createThreadFromMessage(props.channel_id, props.message_id, {
-				name,
-				type: "ThreadPublic",
-			});
-		});
+		if (!chUpdate) return;
+		chUpdate("thread_chat_sidebar_thread_id", undefined);
+		chUpdate("thread_create_sidebar", { source_message_id: props.message_id });
 	};
 
 	const fifteen_mins = 15 * 60 * 1000;

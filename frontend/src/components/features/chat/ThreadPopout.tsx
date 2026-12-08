@@ -15,14 +15,12 @@ import { useCtx } from "@/app/context";
 import { Search } from "@/atoms/Search";
 import { Time } from "@/atoms/Time";
 import { ChannelIcon } from "@/components/shared/User";
-import { useModals } from "@/contexts/modal.tsx";
 import { useNavigate } from "@/contexts/router";
 
 export const ThreadPopout = (props: { channel_id: string }) => {
 	const threads2 = useThreads();
 	const channels2 = useChannels();
 	const ctx = useCtx();
-	const [, modalctl] = useModals();
 	const nav = useNavigate();
 
 	const [search, setSearch] = createSignal("");
@@ -162,13 +160,12 @@ export const ThreadPopout = (props: { channel_id: string }) => {
 
 	const onCreateThread = () => {
 		const channel_id = props.channel_id;
-		const channel = channels2.cache.get(channel_id)!;
 		ctx.setThreadsView(null);
-		modalctl.open({
-			type: "thread_create",
-			room_id: channel.room_id!,
-			channel_id,
-		});
+		const cc = ctx.channel_contexts.get(channel_id);
+		if (cc) {
+			cc[1]("thread_chat_sidebar_thread_id", undefined);
+			cc[1]("thread_create_sidebar", {});
+		}
 	};
 
 	const onThreadClick = (thread: Channel) => {

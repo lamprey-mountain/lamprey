@@ -30,6 +30,9 @@ export type ChannelState = {
 	history_view: boolean;
 	sidebar_document_id?: string;
 	thread_chat_sidebar_thread_id?: string;
+	thread_create_sidebar?: {
+		source_message_id?: string;
+	};
 	sidebar_media?: Media; // TODO: support passing attachment here too
 
 	slowmode_expire_at: Date | null;
@@ -59,6 +62,7 @@ export function createInitialChannelState(): ChannelState {
 		voice_chat_sidebar_open: false,
 		history_view: false,
 		thread_chat_sidebar_thread_id: undefined,
+		thread_create_sidebar: undefined,
 		slowmode_expire_at: null,
 		selectMode: false,
 		selectedMessages: [],

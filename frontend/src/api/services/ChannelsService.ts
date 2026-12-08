@@ -222,6 +222,20 @@ export class ChannelsService extends BaseService<Channel> {
 		return await this.update(channel_id, { locked: null });
 	}
 
+	async createThread(
+		channel_id: string,
+		body: ChannelCreate,
+	): Promise<Channel> {
+		const data = await this.retryWithBackoff<Channel>(() =>
+			this.client.http.POST("/api/v1/channel/{channel_id}/thread", {
+				params: { path: { channel_id } },
+				body,
+			}),
+		);
+		this.upsert(data);
+		return data;
+	}
+
 	async createThreadFromMessage(
 		channel_id: string,
 		message_id: string,

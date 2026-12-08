@@ -240,7 +240,6 @@
 
 		& > .chat-header {
 			flex: none;
-			height: 48px;
 			padding: 8px;
 			background: $bg-200;
 			border-bottom: solid $sep-300 1px;
@@ -275,6 +274,74 @@
 			min-height: 0;
 			height: auto;
 		}
+	}
+}
+
+.thread-create-sidebar {
+	.thread-create-body {
+		display: flex;
+		flex-direction: column;
+		height: 100%;
+		overflow-y: auto;
+	}
+
+	.thread-create-content {
+		margin-top: auto;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+		padding-bottom: 12px;
+	}
+
+	.thread-create-header {
+		margin-top: 24px;
+
+		.thread-create-icon {
+			display: inline-flex;
+			align-items: center;
+			justify-content: center;
+			width: 56px;
+			height: 56px;
+			border-radius: 50%;
+			background: $bg-300;
+			margin-bottom: 8px;
+
+			& > .channel-icon {
+				width: 32px;
+				height: 32px;
+			}
+		}
+
+		h1 {
+			word-break: break-word;
+		}
+	}
+
+	.thread-create-fields {
+		padding: 0 8px;
+		display: flex;
+		flex-direction: column;
+		gap: 12px;
+	}
+
+	.thread-create-field {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+
+		input[type="text"] {
+			width: 100%;
+		}
+	}
+
+	.thread-create-source-list {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+	}
+
+	.thread-create-error {
+		color: $color-red;
 	}
 }
 
