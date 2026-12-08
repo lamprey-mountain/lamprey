@@ -10,6 +10,11 @@ use tracing::{info, warn};
 #[derive(Debug)]
 pub struct Signalling {
     state: SignallingState,
+    /// whether the peer has completed an initial remote offer
+    ///
+    /// the sfu runs in ice-lite mode and waits for the client's initial offer before
+    /// initiating local renegotiation offers.
+    has_remote_description: bool,
 }
 
 #[derive(Debug)]
@@ -52,7 +57,13 @@ impl Signalling {
     pub fn new() -> Self {
         Self {
             state: SignallingState::Stable,
+            has_remote_description: false,
         }
+    }
+
+    /// whether the sfu can currently send a local renegotiation offer to this peer
+    pub fn can_offer(&self) -> bool {
+        self.has_remote_description && matches!(self.state, SignallingState::Stable)
     }
 
     /// handle an sdp answer from the peer
@@ -110,6 +121,8 @@ impl Signalling {
             }
         };
 
+        self.has_remote_description = true;
+
         Ok(OfferOutcome {
             answer: SessionDescription(answer.to_sdp_string()),
             rolled_back,
@@ -125,6 +138,10 @@ impl Signalling {
         change: SdpApi,
         mids: Vec<SMid>,
     ) -> Result<Option<SdpOffer>> {
+        if !self.has_remote_description {
+            return Ok(None);
+        }
+
         if matches!(self.state, SignallingState::HaveLocalOffer(_)) {
             warn!("trying to negotiate, but we already have a local offer");
             return Ok(None);
