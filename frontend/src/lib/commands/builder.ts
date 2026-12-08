@@ -248,7 +248,7 @@ function createCommandBuilder<O extends OptionDef[]>(
 
 			canUse,
 
-			execute: async (api, channel, args) => {
+			execute: async (api, channel, args, voice) => {
 				if (!canUse(api, channel)) {
 					// TODO: better error reporting
 					console.error(`Insufficient permissions to use /${state.name}.`);
@@ -261,6 +261,7 @@ function createCommandBuilder<O extends OptionDef[]>(
 				execFn({
 					channel,
 					room,
+					voice,
 					args,
 				});
 			},

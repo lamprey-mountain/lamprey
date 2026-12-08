@@ -15,7 +15,7 @@ import { DeviceManager } from "./DeviceManager";
 import { VoiceClient, type VoiceConnectionState } from "./VoiceClient";
 import { createVAD } from "./vad";
 
-type VoiceActions = {
+export type VoiceActions = {
 	selectChannel: (channelId: string) => Promise<void>;
 	disconnect: () => void;
 	toggleMicrophone: (enabled?: boolean) => Promise<void>;

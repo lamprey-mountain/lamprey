@@ -1,12 +1,14 @@
 import { isRatelimitError, ratelimitFromError } from "sdk";
 import { useApi, useChannels } from "@/api";
 import { useCtx } from "@/app/context";
+import { useVoice } from "@/components/features/voice/context";
 
 export function useMessageSubmit(channel_id: string | (() => string)) {
 	const ctx = useCtx();
 	const api2 = useApi();
 	const channels2 = useChannels();
 	const store = useApi();
+	const [, voice] = useVoice();
 
 	return async (
 		text: string,
@@ -20,7 +22,15 @@ export function useMessageSubmit(channel_id: string | (() => string)) {
 		const [ch, chUpdate] = channelContext ?? [null, null];
 
 		if (text.startsWith("/")) {
-			await ctx.slashCommands.run(ctx, api2, channels2, dest, text, store);
+			await ctx.slashCommands.run(
+				ctx,
+				api2,
+				channels2,
+				dest,
+				text,
+				store,
+				voice,
+			);
 			return true;
 		}
 

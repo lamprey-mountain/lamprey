@@ -5,6 +5,7 @@ import type { SlashCommands } from "./registry";
 import type { Command } from "./types";
 
 const SHRUG = "¯\\\\_(ツ)_/¯";
+const VOICE_CHANNEL_TYPES = ["Voice", "Broadcast", "Dm", "Gdm"] as const;
 
 export function registerDefaultSlashCommands(
 	ctx: ChatCtx,
@@ -16,6 +17,7 @@ export function registerDefaultSlashCommands(
 		...membershipCommands(ctx, api),
 		...moderationCommands(ctx, api),
 		...messageCommands(ctx, api),
+		...voiceCommands(ctx, api),
 	];
 
 	for (const command of commands) {
@@ -430,6 +432,87 @@ function membershipCommands(_ctx: ChatCtx, api: Api): Command[] {
 						},
 					},
 				);
+			}),
+	];
+}
+
+function voiceCommands(_ctx: ChatCtx, api: Api): Command[] {
+	const isVoiceChannel = (type: string) =>
+		(VOICE_CHANNEL_TYPES as readonly string[]).includes(type);
+
+	return [
+		command("tp")
+			.description(
+				"Connect to a voice channel or join the voice channel a user is in",
+			)
+			.option("string", (b) =>
+				b
+					.name("target")
+					.description("A user or voice/broadcast/DM/GDM channel")
+					.autocomplete(
+						{ type: "channel", channelTypes: [...VOICE_CHANNEL_TYPES] },
+						"user",
+					)
+					.required(),
+			)
+			.executes(async (ctx) => {
+				const target = ctx.args.target?.trim();
+				if (!target || !ctx.voice) return;
+
+				// 1. Explicit channel mention `<#channel_id>`
+				const channelMention = /^<#([^>]+)>$/.exec(target);
+				if (channelMention) {
+					const ch = api.channels.cache.get(channelMention[1]);
+					if (ch && isVoiceChannel(ch.type)) {
+						await ctx.voice.selectChannel(ch.id);
+					}
+					return;
+				}
+
+				// 2. User ID (resolved from `<@user_id>`, ID, or username/nickname)
+				const voiceState = api.voiceStates.get(target);
+				if (voiceState) {
+					await ctx.voice.selectChannel(voiceState.channel_id);
+					return;
+				}
+				if (api.users.cache.get(target)) {
+					console.error(`User is not in a voice channel: ${target}`);
+					return;
+				}
+
+				// 3. Direct channel ID
+				const directChannel = api.channels.cache.get(target);
+				if (directChannel && isVoiceChannel(directChannel.type)) {
+					await ctx.voice.selectChannel(directChannel.id);
+					return;
+				}
+
+				// 4. Channel by name (prefer current room, then any DM/GDM/voice channel)
+				const selfId = api.users.cache.get("@self")?.id;
+				const roomId = ctx.channel.room_id;
+				const matchesName = (c: {
+					type: string;
+					name?: string | null;
+					auto_name?: string | null;
+					recipients?: { id: string; name: string }[];
+				}) => {
+					if (!isVoiceChannel(c.type)) return false;
+					if (c.name === target || c.auto_name === target) return true;
+					if (c.type === "Dm" && c.recipients?.length) {
+						const other =
+							c.recipients.find((r) => r.id !== selfId) ?? c.recipients[0];
+						return other?.name === target;
+					}
+					return false;
+				};
+
+				const channels = [...api.channels.cache.values()];
+				const matched =
+					channels.find((c) => c.room_id === roomId && matchesName(c)) ??
+					channels.find((c) => matchesName(c));
+				if (matched) {
+					await ctx.voice.selectChannel(matched.id);
+				}
 			}),
 	];
 }

@@ -1,4 +1,6 @@
+import type { ChannelType } from "ts-sdk";
 import type { Api } from "@/api";
+import type { VoiceActions } from "@/components/features/voice/context";
 import type { ChannelT, RoomT } from "@/types";
 
 export type OptionKind = "string" | "user" | "role" | "duration";
@@ -13,6 +15,7 @@ export type AutocompleteSource =
 	| "user"
 	| "role"
 	| "channel"
+	| { type: "channel"; channelTypes?: ChannelType[] }
 	| "duration"
 	| { type: "literal"; choices: LiteralChoice[] };
 
@@ -35,12 +38,18 @@ export type Command = {
 
 	// TODO: clean up these types?
 	canUse: (api: Api, channel: ChannelT) => boolean;
-	execute: (api: Api, channel: ChannelT, args: OptionsToArgs<any>) => void;
+	execute: (
+		api: Api,
+		channel: ChannelT,
+		args: OptionsToArgs<any>,
+		voice?: VoiceActions,
+	) => void;
 };
 
 export type Args<O extends OptionDef[]> = {
 	channel: ChannelT;
 	room?: RoomT;
+	voice?: VoiceActions;
 	args: OptionsToArgs<O>;
 };
 

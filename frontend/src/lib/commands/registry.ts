@@ -1,5 +1,6 @@
 import type { Channel } from "sdk";
 import type { ChannelsService, RootStore } from "@/api";
+import type { VoiceActions } from "@/components/features/voice/context";
 import type { ChatCtx } from "@/types/chat";
 import { parseDuration } from "./duration";
 import { tokenizeArgs } from "./tokenize";
@@ -76,6 +77,7 @@ export class SlashCommands {
 		channel_id: string,
 		text: string,
 		_store: RootStore,
+		voice?: VoiceActions,
 	) {
 		const parsed = this.parse(text);
 		if (!parsed) {
@@ -103,6 +105,7 @@ export class SlashCommands {
 			api,
 			channel,
 			parsed.args as any, // TODO: better typing
+			voice,
 		);
 	}
 }

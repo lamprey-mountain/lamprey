@@ -32,6 +32,15 @@ type AutocompleteSearchResult = {
 	hits: Array<{ value: string }>;
 };
 
+function channelDisplayName(c: Channel, selfId?: string): string {
+	if (c.name) return c.name;
+	if (c.type === "Dm" && c.recipients?.length) {
+		const other = c.recipients.find((r) => r.id !== selfId) ?? c.recipients[0];
+		if (other?.name) return other.name;
+	}
+	return c.auto_name ?? "";
+}
+
 function shortestName(shortcodes: string[], fallback: string): string {
 	let best = fallback;
 	for (const shortcode of shortcodes) {
@@ -150,7 +159,10 @@ export const useAutocompleteData = () => {
 				kind.type === "commandArg" ? kind.option.autocomplete : [];
 			const needUsers = kind.type === "mention" || sources.includes("user");
 			const needRoles = kind.type === "mention" || sources.includes("role");
-			const needChannels = sources.includes("channel");
+			const channelSources = sources.filter(
+				(s) => s === "channel" || (typeof s === "object" && s.type === "channel"),
+			);
+			const needChannels = channelSources.length > 0;
 
 			if (needUsers) {
 				setAllUsers(collectUsers());
@@ -172,8 +184,17 @@ export const useAutocompleteData = () => {
 			if (needChannels) {
 				const ch = api.channels.cache.get(kind.channelId);
 				const roomId = ch?.room_id;
+				const includeDms = channelSources.some(
+					(s) =>
+						typeof s === "object" &&
+						s.type === "channel" &&
+						(s.channelTypes?.includes("Dm") || s.channelTypes?.includes("Gdm")),
+				);
 				const channels = [...api.channels.cache.values()].filter(
-					(c) => c.type !== "Category" && c.room_id === roomId,
+					(c) =>
+						c.type !== "Category" &&
+						(c.room_id === roomId ||
+							(includeDms && (c.type === "Dm" || c.type === "Gdm"))),
 				);
 				setAllChannels(channels);
 			}
@@ -378,9 +399,21 @@ export const useAutocompleteData = () => {
 							hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
 						});
 					}
-				} else if (source === "channel") {
-					const results = go(query, allChannels(), {
-						key: "name",
+				} else if (
+					source === "channel" ||
+					(typeof source === "object" && source.type === "channel")
+				) {
+					const allowedTypes =
+						typeof source === "object" ? source.channelTypes : undefined;
+					const selfId = currentUser()?.id;
+					const candidates = allChannels()
+						.filter((c) => !allowedTypes || allowedTypes.includes(c.type))
+						.map((c) => ({
+							channel: c,
+							displayName: channelDisplayName(c, selfId),
+						}));
+					const results = go(query, candidates, {
+						key: "displayName",
 						limit: 10,
 						all: true,
 					});
@@ -388,9 +421,9 @@ export const useAutocompleteData = () => {
 						combined.push({
 							obj: {
 								type: "channel" as const,
-								channel: r.obj,
-								channel_id: r.obj.id,
-								name: r.obj.name ?? r.obj.auto_name ?? "",
+								channel: r.obj.channel,
+								channel_id: r.obj.channel.id,
+								name: r.obj.displayName,
 							},
 							score: r.score,
 							hits: (r as { hits?: Array<{ value: string }> }).hits ?? [],
