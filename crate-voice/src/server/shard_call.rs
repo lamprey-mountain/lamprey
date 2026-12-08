@@ -35,12 +35,8 @@ pub struct ShardCall {
     /// peers connected to this call
     peers: SlotMap<PeerSlot, Webrtc>,
     users: HashMap<UserId, PeerSlot>,
-    // /// tracks available in this call
-    // tracks: SlotMap<TrackSlot, Track>,
-
-    // TODO: split TrackSlot into InboundSlot and OutboundSlot?
-    inbound: SlotMap<TrackSlot, Inbound>,   // formerly `tracks`
-    outbound: SlotMap<TrackSlot, Outbound>, // formerly `sinks`
+    inbound: SlotMap<InboundSlot, Inbound>,   // formerly `tracks`
+    outbound: SlotMap<OutboundSlot, Outbound>, // formerly `sinks`
     paused: HashSet<PeerSlot>,
     metrics: Option<Arc<ShardMetrics>>,
     // TODO: add routing information
@@ -104,7 +100,7 @@ impl ShardCall {
             self.paused.remove(&peer_slot);
 
             // find tracks published by this peer
-            let tracks_to_remove: HashSet<TrackSlot> = self
+            let tracks_to_remove: HashSet<InboundSlot> = self
                 .inbound
                 .iter()
                 .filter(|(_, t)| t.publisher == peer_slot)
@@ -142,7 +138,7 @@ impl ShardCall {
                             // never negotiated and have to be offered again
                             for mid in offer.rolled_back {
                                 roll_back_outbound(&mut self.outbound, peer, mid);
-                                p.mapping_mut().remove_by_mid(mid);
+                                p.mapping_mut().remove_outbound_by_mid(mid);
                             }
 
                             events.push((peer, SignallingEvent::Answer { sdp: offer.answer }));
@@ -154,6 +150,16 @@ impl ShardCall {
 
                             for track in tracks {
                                 let mid: SMid = track.mid.into();
+
+                                if p.mapping().lookup_outbound_track(mid).is_some() {
+                                    warn!(
+                                        ?peer,
+                                        ?mid,
+                                        "Ignoring client offer track colliding with outbound mid"
+                                    );
+                                    continue;
+                                }
+
                                 incoming_mids.insert(mid);
 
                                 // check if we already have this inbound track
@@ -180,7 +186,7 @@ impl ShardCall {
                                         state: TrackState::Open(mid),
                                     });
 
-                                    p.mapping_mut().insert(mid, track_id);
+                                    p.mapping_mut().insert_inbound(mid, track_id);
 
                                     if self.inbound[track_id].is_implicit() {
                                         implicit_tracks.push(track_id);
@@ -209,7 +215,7 @@ impl ShardCall {
                             // remove dead tracks
                             for (track_id, mid) in dead_tracks {
                                 self.inbound.remove(track_id);
-                                p.mapping_mut().remove_by_mid(mid);
+                                p.mapping_mut().remove_inbound_by_mid(mid);
 
                                 // the peer is no longer publishing these tracks
                                 // remove associated outbound subscriptions
@@ -290,7 +296,7 @@ impl ShardCall {
                     // remove based on outbound_to_remove
                     for track_id in outbound_to_remove {
                         self.outbound.remove(track_id);
-                        p.mapping_mut().remove_by_track(track_id);
+                        p.mapping_mut().remove_outbound_by_track(track_id);
                     }
                 }
                 SignallingCommand::Candidate { candidate } => p.handle_candidate(candidate),
@@ -299,7 +305,7 @@ impl ShardCall {
 
                     // handle remove
                     for track_id in update.remove {
-                        let source_slot = TrackSlot::from(slotmap::KeyData::from_ffi(track_id.0));
+                        let source_slot = InboundSlot::from(slotmap::KeyData::from_ffi(track_id.0));
 
                         let mut target_outbound = None;
                         for (out_id, out) in self.outbound.iter() {
@@ -321,7 +327,7 @@ impl ShardCall {
 
                     // handle add
                     for track_id in update.add {
-                        let source_slot = TrackSlot::from(slotmap::KeyData::from_ffi(track_id.0));
+                        let source_slot = InboundSlot::from(slotmap::KeyData::from_ffi(track_id.0));
 
                         if self.inbound.contains_key(source_slot) {
                             let mut exists = false;
@@ -536,7 +542,7 @@ impl ShardCall {
             SEvent::MediaAdded(media) => {
                 debug!(channel_id = ?self.channel_id, mid = ?media.mid, "Media added");
                 let mid = media.mid.into();
-                if let Some(track_id) = peer.mapping().lookup_track(mid) {
+                if let Some(track_id) = peer.mapping().lookup_inbound_track(mid) {
                     if let Some(inbound) = self.inbound.get_mut(track_id) {
                         inbound.state = TrackState::Open(mid);
                     }
@@ -545,7 +551,7 @@ impl ShardCall {
             SEvent::MediaData(media) => {
                 trace!(channel_id = ?self.channel_id, mid = ?media.mid, "Media data");
                 let mid = media.mid.into();
-                let Some(track_id) = peer.mapping().lookup_track(mid) else {
+                let Some(track_id) = peer.mapping().lookup_inbound_track(mid) else {
                     trace!("no mapping");
                     return;
                 };
@@ -595,7 +601,7 @@ impl ShardCall {
                 debug!(channel_id = ?self.channel_id, mid = ?keyframe_request.mid, "Keyframe request");
                 let mid = keyframe_request.mid.into();
 
-                let Some(outbound_track_id) = peer.mapping().lookup_track(mid) else {
+                let Some(outbound_track_id) = peer.mapping().lookup_outbound_track(mid) else {
                     return;
                 };
                 let Some(outbound) = self.outbound.get(outbound_track_id) else {
@@ -650,7 +656,7 @@ impl ShardCall {
                         return;
                     };
 
-                    let track_id = slotmap::KeyData::from_ffi(speaking.track_id.0).into();
+                    let track_id = InboundSlot::from(slotmap::KeyData::from_ffi(speaking.track_id.0));
                     let Some(track) = self.inbound.get(track_id) else {
                         return;
                     };
@@ -779,7 +785,7 @@ impl ShardCall {
 ///
 /// the mid was never negotiated, so the track has to be offered again. the caller is expected
 /// to drop the mid from the peer's mapping
-fn roll_back_outbound(outbound: &mut SlotMap<TrackSlot, Outbound>, peer: PeerSlot, mid: SMid) {
+fn roll_back_outbound(outbound: &mut SlotMap<OutboundSlot, Outbound>, peer: PeerSlot, mid: SMid) {
     for (_, out) in outbound.iter_mut() {
         if out.subscriber == peer && out.state.mid() == Some(mid) {
             out.state = TrackState::Pending;

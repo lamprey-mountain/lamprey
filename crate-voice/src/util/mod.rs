@@ -1,22 +1,21 @@
-use slotmap::new_key_type;
-
 pub mod permissions;
 pub mod simulcast;
 pub mod stun;
+
+use slotmap::new_key_type;
 
 // TODO: rename FooSlot -> FooKey
 new_key_type! {
     /// slotmap key for a webrtc peer
     pub struct PeerSlot;
 
-    /// slotmap key for a track
+    /// slotmap key for an inbound track received from a publisher
     ///
-    /// mids are local to each peer, `TrackId`s are shared
-    pub struct TrackSlot;
+    /// mids are local to each peer, `InboundSlot`s are shared within a call
+    pub struct InboundSlot;
 
-    // TODO: split apart TrackSlot
-    // pub struct InboundSlot;
-    // pub struct OutboundSlot;
+    /// slotmap key for an outbound track forwarded to a subscriber
+    pub struct OutboundSlot;
 
     pub struct CallSlot;
 }
