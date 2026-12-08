@@ -25,7 +25,6 @@ mod oauth;
 mod preferences;
 mod public;
 mod push;
-mod redex;
 mod sync;
 mod user_connection;
 mod user_email;
@@ -51,7 +50,6 @@ fn routes_v1(s: Arc<ServerState>) -> OpenApiRouter<Arc<ServerState>> {
         .merge(oauth::routes())
         .merge(public::routes())
         .merge(push::routes())
-        .merge(redex::routes())
         .merge(sync::routes())
         .merge(preferences::routes())
         .merge(user_connection::routes())

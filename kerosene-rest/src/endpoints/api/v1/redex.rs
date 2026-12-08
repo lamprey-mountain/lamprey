@@ -1,0 +1,479 @@
+use common::v1::types::oauth::Scope;
+use common::v1::types::redex::{EvalInput, Redex, RedexStatus};
+use common::v1::types::util::Changes;
+use common::v1::types::{AuditLogEntryType, ChannelId, Permission, RedexId, RoomFeature, RoomId};
+
+use crate::endpoints::api::v1::document::map_doc_err;
+use crate::prelude::*;
+
+#[handler(routes::redex_create)]
+pub async fn create(
+    req: Req<routes::redex_create::Endpoint>,
+) -> Result<routes::redex_create::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    let room_id = ensure_channel_redex_perm(&req, body.channel_id, Some(Permission::ScriptManage)).await?;
+
+    let chan = req
+        .services()
+        .channels
+        .get(body.channel_id, None)
+        .await
+        .map_err(map_doc_err)?;
+    chan.ty.ensure_has_scripts()?;
+
+    let redex = req
+        .services()
+        .redexes
+        .create_redex(user.id, body.channel_id, body.redex.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    let changes = Changes::new()
+        .add("format", &redex.format.as_str())
+        .build();
+    req.audit_log()
+        .push(
+            room_id,
+            AuditLogEntryType::RedexCreate {
+                channel_id: body.channel_id,
+                redex_id: redex.id,
+                changes,
+            },
+        )
+        .success();
+
+    Ok(routes::redex_create::Response { redex })
+}
+
+#[handler(routes::redex_list)]
+pub async fn list(req: Req<routes::redex_list::Endpoint>) -> Result<routes::redex_list::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    ensure_channel_redex_perm(&req, body.channel_id, None).await?;
+
+    let redexes = req
+        .globals()
+        .begin_read()
+        .await
+        .cast_internal()?
+        .script_list_by_channel(body.channel_id, body.pagination.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    Ok(routes::redex_list::Response { redexes })
+}
+
+#[handler(routes::redex_get)]
+pub async fn get(req: Req<routes::redex_get::Endpoint>) -> Result<routes::redex_get::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let (redex, _) = load_and_authorize_redex(&req, req.inner().redex_id, None).await?;
+
+    Ok(routes::redex_get::Response { redex })
+}
+
+#[handler(routes::redex_update)]
+pub async fn update(
+    req: Req<routes::redex_update::Endpoint>,
+) -> Result<routes::redex_update::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+
+    let redex = req
+        .services()
+        .redexes
+        .update_redex(body.redex_id, body.update.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    Ok(routes::redex_update::Response { redex })
+}
+
+#[handler(routes::redex_delete)]
+pub async fn delete(
+    req: Req<routes::redex_delete::Endpoint>,
+) -> Result<routes::redex_delete::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    let (redex, room_id) =
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+
+    req.services()
+        .redexes
+        .delete_redex(body.redex_id)
+        .await
+        .map_err(map_doc_err)?;
+
+    req.audit_log()
+        .push(
+            room_id,
+            AuditLogEntryType::RedexDelete {
+                channel_id: redex.channel_id,
+                redex_id: redex.id,
+                changes: vec![],
+            },
+        )
+        .success();
+
+    Ok(routes::redex_delete::Response {})
+}
+
+#[handler(routes::redex_deploy_create)]
+pub async fn deploy_create(
+    req: Req<routes::redex_deploy_create::Endpoint>,
+) -> Result<routes::redex_deploy_create::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    let (redex, room_id) =
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+
+    let deploy = req
+        .services()
+        .redexes
+        .deploy(user.id, body.redex_id, body.deploy.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    let changes = Changes::new()
+        .add("change_id", &deploy.change_id)
+        .add("format", &deploy.format.as_str())
+        .build();
+    req.audit_log()
+        .push(
+            room_id,
+            AuditLogEntryType::RedexDeployCreate {
+                channel_id: redex.channel_id,
+                redex_id: redex.id,
+                deploy_id: deploy.id,
+                changes,
+            },
+        )
+        .success();
+
+    Ok(routes::redex_deploy_create::Response { deploy })
+}
+
+#[handler(routes::redex_deploy_list)]
+pub async fn deploy_list(
+    req: Req<routes::redex_deploy_list::Endpoint>,
+) -> Result<routes::redex_deploy_list::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, None).await?;
+
+    let deploys = req
+        .globals()
+        .begin_read()
+        .await
+        .cast_internal()?
+        .script_deploy_list(body.redex_id, body.pagination.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    Ok(routes::redex_deploy_list::Response { deploys })
+}
+
+#[handler(routes::redex_deploy_get)]
+pub async fn deploy_get(
+    req: Req<routes::redex_deploy_get::Endpoint>,
+) -> Result<routes::redex_deploy_get::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, None).await?;
+
+    let deploy = req
+        .globals()
+        .begin_read()
+        .await
+        .cast_internal()?
+        .script_deploy_get(body.redex_id, body.deploy_id)
+        .await
+        .map_err(map_doc_err)?
+        .ok_or_else(|| ApiError::from_code(ErrorCode::UnknownDeploy))?;
+
+    Ok(routes::redex_deploy_get::Response { deploy })
+}
+
+#[handler(routes::redex_deploy_delete)]
+pub async fn deploy_delete(
+    req: Req<routes::redex_deploy_delete::Endpoint>,
+) -> Result<routes::redex_deploy_delete::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    let (redex, room_id) =
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+
+    req.services()
+        .redexes
+        .delete_deploy(body.redex_id, body.deploy_id)
+        .await
+        .map_err(map_doc_err)?;
+
+    req.audit_log()
+        .push(
+            room_id,
+            AuditLogEntryType::RedexDeployDelete {
+                channel_id: redex.channel_id,
+                redex_id: redex.id,
+                deploy_id: body.deploy_id,
+                changes: vec![],
+            },
+        )
+        .success();
+
+    Ok(routes::redex_deploy_delete::Response {})
+}
+
+#[handler(routes::redex_trigger)]
+pub async fn trigger(
+    req: Req<routes::redex_trigger::Endpoint>,
+) -> Result<routes::redex_trigger::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    let (redex, _) = load_and_authorize_redex(&req, body.redex_id, None).await?;
+
+    let deploy = redex
+        .latest_deploy
+        .filter(|d| d.status == RedexStatus::Valid)
+        .ok_or_else(|| ApiError::from_code(ErrorCode::RedexNotDeployed))?;
+
+    let handle = req
+        .services()
+        .redexes
+        .spawn(
+            redex.id,
+            deploy.id,
+            EvalInput::Manual {
+                id: body.run.trigger_id.clone(),
+                user_id: user.id,
+            },
+        )
+        .await
+        .map_err(map_doc_err)?;
+
+    let run = handle.eval().to_owned();
+    Ok(routes::redex_trigger::Response { run })
+}
+
+#[handler(routes::redex_eval_list)]
+pub async fn eval_list(
+    req: Req<routes::redex_eval_list::Endpoint>,
+) -> Result<routes::redex_eval_list::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptInspect)).await?;
+
+    let evals = req
+        .globals()
+        .begin_read()
+        .await
+        .cast_internal()?
+        .script_run_list(body.redex_id, body.pagination.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    Ok(routes::redex_eval_list::Response { evals })
+}
+
+#[handler(routes::redex_eval_get)]
+pub async fn eval_get(
+    req: Req<routes::redex_eval_get::Endpoint>,
+) -> Result<routes::redex_eval_get::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptInspect)).await?;
+
+    let eval = req
+        .globals()
+        .begin_read()
+        .await
+        .cast_internal()?
+        .script_run_get(body.eval_id)
+        .await
+        .map_err(map_doc_err)?
+        .filter(|e| e.redex_id == body.redex_id)
+        .ok_or_else(|| ApiError::from_code(ErrorCode::NotFound))?;
+
+    Ok(routes::redex_eval_get::Response { eval })
+}
+
+#[handler(routes::redex_eval_stop)]
+pub async fn eval_stop(
+    req: Req<routes::redex_eval_stop::Endpoint>,
+) -> Result<routes::redex_eval_stop::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    let user = identity.ensure_user()?;
+    user.ensure_unsuspended()?;
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+
+    req.services()
+        .redexes
+        .stop_eval(body.redex_id, body.eval_id)
+        .await
+        .map_err(map_doc_err)?;
+
+    Ok(routes::redex_eval_stop::Response {})
+}
+
+#[handler(routes::redex_eval_log)]
+pub async fn eval_log(
+    req: Req<routes::redex_eval_log::Endpoint>,
+) -> Result<routes::redex_eval_log::Response> {
+    ensure_scripts_enabled(&req)?;
+    let identity = req.identity();
+    identity.ensure_scopes(&[Scope::Full])?;
+
+    let body = req.inner();
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptInspect)).await?;
+
+    let mut rd = req.globals().begin_read().await.cast_internal()?;
+    let eval = rd
+        .script_run_get(body.eval_id)
+        .await
+        .map_err(map_doc_err)?
+        .filter(|e| e.redex_id == body.redex_id)
+        .ok_or_else(|| ApiError::from_code(ErrorCode::NotFound))?;
+
+    let logs = rd
+        .script_log_list(eval.id, body.pagination.clone())
+        .await
+        .map_err(map_doc_err)?;
+
+    Ok(routes::redex_eval_log::Response { logs })
+}
+
+fn ensure_scripts_enabled<E: common::util::routes::Endpoint>(req: &Req<E>) -> Result<()> {
+    if !req.globals().config().scripts.enabled {
+        return Err(ApiError::from_code(ErrorCode::Unimplemented).into());
+    }
+    Ok(())
+}
+
+async fn ensure_channel_redex_perm<E: common::util::routes::Endpoint>(
+    req: &Req<E>,
+    channel_id: ChannelId,
+    perm: Option<Permission>,
+) -> Result<RoomId> {
+    let srv = req.services();
+    let chan = srv
+        .channels
+        .get(channel_id, None)
+        .await
+        .map_err(map_doc_err)?;
+    let room_id = chan.room_id.ok_or_else(|| {
+        ApiError::with_message(
+            ErrorCode::InvalidData,
+            "channel is not in a room".to_string(),
+        )
+    })?;
+
+    let room = srv
+        .rooms
+        .load_snapshot(room_id, false)
+        .await
+        .map_err(map_doc_err)?;
+    room.ensure_feature(&RoomFeature::Scripts)
+        .map_err(map_doc_err)?;
+
+    let mut perms = srv
+        .perms
+        .for_channel3(req.identity().user_id(), channel_id)
+        .await
+        .map_err(map_doc_err)?
+        .ensure_view()?;
+    if let Some(p) = perm {
+        perms.needs(p);
+    }
+    perms.check()?;
+
+    Ok(room_id)
+}
+
+async fn load_and_authorize_redex<E: common::util::routes::Endpoint>(
+    req: &Req<E>,
+    redex_id: RedexId,
+    perm: Option<Permission>,
+) -> Result<(Redex, RoomId)> {
+    let redex = req
+        .globals()
+        .begin_read()
+        .await
+        .cast_internal()?
+        .script_get(redex_id)
+        .await
+        .map_err(map_doc_err)?
+        .ok_or_else(|| ApiError::from_code(ErrorCode::UnknownRedex))?;
+
+    let room_id = ensure_channel_redex_perm(req, redex.channel_id, perm).await?;
+    Ok((redex, room_id))
+}
+
+export_routes!(
+    create,
+    list,
+    get,
+    update,
+    delete,
+    deploy_create,
+    deploy_list,
+    deploy_get,
+    deploy_delete,
+    trigger,
+    eval_list,
+    eval_get,
+    eval_stop,
+    eval_log,
+);
