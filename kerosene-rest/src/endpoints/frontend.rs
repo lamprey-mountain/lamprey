@@ -1,6 +1,7 @@
 use std::sync::LazyLock;
 
 use axum::{
+    Json,
     body::Body,
     extract::{Path, Query, State},
     http::{StatusCode, Uri, header},
@@ -55,6 +56,11 @@ struct PageMeta {
     status: Option<StatusCode>,
 }
 
+#[derive(Deserialize)]
+struct AuthorizeQuery {
+    client_id: Option<ApplicationId>,
+}
+
 static META_ENV: LazyLock<Environment<'static>> = LazyLock::new(|| {
     let mut env = Environment::new();
     env.add_template("meta.html", include_str!("frontend/meta.html"))
@@ -62,12 +68,23 @@ static META_ENV: LazyLock<Environment<'static>> = LazyLock::new(|| {
     env
 });
 
-#[derive(Deserialize)]
-struct AuthorizeQuery {
-    client_id: Option<ApplicationId>,
+impl WebuiConfig {
+    fn from_config(config: &kerosene_core::config::Config) -> Result<Self> {
+        Ok(Self {
+            api_url: config.api_url.to_string(),
+            sync_url: config
+                .api_url
+                .join("/api/v1/sync")
+                .map_err(Error::internal)?
+                .to_string(),
+            html_url: config.html_url.to_string(),
+            cdn_url: config.cdn_url.to_string(),
+        })
+    }
 }
 
 pub fn register(r: &mut Routes) {
+    r.route("/config.json", get(config_handler));
     r.route("/invite/{code}", get(invite_meta_handler));
     r.route("/media/{media_id}", get(media_meta_handler));
     r.route("/user/{user_id}", get(user_meta_handler));
@@ -90,11 +107,19 @@ pub fn register(r: &mut Routes) {
     r.fallback(frontend_handler);
 }
 
+async fn config_handler(State(globals): State<Globals>) -> Result<impl IntoResponse> {
+    Ok(Json(WebuiConfig::from_config(globals.config())?))
+}
+
 async fn frontend_handler(uri: Uri, State(globals): State<Globals>) -> Result<impl IntoResponse> {
     let config = globals.config();
     let mut path = uri.path().trim_start_matches('/').to_string();
     if path.is_empty() {
         path = "index.html".to_string();
+    }
+
+    if path == "config.json" {
+        return Ok(Json(WebuiConfig::from_config(config)?).into_response());
     }
 
     if path != "index.html" {
@@ -498,16 +523,7 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
     let config = globals.config();
     let nonce = make_nonce();
 
-    let webui_config = WebuiConfig {
-        api_url: config.api_url.to_string(),
-        sync_url: config
-            .api_url
-            .join("/api/v1/sync")
-            .map_err(Error::internal)?
-            .to_string(),
-        html_url: config.html_url.to_string(),
-        cdn_url: config.cdn_url.to_string(),
-    };
+    let webui_config = WebuiConfig::from_config(config)?;
 
     let env_json = serde_json::to_string(&webui_config).map_err(Error::internal)?;
     let env = Environment::new();
@@ -598,6 +614,7 @@ fn mime_from_ext(path: &str) -> &'static str {
         Some("html") => "text/html",
         Some("css") => "text/css",
         Some("js") => "application/javascript",
+        Some("json") => "application/json",
         Some("wasm") => "application/wasm",
         Some("svg") => "image/svg+xml",
         Some("png") => "image/png",
@@ -611,4 +628,53 @@ fn make_nonce() -> String {
     let mut bytes = [0u8; 16];
     rand::rng().fill_bytes(&mut bytes);
     STANDARD.encode(bytes)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn test_config(overrides: serde_json::Value) -> kerosene_core::config::Config {
+        let mut base = serde_json::json!({
+            "rust_log": "info",
+            "database_url": "postgres://user:pass@localhost:5432/chat",
+            "api_url": "https://chat.example.com",
+            "cdn_url": "https://cdn.example.com",
+            "html_url": "https://chat.example.com",
+            "blobs": { "type": "fs", "data_dir": "/tmp/blobs" },
+            "oauth_provider": {},
+            "smtp": {
+                "username": "system@example.com",
+                "password": "secret",
+                "host": "mail.example.com",
+                "from": "system@example.com"
+            }
+        });
+        if let (Some(base_obj), Some(extra_obj)) = (base.as_object_mut(), overrides.as_object()) {
+            for (k, v) in extra_obj {
+                base_obj.insert(k.clone(), v.clone());
+            }
+        }
+        serde_json::from_value(base).expect("valid test config")
+    }
+
+    #[test]
+    fn webui_config_uses_server_config_urls() {
+        let config = test_config(serde_json::json!({
+            "html_url": "https://web.example.com"
+        }));
+
+        let webui = WebuiConfig::from_config(&config).expect("webui config");
+        let json = serde_json::to_value(&webui).expect("serialize webui config");
+
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "api_url": "https://chat.example.com/",
+                "sync_url": "https://chat.example.com/api/v1/sync",
+                "html_url": "https://web.example.com/",
+                "cdn_url": "https://cdn.example.com/",
+            })
+        );
+    }
 }
