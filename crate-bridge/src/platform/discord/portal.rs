@@ -363,7 +363,12 @@ impl DiscordPortal {
                     if let Ok(response) = self.http_client.get(&url).send().await {
                         if let Ok(bytes) = response.bytes().await {
                             let id = files.len() as u64;
-                            files.push(http_attachment(media.filename.clone(), bytes.into(), id));
+                            files.push(http_attachment(
+                                media.filename.clone(),
+                                bytes.into(),
+                                id,
+                                attachment.spoiler,
+                            ));
                         }
                     }
                 }
@@ -531,7 +536,12 @@ impl DiscordPortal {
                     if let Ok(response) = self.http_client.get(&url).send().await {
                         if let Ok(bytes) = response.bytes().await {
                             let id = files.len() as u64;
-                            files.push(http_attachment(media.filename.clone(), bytes.into(), id));
+                            files.push(http_attachment(
+                                media.filename.clone(),
+                                bytes.into(),
+                                id,
+                                attachment.spoiler,
+                            ));
                         }
                     }
                 }
@@ -774,7 +784,7 @@ fn parse_webhook_url(url: &url::Url) -> Result<(WebhookId, String)> {
     Ok((id, token))
 }
 
-fn http_attachment(filename: String, bytes: Vec<u8>, id: u64) -> HttpAttachment {
+fn http_attachment(filename: String, bytes: Vec<u8>, id: u64, spoiler: bool) -> HttpAttachment {
     HttpAttachment {
         title: None,
         description: None,
@@ -783,7 +793,7 @@ fn http_attachment(filename: String, bytes: Vec<u8>, id: u64) -> HttpAttachment 
         id,
         duration_secs: None,
         waveform: None,
-        is_spoiler: None,
+        is_spoiler: spoiler.then_some(true),
     }
 }
 
@@ -852,5 +862,21 @@ fn format_discord_reply_content(discord_msg: &Message) -> String {
         format!("{} embed(s)", discord_msg.embeds.len())
     } else {
         "(no content?)".to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::http_attachment;
+
+    #[test]
+    fn http_attachment_retains_spoiler_status() {
+        let spoiler = http_attachment("secret.png".to_owned(), vec![1, 2, 3], 0, true);
+        assert_eq!(spoiler.filename, "secret.png");
+        assert_eq!(spoiler.is_spoiler, Some(true));
+
+        let regular = http_attachment("normal.png".to_owned(), vec![1, 2, 3], 1, false);
+        assert_eq!(regular.filename, "normal.png");
+        assert_eq!(regular.is_spoiler, None);
     }
 }
