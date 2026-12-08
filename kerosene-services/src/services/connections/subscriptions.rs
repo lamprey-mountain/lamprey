@@ -22,7 +22,6 @@ pub struct ConnectionSubscriptions {
     event_rx: mpsc::UnboundedReceiver<Result<MessageSync>>,
 
     documents: HashMap<DocumentId, JoinHandle<()>>,
-    scripts: HashMap<ChannelId, JoinHandle<()>>,
     member_lists: HashMap<String, (JoinHandle<()>, Vec<(u64, u64)>)>, // store ranges to detect when ranges are updated
 }
 
@@ -35,7 +34,6 @@ impl ConnectionSubscriptions {
             event_tx,
             event_rx,
             documents: HashMap::new(),
-            scripts: HashMap::new(),
             member_lists: HashMap::new(),
         }
     }
@@ -87,11 +85,7 @@ impl ConnectionSubscriptions {
         }
     }
 
-    pub fn remove_script_subscription(&mut self, channel_id: ChannelId) {
-        if let Some(handle) = self.scripts.remove(&channel_id) {
-            handle.abort();
-        }
-    }
+    pub fn remove_script_subscription(&mut self, _channel_id: ChannelId) {}
 
     async fn subscribe_document(
         &mut self,
@@ -142,15 +136,11 @@ impl ConnectionSubscriptions {
         for handle in self.documents.values() {
             handle.abort();
         }
-        for handle in self.scripts.values() {
-            handle.abort();
-        }
         for (handle, _) in self.member_lists.values() {
             handle.abort();
         }
 
         self.documents.clear();
-        self.scripts.clear();
         self.member_lists.clear();
     }
 
@@ -195,51 +185,8 @@ impl ConnectionSubscriptions {
             }
         }
 
-        // script subscriptions
-        if let Some(scripts) = subscription.scripts {
-            let mut new_keys = HashSet::new();
-
-            for script in scripts {
-                let key = script.channel_id;
-                new_keys.insert(key);
-
-                if !self.scripts.contains_key(&key) {
-                    let perms = srv.perms.for_channel2(user_id, script.channel_id).await?;
-                    perms.ensure(Permission::ChannelView)?;
-
-                    let mut syncer = srv.scripts.create_syncer(self.conn_id);
-                    syncer.set_user_id(user_id).await;
-                    syncer.set_context_id(script.channel_id).await?;
-
-                    let tx = self.event_tx.clone();
-                    let handle = tokio::spawn(async move {
-                        loop {
-                            match syncer.poll().await {
-                                Ok(msg) => {
-                                    if tx.send(Ok(msg)).is_err() {
-                                        break;
-                                    }
-                                }
-                                Err(e) => {
-                                    let _ = tx.send(Err(e));
-                                    break;
-                                }
-                            }
-                        }
-                    });
-                    self.scripts.insert(key, handle);
-                }
-            }
-
-            self.scripts.retain(|k, handle| {
-                if new_keys.contains(k) {
-                    true
-                } else {
-                    handle.abort();
-                    false
-                }
-            });
-        }
+        // v1 sync protocol does not support redex subscriptions (use v2 StreamHeader::Redex)
+        let _ = subscription.scripts;
 
         // member list subscriptions
         if let Some(member_lists) = subscription.member_lists {
@@ -330,9 +277,6 @@ impl ConnectionSubscriptions {
 impl Drop for ConnectionSubscriptions {
     fn drop(&mut self) {
         for handle in self.documents.values() {
-            handle.abort();
-        }
-        for handle in self.scripts.values() {
             handle.abort();
         }
         for (handle, _) in self.member_lists.values() {

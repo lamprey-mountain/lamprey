@@ -37,11 +37,11 @@ use messages::ServiceMessages;
 use oauth_provider::ServiceOauthProvider;
 use oauth2::ServiceOauth;
 use permissions::ServicePermissions;
+use redexes::ServiceRedexes;
 use role::ServiceRoles;
 use room_analytics::ServiceRoomAnalytics;
 use room_template::ServiceRoomTemplates;
 use rooms::ServiceRooms;
-use scripts::ServiceScripts;
 use sessions::ServiceSessions;
 use tag::ServiceTags;
 use tracing::error;
@@ -88,11 +88,11 @@ pub mod oauth_provider;
 pub mod permissions;
 pub mod presence;
 pub mod read_states;
+pub mod redexes;
 pub mod role;
 pub mod room_analytics;
 pub mod room_template;
 pub mod rooms;
-pub mod scripts;
 pub mod search;
 pub mod sessions;
 pub mod tag;
@@ -129,11 +129,11 @@ pub struct Services {
     pub perms: ServicePermissions,
     pub presence: ServicePresence,
     pub read_states: ServiceReadStates,
+    pub redexes: ServiceRedexes,
     pub role: ServiceRoles,
     pub room_analytics: ServiceRoomAnalytics,
     pub room_templates: ServiceRoomTemplates,
     pub rooms: ServiceRooms,
-    pub scripts: ServiceScripts,
     pub search: ServiceSearch,
     pub sessions: ServiceSessions,
     pub tag: ServiceTags,
@@ -169,12 +169,12 @@ impl Services {
             member_lists: ServiceMemberLists::new(globals.clone()),
             messages: ServiceMessages::new(globals.clone()),
             notifications: ServiceNotifications::new(globals.clone()),
-            scripts: ServiceScripts::new(globals.clone()),
             oauth: ServiceOauth::new(globals.clone()),
             oauth_provider: ServiceOauthProvider::new(globals.clone()),
             perms: ServicePermissions::new(globals.clone()),
             presence: ServicePresence::new(globals.clone()),
             read_states: ServiceReadStates::new(globals.clone()),
+            redexes: ServiceRedexes::new(globals.clone()),
             role: ServiceRoles::new(globals.clone()),
             room_analytics: ServiceRoomAnalytics::new(globals.clone()),
             rooms: ServiceRooms::new(globals.clone()),

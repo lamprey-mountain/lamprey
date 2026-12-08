@@ -59,10 +59,6 @@ impl From<&MediaLinkType> for MediaCompatible {
             MediaLinkType::CustomEmoji { emoji_id, .. } => {
                 (DbMediaLinkType::CustomEmoji, **emoji_id)
             }
-            MediaLinkType::Script { script_id, .. } => (DbMediaLinkType::Script, **script_id),
-            MediaLinkType::ScriptVersion { version_id, .. } => {
-                (DbMediaLinkType::ScriptVersion, **version_id)
-            }
             MediaLinkType::Repo { repo_id } => (DbMediaLinkType::Repo, **repo_id),
         };
         Self {
@@ -291,9 +287,7 @@ fn link_channel_id(link: &MediaLinkType) -> Option<ChannelId> {
     match link {
         MediaLinkType::Message { channel_id, .. }
         | MediaLinkType::MessageVersion { channel_id, .. }
-        | MediaLinkType::ChannelIcon { channel_id }
-        | MediaLinkType::Script { channel_id, .. }
-        | MediaLinkType::ScriptVersion { channel_id, .. } => Some(*channel_id),
+        | MediaLinkType::ChannelIcon { channel_id } => Some(*channel_id),
         _ => None,
     }
 }
