@@ -6,7 +6,9 @@ import { useChannel } from "@/contexts/channel";
 import { useCurrentUser } from "@/contexts/currentUser";
 import { useModals } from "@/contexts/modal";
 import { useReadTracking } from "@/contexts/read-tracking";
+import { useNavigate } from "@/contexts/router";
 import { usePermissions } from "@/hooks/usePermissions";
+import { openThread } from "@/utils/channel";
 
 /**
  * Keyboard navigation for messages in the current channel.
@@ -20,6 +22,7 @@ export const useMessageNav = (channel_id: () => string) => {
 	const currentUser = useCurrentUser();
 	const [, modalCtl] = useModals();
 	const ctx = useCtx();
+	const nav = useNavigate();
 
 	const channel = () => channels2.cache.get(channel_id());
 	const perms = usePermissions(
@@ -203,6 +206,58 @@ export const useMessageNav = (channel_id: () => string) => {
 
 	const canAddReaction = () => perms.has("ReactionAdd");
 
+	const canCreateThread = () => {
+		const message = focusedMessage();
+		const parentChannel = channel();
+		const parentThreadable =
+			!!parentChannel &&
+			["Text", "Announcement", "Dm", "Gdm", "Forum", "Forum2"].includes(
+				parentChannel.type,
+			);
+		return (
+			!!message &&
+			message.latest_version.type === "DefaultMarkdown" &&
+			!message.is_local &&
+			!message.thread &&
+			parentThreadable &&
+			perms.has("ThreadCreatePublic")
+		);
+	};
+
+	const createThread = () => {
+		const message = focusedMessage();
+		const parentChannel = channel();
+		if (!message || !parentChannel) return;
+
+		if (message.latest_version.type !== "ThreadInitial" && message.thread) {
+			const existing = channels2.cache.get(message.thread.id) ?? message.thread;
+			deactivate();
+			chUpdate("thread_create_sidebar", undefined);
+			openThread(existing, parentChannel, ctx.preferences(), chUpdate, nav);
+			return;
+		}
+
+		if (message.latest_version.type === "ThreadCreated") {
+			const threadId = message.latest_version.thread_id;
+			if (!threadId) return;
+			const existing = channels2.cache.get(threadId);
+			deactivate();
+			chUpdate("thread_create_sidebar", undefined);
+			if (existing) {
+				openThread(existing, parentChannel, ctx.preferences(), chUpdate, nav);
+			} else {
+				nav(`/thread/${threadId}`);
+			}
+			return;
+		}
+
+		if (!canCreateThread()) return;
+
+		deactivate();
+		chUpdate("thread_chat_sidebar_thread_id", undefined);
+		chUpdate("thread_create_sidebar", { source_message_id: message.id });
+	};
+
 	const edit = () => {
 		const id = ch.focusedMessageId;
 		if (!id || !canEdit()) return;
@@ -317,6 +372,7 @@ export const useMessageNav = (channel_id: () => string) => {
 		navigate,
 		markUnread,
 		reply,
+		createThread,
 		edit,
 		deleteMessage,
 		togglePin,

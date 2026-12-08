@@ -332,6 +332,11 @@ export function Input(props: InputProps) {
 				messageNav.reply();
 				return true;
 			},
+			t: () => {
+				if (!ch.focusedMessageId || !focusOnMessage()) return false;
+				messageNav.createThread();
+				return true;
+			},
 			ArrowUp: (state) => {
 				if (ch.messageNavActive) {
 					messageNav.navigate(-1);

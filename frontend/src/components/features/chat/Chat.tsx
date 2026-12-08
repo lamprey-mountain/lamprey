@@ -158,6 +158,11 @@ export const ChatMain = (props: ChatProps) => {
 									messageNav.reply();
 									return;
 								}
+								if (e.key === "t" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+									e.preventDefault();
+									messageNav.createThread();
+									return;
+								}
 								if (e.key === "Enter" && e.altKey) {
 									e.preventDefault();
 									messageNav.markUnread();
