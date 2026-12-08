@@ -3035,13 +3035,27 @@ button.big {
 	flex-direction: column;
 	gap: 8px;
 
+	&.has-filter > .search {
+		& > .icon,
+		& > .icon2 {
+			display: none;
+		}
+
+		& > input {
+			padding-left: 4px;
+		}
+	}
+
 	.items {
 		height: 320px;
 		max-height: 50vh;
 		overflow-y: auto;
+		display: flex;
+		flex-direction: column;
 	}
 
 	.item {
+		flex-shrink: 0;
 		padding: 3px 6px;
 		border-radius: 3px;
 		display: flex;
@@ -3106,7 +3120,7 @@ button.big {
 	}
 
 	.empty {
-		height: 100%;
+		flex: 1;
 		display: grid;
 		place-items: center;
 		font-size: 0.85em;
@@ -3120,29 +3134,97 @@ button.big {
 		font-size: 0.85em;
 		color: $fg-400;
 
-		kbd {
-			margin-right: 4px;
+		& > div {
+			display: flex;
+			align-items: center;
+			gap: 8px;
 		}
 	}
 
 	kbd {
-		font-family: inherit;
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		flex-shrink: 0;
+		min-width: 1.6em;
+		height: 1.6em;
+		padding: 0 4px;
+		font-family: var(--font-mono);
 		font-size: 0.9em;
-		padding: 0 3px;
-		margin-right: 2px;
-		border: solid 1px $sep-400;
+		line-height: 1;
+		border: solid 1px $sep-300;
 		border-radius: 3px;
-		background: $bg-150;
-		color: $fg-400;
+		background: $bg-250;
+		color: $fg-300;
+		box-shadow: none;
+
+		&:active {
+			transform: none;
+			box-shadow: none;
+		}
+
+		// ascii asterisk sits near cap-height in monospace fonts; nudge it to center
+		&[data-key="*"] {
+			padding-top: 0.55em;
+		}
 	}
 
 	.hint {
 		display: flex;
 		flex-wrap: wrap;
-		gap: 10px;
-		padding-top: 6px;
+		align-items: center;
+		gap: 6px 8px;
+		margin: 0 -15px -15px;
+		padding: 8px 15px;
+		background: $bg-150;
 		border-top: solid 1px $sep-300;
-		font-size: 0.75em;
+		font-size: 0.75rem;
+		color: $fg-500;
+
+		& > span {
+			display: inline-flex;
+			align-items: center;
+			gap: 4px;
+		}
+
+		& > .hint-help {
+			margin-left: auto;
+		}
+
+		kbd {
+			color: $fg-400;
+		}
+
+		& > .active {
+			color: $fg-200;
+
+			kbd {
+				border-color: $sep-400;
+				background: $bg-300;
+				color: $fg-100;
+			}
+		}
+
+		& > .hint-detail {
+			flex: 1;
+			min-width: 0;
+			gap: 5px;
+
+			.hint-name {
+				flex-shrink: 0;
+				color: $fg-200;
+			}
+
+			.hint-sep {
+				flex-shrink: 0;
+				color: $fg-600;
+			}
+
+			.hint-desc {
+				color: $fg-500;
+				@include truncate;
+			}
+		}
 	}
 
 	.item-icon {

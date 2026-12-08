@@ -26,6 +26,14 @@ import { getThumbFromId } from "@/media/util";
 import { channelDisplayName } from "@/utils/channel";
 import { Modal } from "./mod";
 
+type FilterPrefix = "@" | "#" | "*" | "!" | "&";
+
+type ActiveHint = {
+	key: FilterPrefix | "?";
+	label: string;
+	description: string;
+};
+
 type PaletteItem = {
 	type: "room" | "thread" | "link" | "section";
 	id: string;
@@ -43,10 +51,32 @@ type PaletteItem = {
 	room?: Room;
 };
 
+const FILTER_KEYS = {
+	"@": "dms",
+	"#": "channels",
+	"*": "rooms",
+	"!": "voice",
+	"&": "threads",
+} as const satisfies Record<FilterPrefix, string>;
+
+const parsePrefix = (raw: string): FilterPrefix | "" => {
+	const first = raw[0];
+	return first === "@" ||
+		first === "#" ||
+		first === "*" ||
+		first === "!" ||
+		first === "&"
+		? first
+		: "";
+};
+
 const isDm = (channel: Channel) =>
 	channel.type === "Dm" || channel.type === "Gdm";
 
 const isThread = (channel: Channel) => channel.type.startsWith("Thread");
+
+const isVoice = (channel: Channel) =>
+	channel.type === "Voice" || channel.type === "Broadcast";
 
 const isUnread = (channel: Channel) =>
 	!!channel.last_read_id && channel.last_read_id !== channel.last_message_id;
@@ -106,6 +136,7 @@ export const ModalPalette = () => {
 	const rooms2 = useRooms();
 	const dms2 = useDms();
 	const ctx = useCtx();
+	const { t } = ctx;
 	const drafts = useMessageDrafts();
 	const navigate = useNavigate();
 	const currentUser = useCurrentUser();
@@ -122,7 +153,11 @@ export const ModalPalette = () => {
 	const channelName = (channel: Channel) => {
 		if (channel.type === "Dm") {
 			const selfId = currentUser()?.id;
-			return channel.recipients?.find((i) => i.id !== selfId)?.name ?? "dm";
+			return (
+				channel.recipients?.find((i) => i.id !== selfId)?.name ??
+				t("palette.dm") ??
+				"dm"
+			);
 		}
 		return channelDisplayName(channel);
 	};
@@ -130,10 +165,21 @@ export const ModalPalette = () => {
 	const findChannel = (id: string) =>
 		channels2.cache.get(id) ?? dms2.cache.get(id);
 
+	const allRooms = createMemo(() => [...rooms2.cache.values()]);
+
 	const roomChannels = createMemo(() =>
 		[...channels2.cache.values()].filter(
 			(channel) =>
 				channel.type !== "Category" && !isThread(channel) && !isDm(channel),
+		),
+	);
+
+	const voiceChannels = createMemo(() => roomChannels().filter(isVoice));
+
+	const activeThreads = createMemo(() =>
+		[...channels2.cache.values()].filter(
+			(channel) =>
+				isThread(channel) && !channel.archived_at && !channel.deleted_at,
 		),
 	);
 
@@ -195,28 +241,28 @@ export const ModalPalette = () => {
 		{
 			type: "link",
 			id: "home",
-			name: "home",
+			name: t("palette.links.home") ?? "",
 			icon: icHome,
 			action: () => navigate("/"),
 		},
 		{
 			type: "link",
 			id: "inbox",
-			name: "inbox",
+			name: t("palette.links.inbox") ?? "",
 			icon: icInbox,
 			action: () => navigate("/inbox"),
 		},
 		{
 			type: "link",
 			id: "friends",
-			name: "friends",
+			name: t("palette.links.friends") ?? "",
 			icon: icMembers,
 			action: () => navigate("/friends"),
 		},
 		{
 			type: "link",
 			id: "settings",
-			name: "settings",
+			name: t("palette.links.settings") ?? "",
 			icon: icSettings,
 			action: () => navigate("/settings"),
 		},
@@ -304,16 +350,25 @@ export const ModalPalette = () => {
 			});
 
 		return [
-			...section("recent channels", unique(recentChannels())),
-			...section("has draft", unique(channelsWithDrafts())),
-			...section("recent mentions", unique(channelsWithMentions())),
-			...section("unread", unique(unreadChannels())),
+			...section(
+				t("palette.sections.recent_channels") ?? "",
+				unique(recentChannels()),
+			),
+			...section(
+				t("palette.sections.has_draft") ?? "",
+				unique(channelsWithDrafts()),
+			),
+			...section(
+				t("palette.sections.recent_mentions") ?? "",
+				unique(channelsWithMentions()),
+			),
+			...section(t("palette.sections.unread") ?? "", unique(unreadChannels())),
 		];
 	});
 
 	const everything = createMemo(() => [
 		...staticLinks(),
-		...[...rooms2.cache.values()].map(roomItem),
+		...allRooms().map(roomItem),
 		...allChannels().map(channelItem),
 	]);
 
@@ -332,7 +387,7 @@ export const ModalPalette = () => {
 		return {
 			type: channel ? "thread" : room ? "room" : "link",
 			id: `link:${link.path}`,
-			name: link.messageId ? `message in ${name}` : name,
+			name: link.messageId ? (t("palette.message_in", { name }) ?? name) : name,
 			meta: channel ? channelMeta(channel) : undefined,
 			channel,
 			room,
@@ -342,18 +397,55 @@ export const ModalPalette = () => {
 
 	const showHelp = createMemo(() => query().trim() === "?");
 
+	const parsedQuery = createMemo(() => {
+		const raw = query().trim();
+		const prefix = parsePrefix(raw);
+		const text = (prefix ? raw.slice(1) : raw).toLowerCase().trim();
+		return { raw, prefix, text };
+	});
+
+	const filterLabel = createMemo(() => {
+		const { prefix } = parsedQuery();
+		return prefix
+			? t(`palette.filters.${FILTER_KEYS[prefix]}.section`)
+			: undefined;
+	});
+
+	const activeHint = createMemo((): ActiveHint | undefined => {
+		if (showHelp()) {
+			return {
+				key: "?",
+				label: t("palette.filters.help.label") ?? "",
+				description: t("palette.filters.help.description") ?? "",
+			};
+		}
+		const { prefix } = parsedQuery();
+		if (!prefix) return undefined;
+		const key = FILTER_KEYS[prefix];
+		return {
+			key: prefix,
+			label: t(`palette.filters.${key}.label`) ?? "",
+			description: t(`palette.filters.${key}.description`) ?? "",
+		};
+	});
+
 	const filteredItems = createMemo((): PaletteItem[] => {
 		if (showHelp()) return [];
 
-		const raw = query().trim();
+		const { raw, prefix, text } = parsedQuery();
 		const link = pastedLink();
-		const prefix = raw.startsWith("@") ? "@" : raw.startsWith("#") ? "#" : "";
-		const text = (prefix ? raw.slice(1) : raw).toLowerCase().trim();
 
 		const matches = () => {
 			if (prefix === "@") return rank(dmChannels().map(channelItem), text);
 			if (prefix === "#") {
 				return rank(roomChannels().map(channelItem), text);
+			}
+			if (prefix === "*") return rank(allRooms().map(roomItem), text);
+			if (prefix === "!") {
+				return rank(voiceChannels().map(channelItem), text);
+			}
+			if (prefix === "&") {
+				return rank(activeThreads().map(channelItem), text);
 			}
 			if (text) return rank(everything(), text);
 
@@ -372,7 +464,7 @@ export const ModalPalette = () => {
 						{
 							type: "link",
 							id: "search",
-							name: `search for "${raw}"`,
+							name: t("palette.search_for", { query: raw }) ?? raw,
 							icon: icSearch,
 							action: () => navigate(`/search?q=${encodeURIComponent(raw)}`),
 						},
@@ -439,35 +531,57 @@ export const ModalPalette = () => {
 
 	return (
 		<Modal>
-			<div onKeyDown={handleKeyDown} class="palette">
+			<div
+				onKeyDown={handleKeyDown}
+				class="palette"
+				classList={{ "has-filter": !!parsedQuery().prefix }}
+			>
 				<Search
 					ref={(a) => queueMicrotask(() => a.focus())}
 					value={query}
 					onInput={setQuery}
-					placeholder="lets go somewhere"
+					placeholder={t("palette.placeholder")}
 				/>
 				<div class="items" ref={itemsEl}>
 					<Show
 						when={!showHelp()}
 						fallback={
 							<div class="help">
-								<div>type to search channels and rooms</div>
-								<div>paste a link to jump somewhere</div>
+								<div>{t("palette.help.search")}</div>
+								<div>{t("palette.help.paste_link")}</div>
 								<div>
-									<kbd>@</kbd> dms and groups
+									<kbd>@</kbd>
+									<span>{t("palette.help.dms")}</span>
 								</div>
 								<div>
-									<kbd>#</kbd> room channels
+									<kbd>#</kbd>
+									<span>{t("palette.help.channels")}</span>
 								</div>
 								<div>
-									<kbd>?</kbd> this help
+									<kbd data-key="*">*</kbd>
+									<span>{t("palette.help.rooms")}</span>
+								</div>
+								<div>
+									<kbd>!</kbd>
+									<span>{t("palette.help.voice")}</span>
+								</div>
+								<div>
+									<kbd>&amp;</kbd>
+									<span>{t("palette.help.threads")}</span>
+								</div>
+								<div>
+									<kbd>?</kbd>
+									<span>{t("palette.help.help")}</span>
 								</div>
 							</div>
 						}
 					>
+						<Show when={filterLabel()}>
+							{(label) => <div class="item section-header">{label()}</div>}
+						</Show>
 						<Show
 							when={visibleItems().length > 0}
-							fallback={<div class="empty dim">no results</div>}
+							fallback={<div class="empty dim">{t("palette.no_results")}</div>}
 						>
 							<For each={visibleItems()}>
 								{(item, i) => (
@@ -542,15 +656,46 @@ export const ModalPalette = () => {
 					</Show>
 				</div>
 				<div class="hint dim">
-					<span>
-						<kbd>?</kbd> help
-					</span>
-					<span>
-						<kbd>@</kbd> dms
-					</span>
-					<span>
-						<kbd>#</kbd> channels
-					</span>
+					<Show
+						when={activeHint()}
+						fallback={
+							<>
+								<span>
+									<kbd>@</kbd>
+									<span>{t("palette.filters.dms.hint")}</span>
+								</span>
+								<span>
+									<kbd>#</kbd>
+									<span>{t("palette.filters.channels.hint")}</span>
+								</span>
+								<span>
+									<kbd data-key="*">*</kbd>
+									<span>{t("palette.filters.rooms.hint")}</span>
+								</span>
+								<span>
+									<kbd>!</kbd>
+									<span>{t("palette.filters.voice.hint")}</span>
+								</span>
+								<span>
+									<kbd>&amp;</kbd>
+									<span>{t("palette.filters.threads.hint")}</span>
+								</span>
+								<span class="hint-help">
+									<kbd>?</kbd>
+									<span>{t("palette.filters.help.hint")}</span>
+								</span>
+							</>
+						}
+					>
+						{(hint) => (
+							<span class="active hint-detail">
+								<kbd data-key={hint().key}>{hint().key}</kbd>
+								<span class="hint-name">{hint().label}</span>
+								<span class="hint-sep">&bull;</span>
+								<span class="hint-desc">{hint().description}</span>
+							</span>
+						)}
+					</Show>
 				</div>
 			</div>
 		</Modal>
