@@ -13,7 +13,9 @@ export type StreamSubscribeOptions =
 			state_vector?: string;
 	  }
 	| { kind: "channel"; channel_id: string }
-	| { kind: "room"; room_id: string };
+	| { kind: "room"; room_id: string }
+	| { kind: "repo"; repo_id: string }
+	| { kind: "redex"; redex_id: string };
 
 export type SyncConnectionOptions = {
 	apiUrl: string;

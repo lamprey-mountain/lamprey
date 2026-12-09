@@ -228,6 +228,10 @@ function streamKey(options: StreamSubscribeOptions): string {
 			return `channel:${options.channel_id}`;
 		case "room":
 			return `room:${options.room_id}`;
+		case "repo":
+			return `repo:${options.repo_id}`;
+		case "redex":
+			return `redex:${options.redex_id}`;
 	}
 }
 
@@ -347,6 +351,20 @@ function openStream(
 			case "room":
 				stream = client.subscribeRoom!({
 					room_id: options.room_id,
+					onSync,
+					onError,
+				});
+				break;
+			case "repo":
+				stream = client.subscribeRepo!({
+					repo_id: options.repo_id,
+					onSync,
+					onError,
+				});
+				break;
+			case "redex":
+				stream = client.subscribeRedex!({
+					redex_id: options.redex_id,
 					onSync,
 					onError,
 				});

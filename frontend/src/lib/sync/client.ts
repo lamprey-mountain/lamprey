@@ -14,6 +14,8 @@ import {
 	ratelimitMiddleware,
 	type Stream,
 	type SubscribeChannelOptions,
+	type SubscribeRedexOptions,
+	type SubscribeRepoOptions,
 	type SubscribeRoomOptions,
 } from "sdk";
 import { openApiDb } from "./db";
@@ -34,7 +36,12 @@ type StreamOptions = {
 
 function subscribeOptions(
 	kind: StreamSubscribeOptions["kind"],
-	options: DocumentOptions | SubscribeChannelOptions | SubscribeRoomOptions,
+	options:
+		| DocumentOptions
+		| SubscribeChannelOptions
+		| SubscribeRoomOptions
+		| SubscribeRepoOptions
+		| SubscribeRedexOptions,
 ): StreamSubscribeOptions {
 	switch (kind) {
 		case "document": {
@@ -52,6 +59,14 @@ function subscribeOptions(
 		case "room": {
 			const room = options as SubscribeRoomOptions;
 			return { kind, room_id: room.room_id };
+		}
+		case "repo": {
+			const repo = options as SubscribeRepoOptions;
+			return { kind, repo_id: repo.repo_id };
+		}
+		case "redex": {
+			const redex = options as SubscribeRedexOptions;
+			return { kind, redex_id: redex.redex_id };
 		}
 	}
 }
@@ -200,7 +215,12 @@ function createWorkerClient(opts: ClientOptions): Client {
 
 	const subscribe = (
 		kind: StreamSubscribeOptions["kind"],
-		options: DocumentOptions | SubscribeChannelOptions | SubscribeRoomOptions,
+		options:
+			| DocumentOptions
+			| SubscribeChannelOptions
+			| SubscribeRoomOptions
+			| SubscribeRepoOptions
+			| SubscribeRedexOptions,
 	): Stream => {
 		if (!webtransport) throw new Error("WebTransport is not available");
 
@@ -287,6 +307,12 @@ function createWorkerClient(opts: ClientOptions): Client {
 		},
 		subscribeRoom(options) {
 			return subscribe("room", options);
+		},
+		subscribeRepo(options) {
+			return subscribe("repo", options);
+		},
+		subscribeRedex(options) {
+			return subscribe("redex", options);
 		},
 	};
 }

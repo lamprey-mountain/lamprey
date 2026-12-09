@@ -1,19 +1,17 @@
 import { ReactiveMap } from "@solid-primitives/map";
 import type {
+	Deploy,
+	DeployCreate,
 	PaginationResponse,
 	Redex,
-	RedexContentUpdate,
 	RedexCreate,
-	RedexId,
-	RedexVersion,
-	ScriptSubscribe,
+	RedexUpdate,
 } from "sdk";
-import { createUpload } from "sdk";
 import { BaseService } from "../core/Service";
 
 export class RedexesService extends BaseService<Redex> {
 	protected cacheName = "script";
-	versions: ReactiveMap<string, RedexVersion> = new ReactiveMap();
+	deploys: ReactiveMap<string, Deploy> = new ReactiveMap();
 
 	getKey(item: Redex): string {
 		return item.id;
@@ -23,20 +21,29 @@ export class RedexesService extends BaseService<Redex> {
 		return id.split(":")[1] ?? id;
 	}
 
-	upsertVersion(version: RedexVersion) {
-		this.versions.set(version.version_id, version);
+	upsertDeploy(deploy: Deploy) {
+		this.deploys.set(deploy.id, deploy);
+	}
+
+	removeDeploy(deploy_id: string) {
+		this.deploys.delete(deploy_id);
+	}
+
+	getDeploysForRedex(redex_id: string): Deploy[] {
+		const list: Deploy[] = [];
+		for (const deploy of this.deploys.values()) {
+			if (deploy.redex_id === redex_id && !deploy.deleted_at) {
+				list.push(deploy);
+			}
+		}
+		return list.sort((a, b) => b.created_at.localeCompare(a.created_at));
 	}
 
 	async fetch(id: string): Promise<Redex> {
-		// id is expected to be "channel_id:redex_id" for fetching
-		const [channel_id, redex_id] = id.split(":");
-		if (!channel_id || !redex_id) {
-			throw new Error("Invalid script fetch ID, expected channel_id:redex_id");
-		}
-
+		const redex_id = id.includes(":") ? id.split(":")[1]! : id;
 		return await this.retryWithBackoff(() =>
-			this.client.http.GET("/api/v1/channel/{channel_id}/redex/{redex_id}", {
-				params: { path: { channel_id, redex_id } },
+			this.client.http.GET("/api/v1/redex/{redex_id}", {
+				params: { path: { redex_id } },
 			}),
 		);
 	}
@@ -48,6 +55,11 @@ export class RedexesService extends BaseService<Redex> {
 			}),
 		);
 		this.upsertBulk(data.items);
+		for (const item of data.items) {
+			if (item.latest_deploy) {
+				this.upsertDeploy(item.latest_deploy);
+			}
+		}
 		return data;
 	}
 
@@ -59,115 +71,80 @@ export class RedexesService extends BaseService<Redex> {
 			}),
 		);
 		this.upsert(data);
+		if (data.latest_deploy) {
+			this.upsertDeploy(data.latest_deploy);
+		}
 		return data;
 	}
 
-	async updateContentInnerAsync(
-		channel_id: string,
-		redex_id: string,
-		body: RedexContentUpdate,
-	): Promise<RedexVersion> {
+	async update(redex_id: string, body: RedexUpdate): Promise<Redex> {
 		const data = await this.retryWithBackoff(() =>
-			this.client.http.PUT(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/content",
-				{
-					params: { path: { channel_id, redex_id }, query: { async: true } },
-					body,
-				},
-			),
+			this.client.http.PATCH("/api/v1/redex/{redex_id}", {
+				params: { path: { redex_id } },
+				body,
+			}),
 		);
+		this.upsert(data);
 		return data;
 	}
 
-	async updateContent(
-		channel_id: string,
-		redex_id: string,
-		media_id: string,
-	): Promise<any> {
-		const data = await this.retryWithBackoff(() =>
-			this.client.http.PUT(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/content",
-				{
-					params: { path: { channel_id, redex_id } },
-					body: {
-						format: "Javascript",
-						location: {
-							type: "Hosted",
-							media_id,
-						},
-					},
-				},
-			),
-		);
-		return data;
-	}
-
-	async uploadAndSaveContent(
-		channel_id: string,
-		redex_id: string,
-		code: string,
-	): Promise<any> {
-		const file = new File([code], "script.js", {
-			type: "application/javascript",
-		});
-
-		return new Promise((resolve, reject) => {
-			createUpload({
-				client: this.client,
-				file,
-				onComplete: async (media) => {
-					try {
-						const res = await this.updateContent(
-							channel_id,
-							redex_id,
-							media.id,
-						);
-						resolve(res);
-					} catch (e) {
-						reject(e);
-					}
-				},
-				onFail: (err) => {
-					reject(err);
-				},
-				onPause() {},
-				onResume() {},
-				onProgress() {},
-			});
-		});
-	}
-
-	async deleteScript(channel_id: string, redex_id: string): Promise<void> {
+	async deleteScript(redex_id: string): Promise<void> {
 		await this.retryWithBackoff(() =>
-			this.client.http.DELETE("/api/v1/channel/{channel_id}/redex/{redex_id}", {
-				params: { path: { channel_id, redex_id } },
+			this.client.http.DELETE("/api/v1/redex/{redex_id}", {
+				params: { path: { redex_id } },
 			}),
 		);
 		this.cache.delete(redex_id);
 	}
 
-	async deleteVersion(
-		channel_id: string,
-		redex_id: string,
-		version_id: string,
-	): Promise<void> {
-		await this.retryWithBackoff(() =>
-			this.client.http.DELETE(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}",
-				{
-					params: { path: { channel_id, redex_id, version_id } },
-				},
-			),
+	async deploy(redex_id: string, body: DeployCreate = {}): Promise<Deploy> {
+		const data = await this.retryWithBackoff(() =>
+			this.client.http.POST("/api/v1/redex/{redex_id}/deploy", {
+				params: { path: { redex_id } },
+				body,
+			}),
 		);
-		this.versions.delete(version_id);
+		this.upsertDeploy(data);
+		const existing = this.cache.get(redex_id);
+		if (existing) {
+			this.upsert({ ...existing, latest_deploy: data });
+		}
+		return data;
 	}
 
-	subscribe(channel_id: string, redex_id: RedexId) {
-		const msg: ScriptSubscribe = {
-			type: "ScriptSubscribe",
-			channel_id,
-			redex_id,
-		};
-		this.client.send(msg);
+	async listDeploys(redex_id: string): Promise<PaginationResponse<Deploy>> {
+		const data = await this.retryWithBackoff(() =>
+			this.client.http.GET("/api/v1/redex/{redex_id}/deploy", {
+				params: { path: { redex_id }, query: { limit: 100, dir: "b" } },
+			}),
+		);
+		for (const item of data.items) {
+			this.upsertDeploy(item);
+		}
+		return data;
+	}
+
+	async getDeploy(redex_id: string, deploy_id: string): Promise<Deploy> {
+		const data = await this.retryWithBackoff(() =>
+			this.client.http.GET("/api/v1/redex/{redex_id}/deploy/{deploy_id}", {
+				params: { path: { redex_id, deploy_id } },
+			}),
+		);
+		this.upsertDeploy(data);
+		return data;
+	}
+
+	async deleteDeploy(redex_id: string, deploy_id: string): Promise<void> {
+		await this.retryWithBackoff(() =>
+			this.client.http.DELETE("/api/v1/redex/{redex_id}/deploy/{deploy_id}", {
+				params: { path: { redex_id, deploy_id } },
+			}),
+		);
+		this.deploys.delete(deploy_id);
+	}
+
+	override clear() {
+		super.clear();
+		this.deploys.clear();
 	}
 }

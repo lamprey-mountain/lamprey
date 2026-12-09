@@ -273,23 +273,30 @@ export async function applySyncToDb(
 			await idbPut(db, "script", event.script);
 			break;
 		case "ScriptDelete":
-			await idbDelete(
-				db,
-				"script",
-				"redex_id" in event ? event.redex_id : event.script_id,
-			);
+			await idbDelete(db, "script", event.redex_id);
 			break;
-		case "ScriptVersionCreate":
-		case "ScriptVersionUpdate": {
+		case "RedexCreate":
+		case "RedexUpdate":
+			await idbPut(db, "script", event.redex);
+			break;
+		case "RedexDelete":
+			await idbDelete(db, "script", event.redex_id);
+			break;
+		case "DeployCreate":
+		case "DeployUpdate": {
 			const script = await db.get("script", event.redex_id);
 			if (script) {
 				await idbPut(db, "script", {
 					...script,
-					latest_version: event.version,
+					latest_deploy: event.deploy,
 				});
 			}
 			break;
 		}
+		case "EvalCreate":
+		case "EvalUpdate":
+			await idbPut(db, "script_run", event.eval);
+			break;
 		case "ScriptRunCreate":
 		case "ScriptRunUpdate":
 			await idbPut(db, "script_run", event.run);

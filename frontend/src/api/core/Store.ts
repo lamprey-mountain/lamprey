@@ -598,25 +598,28 @@ export class RootStore {
 		} else if (msg.type === "ScriptCreate" || msg.type === "ScriptUpdate") {
 			this.scripts.upsert(msg.script);
 		} else if (msg.type === "ScriptDelete") {
-			this.scripts.cache.delete(msg.script_id);
-		} else if (
-			msg.type === "ScriptVersionCreate" ||
-			msg.type === "ScriptVersionUpdate"
-		) {
-			this.scripts.upsertVersion(msg.version);
+			this.scripts.cache.delete(msg.redex_id);
+		} else if (msg.type === "RedexCreate" || msg.type === "RedexUpdate") {
+			this.scripts.upsert(msg.redex);
+		} else if (msg.type === "RedexDelete") {
+			this.scripts.cache.delete(msg.redex_id);
+		} else if (msg.type === "DeployCreate" || msg.type === "DeployUpdate") {
+			this.scripts.upsertDeploy(msg.deploy);
 			const script = this.scripts.cache.get(msg.redex_id);
 			if (script) {
-				this.scripts.upsert({ ...script, latest_version: msg.version });
+				this.scripts.upsert({ ...script, latest_deploy: msg.deploy });
 			}
-		} else if (msg.type === "ScriptVersionDelete") {
-			this.scripts.deleteVersion(msg.channel_id, msg.redex_id, msg.version_id);
+		} else if (msg.type === "DeployDelete") {
+			this.scripts.removeDeploy(msg.deploy_id);
+		} else if (msg.type === "EvalCreate" || msg.type === "EvalUpdate") {
+			this.scriptRuns.upsert(msg.eval);
 		} else if (
 			msg.type === "ScriptRunCreate" ||
 			msg.type === "ScriptRunUpdate"
 		) {
 			this.scriptRuns.upsert(msg.run);
 		} else if (msg.type === "ScriptLogCreate") {
-			this.scriptLogs.upsert(msg.entry);
+			this.scriptLogs.appendLog(msg.run_id, msg.entry);
 		} else if (msg.type === "RelationshipUpsert") {
 			this.relationships.upsertRelationship(
 				msg.target_user_id,

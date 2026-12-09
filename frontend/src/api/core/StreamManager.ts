@@ -74,4 +74,20 @@ export class StreamManager {
 
 		return stream;
 	}
+
+	subscribeRepo(repo_id: string, onSync: (sync: any) => void): Stream {
+		if (!this.client.isWebtransport) return noopStream;
+		return this.client.subscribeRepo({
+			repo_id,
+			onSync,
+		});
+	}
+
+	subscribeRedex(redex_id: string, onSync: (sync: any) => void): Stream {
+		if (!this.client.isWebtransport) return noopStream;
+		return this.client.subscribeRedex({
+			redex_id,
+			onSync,
+		});
+	}
 }
