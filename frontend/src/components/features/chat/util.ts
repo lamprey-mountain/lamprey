@@ -59,9 +59,35 @@ export type TimelineItemT2 = { key: string } & (
 	  }
 );
 
-export const estimateSize = (_item: TimelineItemT2): number => {
-	// TODO: implement
-	return 80;
+export const estimateSize = (item: TimelineItemT2): number => {
+	switch (item.type) {
+		case "skeletons":
+			// matches `.spacer { max-height: 600px }` in timeline.scss
+			return 600;
+		case "spacer-mini":
+			return 0;
+		case "info":
+			return 120;
+		case "divider":
+			return 32;
+		case "message": {
+			let height = item.separate ? 52 : 24;
+			const v = asMarkdown2(item.message.latest_version);
+			if (v) {
+				if (v.reply_id) height += 20;
+				if (v.content) {
+					const newlines = v.content.match(/\n/g)?.length ?? 0;
+					const wrapped = Math.floor(v.content.length / 90);
+					height += Math.min(Math.max(newlines, wrapped), 12) * 20;
+				}
+				if (v.attachments?.length) height += v.attachments.length * 200;
+				if (v.embeds?.length) height += v.embeds.length * 120;
+			}
+			if (item.message.thread) height += 64;
+			if (item.message.reactions?.length) height += 28;
+			return height;
+		}
+	}
 };
 
 /** render messages to timeline items */

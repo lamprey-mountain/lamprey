@@ -19,7 +19,7 @@ export const OVERSCAN = 20;
 export const HIGHLIGHT_TIMEOUT = 3000;
 export const STICKY_THRESHOLD = 80;
 /** how long a scroll target is kept alive after landing on it */
-export const SCROLL_TARGET_TTL = 500;
+export const SCROLL_TARGET_TTL = 1500;
 /** quiet time after the last scroll event that counts as "settled" */
 export const SCROLL_SETTLE_IDLE_MS = 100;
 /** how long to wait for a scroll to start before giving up on it */
@@ -29,12 +29,19 @@ export const SCROLL_SETTLE_TIMEOUT_MS = 1000;
 /** fallback for WAIT when requestAnimationFrame is paused (hidden tab) */
 export const WAIT_FALLBACK_MS = 250;
 
+export type JumpTarget =
+	| { type: "message"; message_id: string }
+	| { type: "bottom" }
+	| { type: "top" }
+	| { type: "exact"; top: number };
+
 // TODO(?): AWAIT_{LAYOUT,PAINT} tasks for sync?
 export type TimelineTask =
 	| {
 			type: "SET_ANCHOR";
 			anchor: MessageListAnchor;
 			stabilize_message_id?: string;
+			jumpTarget?: JumpTarget;
 	  }
 	| { type: "RESIZE" }
 	| { type: "HIGHLIGHT"; message_id: string }
@@ -84,13 +91,23 @@ export interface HighlighterState {
 
 const log = logger.for("timeline/virtualizer");
 
-type ScrollSettleReason = "scrollend" | "idle" | "timeout" | "no-movement";
+type ScrollSettleReason =
+	| "scrollend"
+	| "idle"
+	| "timeout"
+	| "no-movement"
+	| "aborted";
 
 /**
  * resolve once a scroll (usually smooth) has stopped moving. resolves early with
  * "no-movement" if nothing starts within SCROLL_SETTLE_START_MS.
  */
-function waitForScrollSettle(el: HTMLElement): Promise<ScrollSettleReason> {
+function waitForScrollSettle(
+	el: HTMLElement,
+	signal?: AbortSignal,
+): Promise<ScrollSettleReason> {
+	if (signal?.aborted) return Promise.resolve("aborted");
+
 	return new Promise((resolve) => {
 		let started = false;
 		let settled = false;
@@ -103,11 +120,14 @@ function waitForScrollSettle(el: HTMLElement): Promise<ScrollSettleReason> {
 			settled = true;
 			el.removeEventListener("scrollend", onScrollEnd);
 			el.removeEventListener("scroll", onScroll);
+			signal?.removeEventListener("abort", onAbort);
 			if (idleTimer !== undefined) window.clearTimeout(idleTimer);
 			if (startTimer !== undefined) window.clearTimeout(startTimer);
 			if (timeoutTimer !== undefined) window.clearTimeout(timeoutTimer);
 			resolve(reason);
 		};
+
+		const onAbort = () => finish("aborted");
 
 		const onScroll = () => {
 			if (settled) return;
@@ -129,6 +149,7 @@ function waitForScrollSettle(el: HTMLElement): Promise<ScrollSettleReason> {
 
 		el.addEventListener("scrollend", onScrollEnd);
 		el.addEventListener("scroll", onScroll, { passive: true });
+		signal?.addEventListener("abort", onAbort, { once: true });
 		startTimer = window.setTimeout(
 			() => finish("no-movement"),
 			SCROLL_SETTLE_START_MS,
@@ -198,10 +219,6 @@ export const createTimelineVirtualizer = (
 		scrollState.pending = false;
 		clearScrollTarget();
 	};
-	const beginJump = () => {
-		scrollState.pending = true;
-		clearScrollTarget();
-	};
 	onCleanup(clearScrollTarget);
 
 	const [loading, setLoading] = createSignal(true);
@@ -211,12 +228,16 @@ export const createTimelineVirtualizer = (
 	let hasLoaded = false;
 	const measurements = new Map<string, number>();
 
-	const settleScroll = async (el: HTMLElement) => {
-		scrollState.settling = true;
+	const settleScroll = async (
+		el: HTMLElement,
+		allowPagination: boolean,
+		signal?: AbortSignal,
+	) => {
+		if (allowPagination) scrollState.settling = true;
 		try {
-			return await waitForScrollSettle(el);
+			return await waitForScrollSettle(el, signal);
 		} finally {
-			scrollState.settling = false;
+			if (allowPagination) scrollState.settling = false;
 		}
 	};
 
@@ -260,21 +281,23 @@ export const createTimelineVirtualizer = (
 	};
 
 	let cachedLayout: VirtualizerLayout = calculateLayout();
-	let cachedRange: Array<VirtualItem>;
+	let cachedRange: Array<VirtualItem> | undefined;
 
 	// PERF: cache calculateLayout and calculateRange more aggressively
 	// solidjs makes fine grained deps easy, but im not sure if i can use solid here? at least for something where timing is this critical.
 
-	const calculateRange = (): Array<VirtualItem> => {
+	const calculateRange = (scrollTopOverride?: number): Array<VirtualItem> => {
 		const el = options.scrollEl();
 		if (!el) throw new Error("scrollEl() is null");
 
 		const items = timeline.items;
+		if (items.length === 0) return [];
 		const { sizes, offsets } = cachedLayout;
 
 		// calculate visible items
-		const st = el.scrollTop;
 		const vh = el.clientHeight;
+		const maxSt = Math.max(0, cachedLayout.totalSize - vh);
+		const st = Math.min(Math.max(0, scrollTopOverride ?? el.scrollTop), maxSt);
 
 		// PERF: use binary search
 		let start = offsets.findIndex((o) => o > st);
@@ -300,6 +323,25 @@ export const createTimelineVirtualizer = (
 		return visible;
 	};
 
+	const syncVisibleRows = (
+		nextRange: Array<VirtualItem>,
+		layoutChanged: boolean,
+	) => {
+		if (
+			!layoutChanged &&
+			cachedRange &&
+			cachedRange.length === nextRange.length &&
+			(nextRange.length === 0 ||
+				(cachedRange[0].key === nextRange[0].key &&
+					cachedRange[cachedRange.length - 1].key ===
+						nextRange[nextRange.length - 1].key))
+		) {
+			return;
+		}
+		cachedRange = nextRange;
+		setVisibleRows(reconcile(cachedRange, { key: "key", merge: true }));
+	};
+
 	// TEMP: compat
 	const scrollEl = options.scrollEl;
 
@@ -312,17 +354,29 @@ export const createTimelineVirtualizer = (
 		return Math.max(0, idx);
 	};
 
-	const queue = new Queue(async (task: TimelineTask) => {
+	const findMessageIndex = (items: TimelineItemT2[], message_id: string) => {
+		const exact = items.findIndex(
+			(x) => x.type === "message" && x.message.id === message_id,
+		);
+		if (exact !== -1) return { index: exact, exact: true };
+
+		// fallback for deleted messages: land on the nearest message after (or last)
+		const next = items.findIndex(
+			(x) => x.type === "message" && x.message.id > message_id,
+		);
+		if (next !== -1) return { index: next, exact: false };
+
+		for (let i = items.length - 1; i >= 0; i--) {
+			if (items[i].type === "message") return { index: i, exact: false };
+		}
+		return { index: -1, exact: false };
+	};
+
+	const queue = new Queue(async (task: TimelineTask, abortSignal) => {
 		log.debug("execute task", task);
 
 		switch (task.type) {
 			case "SET_ANCHOR": {
-				// 1. fetch messages
-				// 2. recalculate/update layout
-				// 3. recalculate/update range
-				// 4. wait for solidjs to update the dom
-				// 5. stabilize scroll position
-
 				const el = scrollEl();
 				if (!el) return;
 
@@ -331,6 +385,7 @@ export const createTimelineVirtualizer = (
 					options.channel.id,
 					task.anchor,
 				);
+				if (abortSignal.aborted) return;
 
 				// update timeline
 				const rendered = renderTimeline2(
@@ -340,63 +395,126 @@ export const createTimelineVirtualizer = (
 
 				log.debug("update timeline", rendered);
 
-				// pick a reference item: prefer the anchor's message_id, else first visible item
-				// const refKey =
-				// 	("message_id" in task.anchor &&
-				// 		`message-${task.anchor.message_id}`) ||
-				// 	range()[0]?.item.key;
-				const fallbackRefKey =
-					("message_id" in task.anchor &&
-						`message-${task.anchor.message_id}`) ??
-					cachedRange?.find((i) => i.item.type === "message")?.item.key;
-				const refKey = task.stabilize_message_id
-					? `message-${task.stabilize_message_id}`
-					: fallbackRefKey;
-				// FIXME: anchor backwards with no message id should probably use range().lastIndexOf
-				// or maybe i should pick the center item if possible?
+				// capture scrollTop and reference item BEFORE mutating totalSize, so
+				// browser clamping on container shrink cannot corrupt the scroll delta
+				const prevScrollTop = el.scrollTop;
+				let refKey: string | undefined;
+				let refOffsetOld: number | undefined;
 
-				// PERF: use binary search
-				// read the old offset here, not before the fetch: RESIZE tasks that ran
-				// meanwhile already compensated their own height changes and updated
-				// cachedLayout, so counting them again would double the correction
-				const refIdxOld = refKey
-					? timeline.items.findIndex((x) => x.key === refKey)
-					: -1;
-				const refOffsetOld =
-					refIdxOld !== -1 ? cachedLayout.offsets[refIdxOld] : undefined;
+				if (!task.jumpTarget && !scrollState.pending) {
+					const renderedKeys = new Set(rendered.map((x) => x.key));
+					if (task.stabilize_message_id) {
+						const candidate = `message-${task.stabilize_message_id}`;
+						if (renderedKeys.has(candidate)) refKey = candidate;
+					}
+					if (!refKey && timeline.items.length > 0) {
+						const topIdx = indexAtScrollTop(cachedLayout, prevScrollTop);
+						for (let i = Math.max(0, topIdx); i < timeline.items.length; i++) {
+							const item = timeline.items[i];
+							if (item.type === "message" && renderedKeys.has(item.key)) {
+								refKey = item.key;
+								break;
+							}
+						}
+					}
+					if (
+						!refKey &&
+						"message_id" in task.anchor &&
+						task.anchor.message_id
+					) {
+						const candidate = `message-${task.anchor.message_id}`;
+						if (renderedKeys.has(candidate)) refKey = candidate;
+					}
+
+					if (refKey) {
+						const refIdxOld = timeline.items.findIndex((x) => x.key === refKey);
+						if (refIdxOld !== -1) {
+							refOffsetOld = cachedLayout.offsets[refIdxOld];
+						}
+					}
+				}
 
 				timeline.anchor = task.anchor;
 				timeline.messages = messageRange;
 				timeline.items = rendered;
 
 				cachedLayout = calculateLayout();
-				cachedRange = calculateRange();
+
+				const vh = el.clientHeight;
+				let nextScrollTop: number | undefined;
+				let scrollToBottom = false;
+				let rangeScrollTop = prevScrollTop;
+
+				if (task.jumpTarget) {
+					switch (task.jumpTarget.type) {
+						case "top": {
+							nextScrollTop = 0;
+							rangeScrollTop = 0;
+							break;
+						}
+						case "bottom": {
+							scrollToBottom = true;
+							rangeScrollTop = Math.max(0, cachedLayout.totalSize - vh);
+							break;
+						}
+						case "exact": {
+							nextScrollTop = Math.max(0, task.jumpTarget.top);
+							rangeScrollTop = Math.min(
+								nextScrollTop,
+								Math.max(0, cachedLayout.totalSize - vh),
+							);
+							break;
+						}
+						case "message": {
+							const found = findMessageIndex(
+								timeline.items,
+								task.jumpTarget.message_id,
+							);
+							if (found.index !== -1) {
+								const targetTop = Math.max(
+									0,
+									cachedLayout.offsets[found.index] -
+										vh / 2 +
+										cachedLayout.sizes[found.index] / 2,
+								);
+								nextScrollTop = targetTop;
+								rangeScrollTop = targetTop;
+							}
+							break;
+						}
+					}
+				} else if (refKey !== undefined && refOffsetOld !== undefined) {
+					const newIdx = timeline.items.findIndex((x) => x.key === refKey);
+					if (newIdx !== -1) {
+						const refOffsetNew = cachedLayout.offsets[newIdx];
+						nextScrollTop = Math.max(
+							0,
+							prevScrollTop + (refOffsetNew - refOffsetOld),
+						);
+						rangeScrollTop = nextScrollTop;
+						log.debug("stabilize scroll", {
+							refKey,
+							refOffsetOld,
+							refOffsetNew,
+							prevScrollTop,
+							nextScrollTop,
+						});
+					}
+				}
+
+				// mount rows for the NEW scroll position before adjusting scrollTop
 				setTotalSize(cachedLayout.totalSize);
-				setVisibleRows(reconcile(cachedRange, { key: "key", merge: true }));
+				syncVisibleRows(calculateRange(rangeScrollTop), true);
 
 				if (!hasLoaded) {
 					hasLoaded = true;
 					setLoading(false);
 				}
 
-				// wait for solidjs to update dom
-				await new Promise<void>((r) => queueMicrotask(r));
-
-				// wait for layout but before paint
-				// await new Promise((r) => requestAnimationFrame(r));
-
-				if (el && refOffsetOld !== undefined) {
-					// PERF: use binary search
-					const newIdx = timeline.items.findIndex((x) => x.key === refKey);
-					if (newIdx !== -1) {
-						const refOffsetNew = calculateLayout().offsets[newIdx];
-						log.debug("stabilize scroll", {
-							refKey,
-							refOffsetOld,
-							refOffsetNew,
-						});
-						el.scrollTop += refOffsetNew - refOffsetOld;
-					}
+				if (scrollToBottom) {
+					el.scrollTop = el.scrollHeight;
+				} else if (nextScrollTop !== undefined) {
+					el.scrollTop = nextScrollTop;
 				}
 
 				timeline.events.emit("paginate", task.anchor);
@@ -404,31 +522,37 @@ export const createTimelineVirtualizer = (
 				break;
 			}
 			case "RESIZE": {
-				// wait for layout but before paint
-				// await new Promise((r) => requestAnimationFrame(r));
-
 				const el = scrollEl();
 				if (!el) return;
 
-				// keep the top visible item pinned so height changes above the
-				// viewport don't shift content. derived from the layout diff, so it
-				// is idempotent and never double counts SET_ANCHOR's correction
+				// capture scrollTop and sticky state BEFORE mutating totalSize so
+				// browser clamping cannot cause double compensation
 				const prevLayout = cachedLayout;
-				const prevIdx = indexAtScrollTop(prevLayout, el.scrollTop);
+				const prevScrollTop = el.scrollTop;
+				const vh = el.clientHeight;
+				const wasAtBottom =
+					!timeline.messages?.has_forward &&
+					el.scrollHeight - prevScrollTop - vh < STICKY_THRESHOLD;
+				const prevIdx = indexAtScrollTop(prevLayout, prevScrollTop);
 				const refKey = timeline.items[prevIdx]?.key;
 				const refOffsetOld =
 					prevIdx === -1 ? undefined : prevLayout.offsets[prevIdx];
 
 				cachedLayout = calculateLayout();
-				cachedRange = calculateRange();
-				setTotalSize(cachedLayout.totalSize);
-				setVisibleRows(reconcile(cachedRange, { key: "key", merge: true }));
 
-				const compensate = () => {
+				let nextScrollTop: number | undefined;
+				let stickToBottom = false;
+				let rangeScrollTop = prevScrollTop;
+
+				const computeCompensatedTop = () => {
 					if (refKey === undefined || refOffsetOld === undefined) return;
 					const nextIdx = timeline.items.findIndex((x) => x.key === refKey);
 					if (nextIdx !== -1) {
-						el.scrollTop += cachedLayout.offsets[nextIdx] - refOffsetOld;
+						const delta = cachedLayout.offsets[nextIdx] - refOffsetOld;
+						if (Math.abs(delta) >= 0.5) {
+							nextScrollTop = Math.max(0, prevScrollTop + delta);
+							rangeScrollTop = nextScrollTop;
+						}
 					}
 				};
 
@@ -437,36 +561,37 @@ export const createTimelineVirtualizer = (
 				} else if (scrollState.target) {
 					// keep the jumped-to message centered as heights change
 					const target = scrollState.target;
-					const idx = timeline.items.findIndex(
-						(x) => x.type === "message" && x.message.id === target.message_id,
-					);
-					if (idx === -1) {
+					const found = findMessageIndex(timeline.items, target.message_id);
+					if (found.index === -1) {
 						log.warn("RESIZE lost its scroll target", target);
 						clearScrollTarget();
-						compensate();
+						computeCompensatedTop();
 					} else {
-						const vh = el.clientHeight;
 						const targetTop = Math.max(
 							0,
-							cachedLayout.offsets[idx] - vh / 2 + cachedLayout.sizes[idx] / 2,
+							cachedLayout.offsets[found.index] -
+								vh / 2 +
+								cachedLayout.sizes[found.index] / 2,
 						);
-						if (Math.abs(targetTop - el.scrollTop) > 1) {
-							el.scrollTo({ top: targetTop, behavior: "instant" });
+						rangeScrollTop = targetTop;
+						if (Math.abs(targetTop - prevScrollTop) > 1) {
+							nextScrollTop = targetTop;
 						}
 					}
+				} else if (wasAtBottom) {
+					stickToBottom = true;
+					rangeScrollTop = Math.max(0, cachedLayout.totalSize - vh);
 				} else {
-					compensate();
+					computeCompensatedTop();
 				}
 
-				// TODO: if an element resizes below the current viewport, don't call scrollBy()
+				setTotalSize(cachedLayout.totalSize);
+				syncVisibleRows(calculateRange(rangeScrollTop), true);
 
-				// maybe overflow-anchor can keep stuff stable
-				// maybe i'd need to disable overflow-anchor during SET_ANCHOR
-
-				const isStuck =
-					el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD;
-				if (isStuck) {
+				if (stickToBottom) {
 					el.scrollTo({ top: el.scrollHeight, behavior: "instant" });
+				} else if (nextScrollTop !== undefined) {
+					el.scrollTo({ top: nextScrollTop, behavior: "instant" });
 				}
 
 				break;
@@ -483,7 +608,11 @@ export const createTimelineVirtualizer = (
 						top: 0,
 						behavior: task.smooth ? "smooth" : "auto",
 					});
-					if (task.smooth) await settleScroll(el);
+					if (task.smooth) {
+						const reason = await settleScroll(el, false, abortSignal);
+						if (reason === "aborted") break;
+					}
+					syncVisibleRows(calculateRange(), false);
 				}
 				break;
 			}
@@ -495,17 +624,18 @@ export const createTimelineVirtualizer = (
 						top: el.scrollHeight,
 						behavior: task.smooth ? "smooth" : "auto",
 					});
-					if (task.smooth) await settleScroll(el);
+					if (task.smooth) {
+						const reason = await settleScroll(el, false, abortSignal);
+						if (reason === "aborted") break;
+					}
+					syncVisibleRows(calculateRange(), false);
 				}
 				break;
 			}
 			case "SCROLL_MESSAGE": {
 				clearScrollState();
-				// PERF: binary search, check timeline.messages (MessageRange)
-				const idx = timeline.items.findIndex(
-					(x) => x.type === "message" && x.message.id === task.message_id,
-				);
-				if (idx === -1) {
+				const found = findMessageIndex(timeline.items, task.message_id);
+				if (found.index === -1) {
 					log.warn("couldn't find message for SCROLL_MESSAGE", task);
 					break;
 				}
@@ -513,28 +643,37 @@ export const createTimelineVirtualizer = (
 				const el = options.scrollEl();
 				if (!el) break;
 
-				const { offsets, sizes } = calculateLayout();
+				const resolvedItem = timeline.items[found.index];
+				const targetMessageId =
+					resolvedItem.type === "message"
+						? resolvedItem.message.id
+						: task.message_id;
+
+				cachedLayout = calculateLayout();
+				const { offsets, sizes } = cachedLayout;
 				// align message to center of view
 				const vh = el.clientHeight;
-				const itemOffset = offsets[idx];
-				const itemSize = sizes[idx];
+				const itemOffset = offsets[found.index];
+				const itemSize = sizes[found.index];
 				const targetTop = Math.max(0, itemOffset - vh / 2 + itemSize / 2);
 
-				if (Math.abs(targetTop - el.scrollTop) > 1) {
-					// track the target so later height changes re-center it instead of
-					// pushing it out of view
-					scrollState.target = { message_id: task.message_id };
+				// always track the target so later height changes re-center it instead
+				// of pushing it out of view (even when already within 1px)
+				scrollState.target = { message_id: targetMessageId };
 
+				if (Math.abs(targetTop - el.scrollTop) > 1) {
 					el.scrollTo({
 						top: targetTop,
 						behavior: task.smooth ? "smooth" : "auto",
 					});
 
 					if (task.smooth) {
-						let reason = await settleScroll(el);
+						let reason = await settleScroll(el, false, abortSignal);
+						if (reason === "aborted") break;
 						if (reason === "no-movement") {
 							el.scrollTo({ top: targetTop, behavior: "smooth" });
-							reason = await settleScroll(el);
+							reason = await settleScroll(el, false, abortSignal);
+							if (reason === "aborted") break;
 						}
 						if (reason === "no-movement") {
 							log.warn(
@@ -548,7 +687,10 @@ export const createTimelineVirtualizer = (
 							el.scrollTo({ top: targetTop, behavior: "auto" });
 						}
 					}
+					syncVisibleRows(calculateRange(), false);
+				}
 
+				if (scrollState.target?.message_id === targetMessageId) {
 					if (scrollTargetTimer !== null) clearTimeout(scrollTargetTimer);
 					scrollTargetTimer = window.setTimeout(() => {
 						scrollTargetTimer = null;
@@ -567,6 +709,7 @@ export const createTimelineVirtualizer = (
 					top: Math.min(Math.max(0, task.top), maxTop),
 					behavior: "auto",
 				});
+				syncVisibleRows(calculateRange(), false);
 				break;
 			}
 			case "SCROLL_BY": {
@@ -577,34 +720,49 @@ export const createTimelineVirtualizer = (
 						top: task.px,
 						behavior: task.smooth ? "smooth" : "auto",
 					});
-					if (task.smooth) await settleScroll(el);
+					if (task.smooth) await settleScroll(el, true, abortSignal);
 				}
 				break;
 			}
 			case "WAIT": {
+				if (abortSignal.aborted) break;
 				// let the browser commit pending dom updates before continuing
 				const frames = Math.max(1, task.frames ?? 1);
 				await new Promise<void>((resolve) => {
 					let remaining = frames;
 					let timer: number | undefined;
+					let done = false;
 					const finish = () => {
+						if (done) return;
+						done = true;
+						abortSignal.removeEventListener("abort", finish);
 						if (timer !== undefined) window.clearTimeout(timer);
 						resolve();
 					};
 					const step = () => {
+						if (done) return;
 						remaining--;
 						if (remaining <= 0) finish();
 						else requestAnimationFrame(step);
 					};
+					abortSignal.addEventListener("abort", finish, { once: true });
 					requestAnimationFrame(step);
 					// hidden tabs pause rAF: don't stall the queue forever
 					timer = window.setTimeout(finish, WAIT_FALLBACK_MS);
 				});
-				await new Promise<void>((r) => window.setTimeout(r, 0));
+				if (!abortSignal.aborted) {
+					await new Promise<void>((r) => window.setTimeout(r, 0));
+				}
 				break;
 			}
 		}
 	});
+
+	const beginJump = () => {
+		queue.cancel("jump");
+		scrollState.pending = true;
+		clearScrollTarget();
+	};
 
 	return {
 		queue,
@@ -617,9 +775,7 @@ export const createTimelineVirtualizer = (
 		beginJump,
 		clearScrollState,
 		refreshVisibleRows: () => {
-			// PERF: skip updating visible rows if cachedRange didn't change
-			cachedRange = calculateRange();
-			setVisibleRows(reconcile(cachedRange, { key: "key", merge: true }));
+			syncVisibleRows(calculateRange(), false);
 		},
 		getIndexAtScrollTop: (st: number) => indexAtScrollTop(cachedLayout, st),
 	};

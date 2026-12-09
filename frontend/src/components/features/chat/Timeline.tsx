@@ -35,6 +35,7 @@ import { useTimeline } from "./timeline-context";
 import { highlight, type TimelineItemT2 } from "./util";
 import {
 	createTimelineVirtualizer,
+	type JumpTarget,
 	PAGINATE_THRESHOLD,
 	STICKY_THRESHOLD,
 	type TimelineTask,
@@ -51,6 +52,17 @@ function getInitialScrollTask(anchor: MessageListAnchor): TimelineTask {
 			return { type: "SCROLL_BOTTOM" };
 		case "forwards":
 			return { type: "SCROLL_TOP" };
+	}
+}
+
+function getInitialJumpTarget(anchor: MessageListAnchor): JumpTarget {
+	switch (anchor.type) {
+		case "context":
+			return { type: "message", message_id: anchor.message_id };
+		case "backwards":
+			return { type: "bottom" };
+		case "forwards":
+			return { type: "top" };
 	}
 }
 
@@ -78,6 +90,13 @@ export const Timeline = (props: ChatProps) => {
 		const delta = height - lastComposerHeight;
 		lastComposerHeight = height;
 		if (delta <= 0) return;
+		if (
+			virt.scrollState.pending ||
+			virt.scrollState.target ||
+			timeline.messages?.has_forward
+		) {
+			return;
+		}
 
 		// scrollHeight already includes the new padding, so subtract it to
 		// recover the distance from the bottom before the composer grew
@@ -110,13 +129,13 @@ export const Timeline = (props: ChatProps) => {
 
 			const heightNew =
 				entry.borderBoxSize?.[0]?.blockSize ?? entry.contentRect.height;
-			if (heightOld !== heightNew) {
+			if (heightOld === undefined || Math.abs(heightOld - heightNew) >= 0.5) {
 				changed = true;
 				virt.measurements.set(key, heightNew);
 			}
 		}
 
-		if (changed) {
+		if (changed && !queue.some((task) => task.type === "RESIZE")) {
 			queue.pushPriority({ type: "RESIZE" });
 		}
 	});
@@ -136,17 +155,20 @@ export const Timeline = (props: ChatProps) => {
 		on(
 			() => messages._versions.get(props.channel.id),
 			(vNew, vOld) => {
-				if (queue.active) return;
+				if (virt.scrollState.pending) return;
 				if (vNew === vOld) return;
 
 				// update anchor to rerender
-				queue.push({ type: "SET_ANCHOR", anchor: timeline.anchor });
+				pushAnchor(timeline.anchor);
 
-				// attempt to autoscroll
+				// attempt to autoscroll only when at the live bottom
 				const el = scrollEl();
 				if (
 					el &&
-					el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD
+					!virt.scrollState.target &&
+					!timeline.messages?.has_forward &&
+					el.scrollHeight - el.scrollTop - el.clientHeight < STICKY_THRESHOLD &&
+					!queue.some((task) => task.type === "SCROLL_BOTTOM")
 				) {
 					queue.push({ type: "SCROLL_BOTTOM" });
 				}
@@ -164,9 +186,10 @@ export const Timeline = (props: ChatProps) => {
 	// 	}
 	// });
 
-	// TODO: use scroll element height instead of globalThis
-	const calculateSliceLen = () =>
-		Math.max(50, Math.ceil(globalThis.innerHeight / 20) * 3);
+	const calculateSliceLen = () => {
+		const h = scrollEl()?.clientHeight || globalThis.innerHeight;
+		return Math.min(500, Math.max(50, Math.ceil(h / 20) * 3));
+	};
 	const calculatePaginateLen = () => Math.floor(calculateSliceLen() / 3);
 
 	const anchorKey = (anchor: MessageListAnchor) =>
@@ -236,8 +259,13 @@ export const Timeline = (props: ChatProps) => {
 
 		timeline.scrollTop = el.scrollTop;
 
-		// a settling smooth scroll still shouldn't prevent pagination
-		if (!queue.active || virt.scrollState.settling) {
+		// a settling user scroll (e.g. PageUp/PageDown) may trigger pagination,
+		// but never paginate while a jump is pending or settling onto its target
+		if (
+			(!queue.active || virt.scrollState.settling) &&
+			!virt.scrollState.pending &&
+			!virt.scrollState.target
+		) {
 			attemptPagination();
 		}
 
@@ -252,8 +280,6 @@ export const Timeline = (props: ChatProps) => {
 
 	// handle terminal events on scrollend event.
 	const handleScrollEnd = () => {
-		hl.reset();
-
 		const el = scrollEl();
 		if (!el) return;
 		timeline.events.emit("scrollPosition", el.scrollTop);
@@ -279,7 +305,7 @@ export const Timeline = (props: ChatProps) => {
 		}
 	};
 
-	forwardCommands(virt);
+	forwardCommands(virt, calculateSliceLen);
 
 	timeline.commands.listen((e) => {
 		log.debug("command", e.name, e.details ?? "(null)");
@@ -291,17 +317,34 @@ export const Timeline = (props: ChatProps) => {
 
 	// fetch initial messages
 	const init = () => {
-		const anchor = timeline.anchor;
-
-		queue.push({ type: "SET_ANCHOR", anchor });
+		virt.beginJump();
 
 		// when reopening a channel the saved position replaces the anchor's default
 		// scroll, which would otherwise override it (and the message centering for
 		// `context` anchors)
 		if (timeline.messages !== null) {
-			queue.push({ type: "SCROLL_EXACT", top: timeline.scrollTop });
+			queue.push(
+				{
+					type: "SET_ANCHOR",
+					anchor: timeline.anchor,
+					jumpTarget: { type: "exact", top: timeline.scrollTop },
+				},
+				{ type: "SCROLL_EXACT", top: timeline.scrollTop },
+			);
 		} else {
-			queue.push(getInitialScrollTask(anchor));
+			const sliceLen = calculateSliceLen();
+			const anchor: MessageListAnchor =
+				timeline.anchor.limit < sliceLen
+					? { ...timeline.anchor, limit: sliceLen }
+					: timeline.anchor;
+			queue.push(
+				{
+					type: "SET_ANCHOR",
+					anchor,
+					jumpTarget: getInitialJumpTarget(anchor),
+				},
+				getInitialScrollTask(anchor),
+			);
 		}
 	};
 
@@ -379,7 +422,10 @@ export const Timeline = (props: ChatProps) => {
 };
 
 // listen for timeline commands and map them to tasks
-function forwardCommands(virt: TimelineVirtualizer) {
+function forwardCommands(
+	virt: TimelineVirtualizer,
+	calculateSliceLen: () => number,
+) {
 	const timeline = useTimeline();
 
 	timeline.commands.on("scrollBy", (data) => {
@@ -406,44 +452,88 @@ function forwardCommands(virt: TimelineVirtualizer) {
 
 	timeline.commands.on("jumpToBottom", (data) => {
 		virt.beginJump();
-		virt.queue.push(
-			{ type: "SET_ANCHOR", anchor: { type: "backwards", limit: 50 } },
-			{
+		const atLiveTail =
+			timeline.messages !== null && !timeline.messages.has_forward;
+		if (atLiveTail) {
+			virt.queue.push({
 				type: "SCROLL_BOTTOM",
 				smooth: data.smooth,
-			},
-		);
+			});
+		} else {
+			virt.queue.push(
+				{
+					type: "SET_ANCHOR",
+					anchor: { type: "backwards", limit: calculateSliceLen() },
+					jumpTarget: { type: "bottom" },
+				},
+				{
+					type: "SCROLL_BOTTOM",
+					smooth: false,
+				},
+			);
+		}
 	});
 
 	timeline.commands.on("jumpToTop", (data) => {
 		virt.beginJump();
-		virt.queue.push(
-			{ type: "SET_ANCHOR", anchor: { type: "forwards", limit: 50 } },
-			{
+		const atStart =
+			timeline.messages !== null && !timeline.messages.has_backwards;
+		if (atStart) {
+			virt.queue.push({
 				type: "SCROLL_TOP",
 				smooth: data.smooth,
-			},
-		);
+			});
+		} else {
+			virt.queue.push(
+				{
+					type: "SET_ANCHOR",
+					anchor: { type: "forwards", limit: calculateSliceLen() },
+					jumpTarget: { type: "top" },
+				},
+				{
+					type: "SCROLL_TOP",
+					smooth: false,
+				},
+			);
+		}
 	});
 
 	timeline.commands.on("jumpToMessage", (data) => {
+		const msgs = timeline.messages;
+		const existingIdx = msgs
+			? msgs.items.findIndex((m) => m.id === data.message_id)
+			: -1;
+		const hasContextAround =
+			msgs !== null &&
+			existingIdx !== -1 &&
+			(!msgs.has_backwards || existingIdx >= 10) &&
+			(!msgs.has_forward || msgs.items.length - 1 - existingIdx >= 10);
+
 		virt.beginJump();
-		virt.queue.push(
-			{
-				type: "SET_ANCHOR",
-				anchor: {
-					type: "context",
-					limit: 50,
-					message_id: data.message_id,
-				},
-			},
-			{ type: "WAIT", frames: 2 },
-			{
+		if (hasContextAround) {
+			virt.queue.push({
 				type: "SCROLL_MESSAGE",
 				message_id: data.message_id,
 				smooth: data.smooth,
-			},
-		);
+			});
+		} else {
+			virt.queue.push(
+				{
+					type: "SET_ANCHOR",
+					anchor: {
+						type: "context",
+						limit: calculateSliceLen(),
+						message_id: data.message_id,
+					},
+					jumpTarget: { type: "message", message_id: data.message_id },
+				},
+				{
+					type: "SCROLL_MESSAGE",
+					message_id: data.message_id,
+					smooth: false,
+				},
+			);
+		}
 		if (data.highlight) {
 			virt.queue.push({
 				type: "HIGHLIGHT",
