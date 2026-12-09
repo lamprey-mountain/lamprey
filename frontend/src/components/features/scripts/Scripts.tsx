@@ -1,6 +1,6 @@
 import { autoUpdate, flip, offset, shift } from "@floating-ui/dom";
 import fuzzysort from "fuzzysort";
-import { type Channel, createUpload, type Media, type Redex } from "sdk";
+import type { Channel, FileCreate, Redex } from "sdk";
 import { useFloating } from "solid-floating-ui";
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js";
 import { Portal } from "solid-js/web";
@@ -10,15 +10,30 @@ import { createPanes } from "@/components/panes/context";
 import { useChannel } from "@/contexts/channel";
 import { useNavigate } from "@/contexts/router";
 import { ChatHeader } from "../chat/ChatHeader";
-import { createScriptContext, ScriptContext } from "./context";
-import { RunLogs, ScriptCode, ScriptInputs, ScriptPreview } from "./Panes";
+import {
+	createScriptContext,
+	ScriptContext,
+	type ScriptPane,
+	type ScriptPaneType,
+} from "./context";
+import { uploadFileToContent } from "./FileTree";
+import {
+	RunLogs,
+	ScriptCode,
+	ScriptFiles,
+	ScriptInputs,
+	ScriptPreview,
+} from "./Panes";
 
 // TODO: show current redex like a thread in channel nav
 
 export const Scripts = (props: { channel: Channel }) => {
 	const api = useApi();
 	const nav = useNavigate();
-	const s = createScriptContext(props.channel.id);
+	const s = createScriptContext(
+		props.channel.id,
+		props.channel.room_id ?? undefined,
+	);
 
 	createEffect(() => {
 		api.scripts.list(props.channel.id);
@@ -26,16 +41,19 @@ export const Scripts = (props: { channel: Channel }) => {
 
 	const [search, setSearch] = createSignal("");
 
+	const scriptDisplayName = (script: Redex) =>
+		script.latest_deploy?.metadata.name || script.shortname;
+
 	const filteredScripts = createMemo(() => {
 		// read from the cache for reactivity
 		const items = Array.from(api.scripts.cache.values()).filter(
-			(s) => s.channel_id === props.channel.id,
+			(item) => item.channel_id === props.channel.id,
 		);
 
 		const query = search();
 		if (!query) return items;
 		const results = fuzzysort.go(query, items, {
-			key: "latest_version.metadata.name",
+			key: (item) => scriptDisplayName(item),
 			threshold: -10000,
 		});
 		return results.map((r) => r.obj);
@@ -45,20 +63,51 @@ export const Scripts = (props: { channel: Channel }) => {
 		nav(`/channel/${props.channel.id}/script/${script.id}`);
 	};
 
-	const panes = createPanes({
+	const panes = createPanes<ScriptPaneType>({
 		types: {
-			script_code: (props) => (
-				<ScriptCode pane={props.pane} setHeaderExtra={props.setHeaderExtra} />
+			script_files: (props) => (
+				<ScriptFiles pane={props.pane as Extract<ScriptPane, { type: "leaf" }>} />
 			),
-			script_inputs: (props) => <ScriptInputs pane={props.pane} />,
-			script_preview: (props) => (
-				<ScriptPreview
-					pane={props.pane}
+			script_code: (props) => (
+				<ScriptCode
+					pane={props.pane as Extract<ScriptPane, { type: "leaf" }>}
 					setHeaderExtra={props.setHeaderExtra}
 				/>
 			),
-			run_logs: (props) => <RunLogs pane={props.pane} />,
+			script_inputs: (props) => (
+				<ScriptInputs
+					pane={props.pane as Extract<ScriptPane, { type: "leaf" }>}
+				/>
+			),
+			script_preview: (props) => (
+				<ScriptPreview
+					pane={props.pane as Extract<ScriptPane, { type: "leaf" }>}
+					setHeaderExtra={props.setHeaderExtra}
+				/>
+			),
+			run_logs: (props) => (
+				<RunLogs pane={props.pane as Extract<ScriptPane, { type: "leaf" }>} />
+			),
 		},
+	});
+
+	s.setOpenFileHandler((fileId, bookmarkId) => {
+		const scriptId = s.activeScriptId();
+		if (!scriptId) return;
+		const existingCodePane = panes.find(
+			(p) => p.type === "leaf" && p.data.type === "script_code",
+		);
+		if (existingCodePane) {
+			panes.update(existingCodePane.id, {
+				type: "leaf",
+				data: {
+					type: "script_code",
+					script_id: scriptId,
+					bookmark_id: bookmarkId,
+					file_id: fileId,
+				},
+			} as Parameters<typeof panes.update>[1]);
+		}
 	});
 
 	// Auto-open script when script_id is set in channel state
@@ -70,6 +119,10 @@ export const Scripts = (props: { channel: Channel }) => {
 		const script = api.scripts.cache.get(scriptId);
 		if (!script) return;
 
+		s.setActiveScriptId(script.id);
+		s.setActiveBookmarkId(script.default_bookmark_id);
+		s.setActiveFileId(undefined);
+
 		panes.closeAll();
 		panes.create({
 			id: 0,
@@ -80,7 +133,7 @@ export const Scripts = (props: { channel: Channel }) => {
 			parentId: 0,
 			type: "leaf",
 			data: {
-				type: "script_code",
+				type: "script_files",
 				script_id: script.id,
 			},
 		});
@@ -89,15 +142,27 @@ export const Scripts = (props: { channel: Channel }) => {
 			parentId: 0,
 			type: "leaf",
 			data: {
+				type: "script_code",
+				script_id: script.id,
+				bookmark_id: script.default_bookmark_id,
+			},
+		});
+		panes.create({
+			id: 3,
+			parentId: 0,
+			type: "leaf",
+			data: {
 				type: "script_inputs",
 				script_id: script.id,
 			},
 		});
-		api.scriptLogs.subscribe(props.channel.id, script.id);
+		panes.resize(1, 240);
+		panes.resize(3, 340);
 		updateCh("script_id", undefined);
 	});
 
 	const [createOpen, setCreateOpen] = createSignal(false);
+	const [uploading, setUploading] = createSignal(false);
 	const [referenceEl, setReferenceEl] = createSignal<HTMLElement>();
 	const [floatingEl, setFloatingEl] = createSignal<HTMLElement>();
 	const position = useFloating(referenceEl, floatingEl, {
@@ -108,46 +173,54 @@ export const Scripts = (props: { channel: Channel }) => {
 
 	let scriptUploadRef!: HTMLInputElement;
 
-	const onCreateDocument = async () => {
+	const onCreateNewJs = async () => {
+		setCreateOpen(false);
 		const redex = await api.scripts.create(props.channel.id, {
 			format: "Javascript",
-			location: { type: "Document" },
+			files: [],
 		});
 		updateCh("script_id", redex.id);
 	};
 
 	const onCreateUpload = async () => {
+		setCreateOpen(false);
 		scriptUploadRef.click();
 	};
 
 	const onUpload = async () => {
-		// TODO: accept multiple files
-		const file = scriptUploadRef.files?.[0];
-		if (!file) return;
-		createUpload({
-			client: api.client,
-			file,
-			onProgress(_progress: number) {
-				// TODO: progress indicator
-			},
-			// TODO(future): pause/resume support
-			onPause() {},
-			onResume() {},
-			onFail(_error: Error) {
-				// TODO: error handling
-			},
-			async onComplete(media: Media) {
-				const redex = await api.scripts.create(props.channel.id, {
-					format: file.name.endsWith(".wasm") ? "Webassembly" : "Javascript",
-					location: { type: "Hosted", media_id: media.id },
+		const selected = scriptUploadRef.files;
+		if (!selected || selected.length === 0) return;
+
+		setUploading(true);
+		try {
+			const fileList = Array.from(selected);
+			const files: FileCreate[] = [];
+			for (const file of fileList) {
+				const content = await uploadFileToContent(api.client, file);
+				files.push({
+					name: file.name,
+					parent_id: null,
+					content,
 				});
-				updateCh("script_id", redex.id);
-			},
-		});
+			}
+
+			const hasWasm = fileList.some((f) => f.name.endsWith(".wasm"));
+			const redex = await api.scripts.create(props.channel.id, {
+				format: hasWasm ? "Webassembly" : "Javascript",
+				files,
+			});
+			updateCh("script_id", redex.id);
+		} catch (err) {
+			console.error("Failed to create redex from uploaded files:", err);
+		} finally {
+			setUploading(false);
+			scriptUploadRef.value = "";
+		}
 	};
 
 	createEffect(() => {
 		if (panes.root() === undefined) {
+			s.setActiveScriptId(undefined);
 			nav(`/channel/${props.channel.id}`);
 		}
 	});
@@ -172,15 +245,17 @@ export const Scripts = (props: { channel: Channel }) => {
 										ref={setReferenceEl}
 										onClick={() => setCreateOpen(!createOpen())}
 										classList={{ open: createOpen() }}
+										disabled={uploading()}
 									>
-										create
+										{uploading() ? "uploading..." : "create"}
 									</button>
 									<input
 										type="file"
+										multiple
 										style="display:none"
 										ref={scriptUploadRef}
 										onInput={onUpload}
-										accept=".js,.wasm,text/javascript,application/wasm"
+										accept=".js,.mjs,.ts,.json,.wasm,text/javascript,application/wasm"
 									/>
 									<Portal>
 										<Show when={createOpen()}>
@@ -194,21 +269,20 @@ export const Scripts = (props: { channel: Channel }) => {
 													"z-index": 1000,
 												}}
 											>
-												{/* TODO: icons, descriptions */}
 												<menu class="inner">
 													<button
 														type="button"
 														class="button"
-														onClick={onCreateDocument}
+														onClick={onCreateNewJs}
 													>
-														document
+														New JS Script
 													</button>
 													<button
 														type="button"
 														class="button"
 														onClick={onCreateUpload}
 													>
-														upload
+														Upload Files
 													</button>
 												</menu>
 											</div>
@@ -221,10 +295,20 @@ export const Scripts = (props: { channel: Channel }) => {
 									{(script) => (
 										<li>
 											<button type="button" onClick={() => openScript(script)}>
-												<span class="name">
-													{script.latest_version.metadata.name}
-												</span>
-												<Show when={script.latest_version.metadata.description}>
+												<div class="script-list-item-header">
+													<span class="name">
+														{scriptDisplayName(script)}
+													</span>
+													<span
+														class="deploy-status-badge"
+														data-status={
+															script.latest_deploy?.status.type ?? "None"
+														}
+													>
+														{script.latest_deploy?.status.type ?? "Draft"}
+													</span>
+												</div>
+												<Show when={script.latest_deploy?.metadata.description}>
 													{(d) => <span class="description">{d()}</span>}
 												</Show>
 											</button>

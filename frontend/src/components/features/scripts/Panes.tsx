@@ -11,7 +11,7 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
-import type { EvalInputSummary, EvalLogEntry, ServerInfo } from "ts-sdk";
+import type { EvalInputSummary, EvalLogEntry, RepoFile, ServerInfo } from "sdk";
 import { useApi } from "@/api";
 import { Duration } from "@/atoms/Duration";
 import { Icon } from "@/atoms/Icon";
@@ -20,6 +20,7 @@ import { createTooltip } from "@/atoms/Tooltip";
 import { usePanes } from "@/components/panes/context";
 import { UserDisplayName } from "@/components/shared/User";
 import { HTTP_STATUS_TEXT } from "@/lib/http";
+import { getGetUrl } from "@/media/util";
 import { getDate } from "@/utils/general";
 import {
 	icCheck,
@@ -29,7 +30,10 @@ import {
 	icReload,
 	icRestore1,
 } from "@/utils/icons";
-import { type ScriptPane, useScript } from "./context";
+import { BookmarkBar } from "./BookmarkBar";
+import { type ScriptPane, type ScriptPaneType, useScript } from "./context";
+import { DeployPanel } from "./DeployPanel";
+import { FileTree } from "./FileTree";
 import { LazyCodeEditor } from "./LazyEditor";
 
 type DisplayLogEntry = Omit<EvalLogEntry, "level"> & {
@@ -109,62 +113,100 @@ const ManualEvalTrigger = (props: { label: string; user_id: string }) => {
 	);
 };
 
+export const ScriptFiles = (_props: {
+	pane: Extract<ScriptPane, { type: "leaf" }>;
+}) => {
+	return (
+		<div class="script-files-pane">
+			<BookmarkBar />
+			<FileTree />
+		</div>
+	);
+};
+
 export const ScriptCode = (props: {
-	// FIXME: correct pane type
-	// pane: Extract<ScriptPaneT, { type: "leaf", data: { type: "script_code" } }>;
 	pane: Extract<ScriptPane, { type: "leaf" }>;
 	setHeaderExtra: (el: JSX.Element) => void;
 }) => {
 	const api = useApi();
-	const script = () => api.scripts.get(props.pane.data.script_id);
+	const s = useScript();
+	const getUrl = getGetUrl();
 
-	// TODO: use api.scripts.use
+	const script = () => api.scripts.cache.get(props.pane.data.script_id);
 
-	// TODO: move these to context.tsx
-	const [editedSource, setEditedSource] = createSignal<string>("");
-	const [saving, setSaving] = createSignal(false);
-
-	// FIXME: show when code is dirty
-	// FIXME: handle saving
-	// TODO(?): keybind ctrl+s to save/commit/deploy code? though it could be confusing to people since its not really the same as saving?
-
-	const hasEdits = () => {
-		// const orig = source() ?? "";
-		// const curr = editedSource();
-		// return curr !== "" && curr !== orig;
-		return false;
+	const bookmarkId = () => {
+		const data = props.pane.data;
+		if (data.type === "script_code" && data.bookmark_id) {
+			return data.bookmark_id;
+		}
+		return s.activeBookmarkId() ?? script()?.default_bookmark_id;
 	};
 
-	const handleSave = async () => {
-		// const scr = script();
-		// if (!scr) return;
-		// setSaving(true);
-		// try {
-		// 	await scriptsService.uploadAndSaveContent(
-		// 		scr.channel_id,
-		// 		scr.id,
-		// 		editedSource(),
-		// 	);
-		// 	mutate(editedSource());
-		// } catch (err) {
-		// 	console.error("Failed to save script:", err);
-		// } finally {
-		// 	setSaving(false);
-		// }
+	const bookmark = () => {
+		const id = bookmarkId();
+		return id ? api.repos.bookmarks.get(id) : undefined;
+	};
+
+	const files = createMemo<RepoFile[]>(() => {
+		const id = bookmarkId();
+		return id ? (api.repos.files.get(id) ?? []) : [];
+	});
+
+	const file = createMemo<RepoFile | undefined>(() => {
+		const list = files();
+		if (list.length === 0) return undefined;
+		const data = props.pane.data;
+		const targetId =
+			(data.type === "script_code" ? data.file_id : undefined) ??
+			s.activeFileId() ??
+			bookmark()?.entrypoint_id;
+		if (targetId) {
+			const exact = list.find((f) => f.id === targetId);
+			if (exact) return exact;
+		}
+		return list.find((f) => f.content.type !== "Directory") ?? list[0];
+	});
+
+	const isReadOnly = () => bookmark()?.state !== "Active";
+	const [flushing, setFlushing] = createSignal(false);
+
+	const handleFlush = async () => {
+		const scr = script();
+		const bmId = bookmarkId();
+		if (!scr || !bmId || isReadOnly()) return;
+		setFlushing(true);
+		try {
+			await api.repos.flushBookmark(scr.repo_id, bmId, {});
+		} catch (err) {
+			console.error("Failed to flush bookmark:", err);
+		} finally {
+			setFlushing(false);
+		}
 	};
 
 	createEffect(() => {
+		const currentFile = file();
+		const ro = isReadOnly();
 		props.setHeaderExtra(
-			<Show when={hasEdits()}>
-				<button
-					type="button"
-					class="pane-header-save button primary"
-					onClick={handleSave}
-					disabled={saving()}
+			<div class="code-pane-header-extra">
+				<Show when={currentFile}>
+					{(f) => <span class="code-file-name">{f().name}</span>}
+				</Show>
+				<Show
+					when={!ro}
+					fallback={<span class="bookmark-state-badge">Read-only</span>}
 				>
-					{saving() ? "Saving..." : "Save Edits"}
-				</button>
-			</Show>,
+					<button
+						type="button"
+						class="pane-header-save button small"
+						onClick={handleFlush}
+						disabled={flushing()}
+						title="Flush changes (Ctrl+S)"
+					>
+						{flushing() ? "Flushing..." : "Flush"}
+					</button>
+				</Show>
+			</div>,
 		);
 	});
 
@@ -172,15 +214,73 @@ export const ScriptCode = (props: {
 		props.setHeaderExtra(null);
 	});
 
+	const documentId = () => {
+		const f = file();
+		return f?.content.type === "Document" ? f.content.document_id : undefined;
+	};
+
+	const mediaFile = () => {
+		const f = file();
+		return f?.content.type === "Media" ? f : undefined;
+	};
+
 	return (
 		<div class="script-code-container">
 			<div class="editor-wrapper">
-				<Show when={script()}>
-					{(script) => (
-						// PERF: lazy load LazyCodeEditor immediately instead of waiting for script()
-						<LazyCodeEditor script={script()} onChange={setEditedSource} />
-					)}
-				</Show>
+				<Switch
+					fallback={
+						<div class="script-code-empty dim">
+							Select a file from the file tree to edit.
+						</div>
+					}
+				>
+					<Match when={documentId()}>
+						{(docId) => (
+							<Show when={docId()} keyed>
+								{(id) => (
+									<LazyCodeEditor
+										documentId={id}
+										readOnly={isReadOnly()}
+										fileName={file()?.name}
+										onFlush={handleFlush}
+									/>
+								)}
+							</Show>
+						)}
+					</Match>
+					<Match when={mediaFile()}>
+						{(mf) => {
+							const media = () => {
+								const content = mf().content;
+								return content.type === "Media" ? content.media : undefined;
+							};
+							return (
+								<div class="script-media-card">
+									<h4>{mf().name}</h4>
+									<Show when={media()}>
+										{(m) => (
+											<>
+												<div class="dim">
+													Binary / Media asset · {m().content_type} ·{" "}
+													{m().size} bytes
+												</div>
+												<div class="dim">Media ID: {m().id}</div>
+												<a
+													class="button small"
+													href={getUrl(m())}
+													target="_blank"
+													rel="noreferrer"
+												>
+													Download / View
+												</a>
+											</>
+										)}
+									</Show>
+								</div>
+							);
+						}}
+					</Match>
+				</Switch>
 			</div>
 		</div>
 	);
@@ -189,22 +289,22 @@ export const ScriptCode = (props: {
 export const ScriptInputs = (props: {
 	pane: Extract<ScriptPane, { type: "leaf" }>;
 }) => {
-	const s = useScript();
-	const panes = usePanes<ScriptPane>();
+	const panes = usePanes<ScriptPaneType>();
 	const api = useApi();
 	const scriptId = () => props.pane.data.script_id;
 
-	const script = api.scripts.use(() => `${s.channel_id}:${scriptId()}`);
+	const script = api.scripts.use(() => scriptId());
 
 	const httpUrl = useHttpUrl(() => script()?.shortname);
 
 	createEffect(() => {
-		api.scriptRuns.ensureListed(s.channel_id, scriptId());
+		api.scriptRuns.ensureListed(scriptId());
 	});
 
 	// show newest evals first
 	const runs = createMemo(() =>
 		[...api.scriptRuns.cache.values()]
+			.filter((r) => r.redex_id === scriptId())
 			.toSorted(
 				(a, b) =>
 					getDate(b.created_at).valueOf() - getDate(a.created_at).valueOf(),
@@ -223,7 +323,7 @@ export const ScriptInputs = (props: {
 	};
 
 	const trigger = async (inputId: string) => {
-		await api.scriptRuns.trigger(s.channel_id, scriptId(), {
+		await api.scriptRuns.trigger(scriptId(), {
 			async: true,
 			exclusive: false,
 			trigger_id: inputId,
@@ -242,7 +342,7 @@ export const ScriptInputs = (props: {
 					script_id: scriptId(),
 					run_id: runId,
 				},
-			});
+			} as Parameters<typeof panes.update>[1]);
 		} else {
 			panes.split(
 				props.pane.id,
@@ -286,6 +386,7 @@ export const ScriptInputs = (props: {
 
 	return (
 		<div class="script-inputs">
+			<DeployPanel script={script()} />
 			<section>
 				<h3>Inputs</h3>
 				<div class="input-list">
@@ -463,11 +564,10 @@ export const ScriptPreview = (props: {
 	pane: Extract<ScriptPane, { type: "leaf" }>;
 	setHeaderExtra: (el: JSX.Element) => void;
 }) => {
-	const s = useScript();
 	const api = useApi();
 	const scriptId = () => props.pane.data.script_id;
 
-	const script = api.scripts.use(() => `${s.channel_id}:${scriptId()}`);
+	const script = api.scripts.use(() => scriptId());
 	const baseUrl = useHttpUrl(() => script()?.shortname);
 	const httpUrl = createMemo(() => {
 		const hasHttpHandler = script()?.handlers.some(
@@ -654,22 +754,20 @@ export const ScriptPreview = (props: {
 // TODO: use table instead of flex
 export const RunLogs = (props: {
 	pane: Extract<ScriptPane, { type: "leaf" }>;
-	// pane: Extract<ScriptPane, { type: "run_logs" }>;
 }) => {
-	const s = useScript();
 	const api = useApi();
 
 	const scriptId = () => props.pane.data.script_id;
-	const runId = () => props.pane.data.run_id;
-	const channelId = () => s.channel_id;
+	const runId = () =>
+		props.pane.data.type === "run_logs" ? props.pane.data.run_id : "";
 
 	const [logResource] = createResource(
-		() => [channelId(), scriptId(), runId()] as const,
-		([c, sid, rid]) => api.scriptLogs.ensureListed(c, sid, rid),
+		() => (runId() ? ([scriptId(), runId()] as const) : undefined),
+		([sid, rid]) => api.scriptLogs.ensureListed(sid, rid),
 	);
 
-	const runInfo = api.scriptRuns.use(
-		() => `${channelId()}:${scriptId()}:${runId()}`,
+	const runInfo = api.scriptRuns.use(() =>
+		runId() ? `${scriptId()}:${runId()}` : undefined,
 	);
 
 	const [enabledLevels, setEnabledLevels] = createSignal(
@@ -728,7 +826,7 @@ export const RunLogs = (props: {
 			url?.protocol.replace(":", "") || requestHeaders["x-forwarded-proto"];
 		const path = url ? `${url.pathname}${url.search}` : r.request_url;
 
-		const requestAttrs: Record<string, unknown> = {
+		const requestAttrs: Record<string, string> = {
 			":method": r.request_method,
 			...(scheme ? { ":scheme": scheme } : {}),
 			...(authority ? { ":authority": authority } : {}),
@@ -748,7 +846,7 @@ export const RunLogs = (props: {
 			return { request: requestEntry, response: undefined };
 		}
 
-		const responseAttrs: Record<string, unknown> = {
+		const responseAttrs: Record<string, string> = {
 			":status": String(r.response_status),
 			...responseHeaders,
 		};
@@ -787,7 +885,8 @@ export const RunLogs = (props: {
 	};
 
 	const handleStop = async () => {
-		await api.scriptRuns.stop(channelId(), scriptId(), runId());
+		if (!runId()) return;
+		await api.scriptRuns.stop(scriptId(), runId());
 	};
 
 	const formatAttrsSummary = (attrs?: Record<string, unknown>) => {
