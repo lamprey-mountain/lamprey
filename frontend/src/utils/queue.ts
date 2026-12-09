@@ -55,9 +55,9 @@ export class Queue<T> {
 		const s = this.abortCtl.signal;
 
 		try {
-			let next: T | undefined;
-			while ((next = this.priority.shift() ?? this.tasks.shift())) {
-				if (s.aborted) break;
+			while (!s.aborted) {
+				const next = this.priority.shift() ?? this.tasks.shift();
+				if (!next) break;
 
 				// a throwing task must not wedge the queue: keep draining
 				try {
@@ -68,6 +68,9 @@ export class Queue<T> {
 			}
 		} finally {
 			this.state = "idle";
+			if (this.priority.length > 0 || this.tasks.length > 0) {
+				this.schedule();
+			}
 		}
 	}
 
