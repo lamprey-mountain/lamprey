@@ -7,20 +7,23 @@ use crate::{
     backend::{BackendConnection, BackendHandle},
     // TEMP: quic mesh experiment disabled for now
     // mesh::{Mesh, MeshHandle},
-    metrics::VoiceMetrics,
+    metrics::{ShardMetrics, VoiceMetrics},
     prelude::*,
     server::{
         ports::PortAllocator,
-        shard::{Shard, ShardHandle},
+        shard::{Shard, ShardEvent, ShardHandle},
     },
 };
 use common::{
-    v1::types::voice::messages::SfuCommand,
+    v1::types::voice::messages::{SfuCommand, SfuEvent},
     v2::types::{ChannelId, UserId},
 };
 use futures::StreamExt;
 use lamprey_backend_core::config::{Config, ConfigVoice};
-use tokio::task::{Id, JoinError, JoinHandle, JoinSet};
+use tokio::{
+    sync::mpsc,
+    task::{Id, JoinError, JoinHandle, JoinSet},
+};
 use tracing::{debug, error, info, warn};
 
 /// how long a shard has to live before its exit is not considered a startup failure
@@ -37,6 +40,7 @@ pub struct Sfu {
     /// running shards, keyed by the id of the task running them
     shards: HashMap<Id, SfuShard>,
     shard_tasks: JoinSet<Result<()>>,
+    shard_events_tx: mpsc::UnboundedSender<ShardEvent>,
     /// shards in a row that died right after they were spawned
     quick_shard_deaths: u32,
     calls: HashMap<ChannelId, Call>,
@@ -53,6 +57,8 @@ pub struct Call {
     shard: ShardHandle,
     /// task id of the shard hosting this call
     shard_task: Id,
+    /// active peer count per user assigned to this call on this shard
+    users: HashMap<UserId, usize>,
 }
 
 /// a shard that is currently running
@@ -61,6 +67,7 @@ struct SfuShard {
     /// udp port the shard's media socket is bound to
     port: u16,
     spawned_at: Instant,
+    metrics: Option<Arc<ShardMetrics>>,
 }
 
 pub struct SfuHandle {
@@ -99,11 +106,14 @@ impl Sfu {
             metrics
         });
 
+        let (shard_events_tx, shard_events_rx) = mpsc::unbounded_channel();
+
         let mut me = Sfu {
             backend,
             // mesh,
             shards: HashMap::new(),
             shard_tasks: JoinSet::new(),
+            shard_events_tx,
             quick_shard_deaths: 0,
             calls: HashMap::new(),
             user_to_channel: HashMap::new(),
@@ -129,7 +139,7 @@ impl Sfu {
         info!("Spawned {started}/{num_shards} shards");
 
         let backend_task = backend_conn.spawn();
-        let task = tokio::spawn(me.run(ports, commands, backend_task));
+        let task = tokio::spawn(me.run(ports, commands, shard_events_rx, backend_task));
 
         Ok(SfuHandle { task })
     }
@@ -138,6 +148,7 @@ impl Sfu {
         mut self,
         mut ports: PortAllocator,
         commands: impl Stream<Item = SfuCommand> + Send + 'static,
+        mut shard_events_rx: mpsc::UnboundedReceiver<ShardEvent>,
         backend_task: JoinHandle<()>,
     ) {
         let mut commands = Box::pin(commands);
@@ -150,6 +161,9 @@ impl Sfu {
                         break;
                     };
                     self.handle_command(cmd).await;
+                }
+                Some(event) = shard_events_rx.recv() => {
+                    self.handle_shard_event(event);
                 }
                 Some(res) = self.shard_tasks.join_next_with_id(), if !self.shard_tasks.is_empty() => {
                     self.handle_shard_exit(res, &mut ports).await;
@@ -165,6 +179,36 @@ impl Sfu {
         // stops routing calls to this sfu
         backend_task.abort();
         self.shard_tasks.shutdown().await;
+    }
+
+    fn handle_shard_event(&mut self, event: ShardEvent) {
+        match event {
+            ShardEvent::PeerRemoved {
+                channel_id,
+                user_id,
+            } => {
+                if let Some(call) = self.calls.get_mut(&channel_id) {
+                    if let Some(count) = call.users.get_mut(&user_id) {
+                        *count = count.saturating_sub(1);
+                        if *count == 0 {
+                            call.users.remove(&user_id);
+                            if self.user_to_channel.get(&user_id) == Some(&channel_id) {
+                                self.user_to_channel.remove(&user_id);
+                            }
+                        }
+                    }
+                }
+            }
+            ShardEvent::CallClosed { channel_id } => {
+                if self
+                    .calls
+                    .get(&channel_id)
+                    .is_some_and(|call| call.users.is_empty())
+                {
+                    self.calls.remove(&channel_id);
+                }
+            }
+        }
     }
 
     async fn handle_command(&mut self, cmd: SfuCommand) {
@@ -183,36 +227,38 @@ impl Sfu {
                 .in_scope(|| {
                     debug!(?channel_id, ?user_id, "Creating peer");
 
-                    let shard = match self.calls.get(&channel_id) {
+                    let (shard_task, shard, is_new_call) = match self.calls.get(&channel_id) {
                         Some(call) => {
                             debug!(?channel_id, "Using existing call shard");
-                            call.shard.clone()
+                            (call.shard_task, call.shard.clone(), false)
                         }
                         None => {
                             debug!(?channel_id, "Creating new call for channel");
                             // TODO: select shard based on load
-                            // TODO: shut down `ShardCall`s when idle
-                            // TODO: update user_to_channel based on voice state, disconnect
                             let Some((shard_task, shard)) = self.select_shard() else {
                                 error!("No shards available to handle CreatePeer");
                                 return;
                             };
-                            self.calls.insert(
-                                channel_id,
-                                Call {
-                                    shard: shard.clone(),
-                                    shard_task,
-                                },
-                            );
-                            shard
+                            (shard_task, shard, true)
                         }
                     };
 
-                    self.user_to_channel.insert(user_id, channel_id);
-
                     if let Err(e) = shard.create_peer(channel_id, state) {
                         warn!(?channel_id, ?user_id, "Failed to create peer on shard: {e}");
+                        return;
                     }
+
+                    let call = if is_new_call {
+                        self.calls.entry(channel_id).or_insert_with(|| Call {
+                            shard,
+                            shard_task,
+                            users: HashMap::new(),
+                        })
+                    } else {
+                        self.calls.get_mut(&channel_id).expect("call exists")
+                    };
+                    *call.users.entry(user_id).or_default() += 1;
+                    self.user_to_channel.insert(user_id, channel_id);
                 });
             }
             SfuCommand::Signalling {
@@ -260,6 +306,7 @@ impl Sfu {
         for port in ports.candidates() {
             match Shard::new(
                 self.backend.clone(),
+                self.shard_events_tx.clone(),
                 (*self.config).clone(),
                 port,
                 self.metrics.clone(),
@@ -269,6 +316,7 @@ impl Sfu {
                 Ok((shard, handle)) => {
                     ports.mark_used(port);
                     info!(port, "Spawned shard");
+                    let shard_metrics = shard.metrics();
 
                     let task = self.shard_tasks.spawn(async move {
                         shard.run().await;
@@ -280,6 +328,7 @@ impl Sfu {
                             handle,
                             port,
                             spawned_at: Instant::now(),
+                            metrics: shard_metrics,
                         },
                     );
 
@@ -330,12 +379,40 @@ impl Sfu {
         ports.release(shard.port);
 
         if let Some(metrics) = &self.metrics {
+            if let Some(shard_metrics) = &shard.metrics {
+                metrics.unregister_shard(shard_metrics);
+            }
             metrics.shard_stopped();
         }
 
-        // the peers of this shard are gone with it; route new peers of these calls to a live
-        // shard instead of a closed handle
-        self.calls.retain(|_, call| call.shard_task != task_id);
+        // the peers of this shard are gone with it; clean up routing state and notify backend
+        let mut disconnected_peers = Vec::new();
+        self.calls.retain(|&channel_id, call| {
+            if call.shard_task == task_id {
+                for &user_id in call.users.keys() {
+                    disconnected_peers.push((channel_id, user_id));
+                }
+                false
+            } else {
+                true
+            }
+        });
+
+        for (channel_id, user_id) in disconnected_peers {
+            if self.user_to_channel.get(&user_id) == Some(&channel_id) {
+                self.user_to_channel.remove(&user_id);
+            }
+            if let Err(e) = self.backend.send(SfuEvent::PeerDisconnect {
+                user_id,
+                channel_id,
+            }) {
+                warn!(
+                    ?channel_id,
+                    %user_id,
+                    "Failed to send PeerDisconnect after shard exit: {e}"
+                );
+            }
+        }
 
         // spawning is broken if shards keep dying right after they start
         if shard.spawned_at.elapsed() < MIN_SHARD_LIFETIME {

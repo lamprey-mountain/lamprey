@@ -57,6 +57,14 @@ pub struct ShardCallDrain {
     pub signalling_events: Vec<(UserId, SignallingEvent)>,
 }
 
+/// details returned when a dead peer is removed from a call
+pub struct RemovedPeer {
+    pub user_id: UserId,
+    /// true when the backend initiated disconnection via `SignallingCommand::Disconnect`
+    pub disconnect_requested: bool,
+    pub events: Vec<(UserId, SignallingEvent)>,
+}
+
 impl ShardCall {
     pub fn new(channel_id: ChannelId, metrics: Option<Arc<ShardMetrics>>) -> Self {
         Self {
@@ -73,6 +81,15 @@ impl ShardCall {
     #[inline]
     pub fn channel_id(&self) -> ChannelId {
         self.channel_id
+    }
+
+    #[inline]
+    pub fn is_empty(&self) -> bool {
+        self.peers.is_empty()
+    }
+
+    pub fn accepts(&self, peer: PeerSlot, input: &SInput) -> bool {
+        self.peers.get(peer).is_some_and(|p| p.accepts(input))
     }
 
     /// create a new peer connected to this call
@@ -97,15 +114,15 @@ impl ShardCall {
     }
 
     /// remove a dead peer, transitioning other peers' subscriptions to its tracks into
-    /// closing states so they renegotiate `stop_media`, and returning track-removal events.
-    pub fn remove_peer(&mut self, peer_slot: PeerSlot) -> Vec<(UserId, SignallingEvent)> {
-        let mut events = Vec::new();
+    /// closing states so they renegotiate `stop_media`, and returning removal details.
+    pub fn remove_peer(&mut self, peer_slot: PeerSlot) -> Option<RemovedPeer> {
         let Some(peer) = self.peers.remove(peer_slot) else {
             warn!(?peer_slot, channel_id = %self.channel_id, "attempted to remove unknown peer");
-            return events;
+            return None;
         };
 
         let user_id = peer.user_id();
+        let disconnect_requested = peer.disconnect_requested();
         info!(%user_id, channel_id = %self.channel_id, "remove peer");
         if let Some(metrics) = &self.metrics {
             metrics.peer_removed(peer.stats().bwe_tx());
@@ -143,6 +160,7 @@ impl ShardCall {
             self.cancel_outbound(out_id);
         }
 
+        let mut events = Vec::new();
         if !removed_track_ids.is_empty() {
             for (_, other_peer) in &self.peers {
                 events.push((
@@ -156,7 +174,11 @@ impl ShardCall {
             }
         }
 
-        events
+        Some(RemovedPeer {
+            user_id,
+            disconnect_requested,
+            events,
+        })
     }
 
     /// a signalling command from a peer
@@ -173,7 +195,7 @@ impl ShardCall {
 
         match cmd {
             SignallingCommand::Disconnect => {
-                self.peers[peer].disconnect();
+                self.peers[peer].request_disconnect();
                 self.unpause(peer);
             }
             SignallingCommand::VoiceState { state } => {
@@ -1471,8 +1493,10 @@ mod tests {
         call.handle_signalling(peer_b, SignallingCommand::Answer { sdp: ans_from_b });
 
         // Disconnect and remove peer A
-        let removed_events = call.remove_peer(peer_a);
-        assert!(removed_events.iter().any(|(u, e)| {
+        let removed = call.remove_peer(peer_a).expect("peer A should exist");
+        assert_eq!(removed.user_id, user_a);
+        assert!(!removed.disconnect_requested);
+        assert!(removed.events.iter().any(|(u, e)| {
             *u == user_b
                 && matches!(
                     e,

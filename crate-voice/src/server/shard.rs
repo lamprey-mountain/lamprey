@@ -2,11 +2,10 @@ use common::v1::types::voice::internal::SfuVoiceState;
 use lamprey_backend_core::config::ConfigVoice;
 use std::{
     collections::HashMap,
-    net::{IpAddr, SocketAddr},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr},
     time::{Duration, Instant},
 };
 
-use bytes::Bytes;
 use common::v1::types::voice::messages::{SfuEvent, SignallingCommand};
 use common::v2::types::{ChannelId, UserId};
 use slotmap::SlotMap;
@@ -26,17 +25,20 @@ use crate::{backend::BackendHandle, server::shard_call::ShardCall};
 pub struct Shard {
     backend: BackendHandle,
     control_rx: mpsc::Receiver<ShardCommand>,
+    event_tx: mpsc::UnboundedSender<ShardEvent>,
 
-    sock_v4: UdpSocket,
-    sock_v6: UdpSocket,
+    sock_v4: Option<UdpSocket>,
+    sock_v6: Option<UdpSocket>,
+    local_addr_v4: Option<SocketAddr>,
+    local_addr_v6: Option<SocketAddr>,
+    candidate_v4: Option<Candidate>,
+    candidate_v6: Option<Candidate>,
 
     calls: SlotMap<CallSlot, ShardCall>,
-    // event_queue: Vec<SfuEvent>,
-    // events: VecDequeue<SfuEvent>,
-    /// map of socket addresses to peer (after ice nomination)
+    /// map of socket addresses to peer (after validated STUN handshake)
     addrs: HashMap<SocketAddr, (CallSlot, PeerSlot)>,
 
-    /// map of ufrags to peers (before ice nomination)
+    /// map of ufrags to peers (before/during ICE handshake)
     ufrags: HashMap<String, (CallSlot, PeerSlot)>,
 
     /// map channel id -> call slot
@@ -73,33 +75,79 @@ pub enum ShardCommand {
     // },
 }
 
-// enum ShardEvent {
-//     // TODO
-// }
+/// lifecycle notifications emitted by a shard back to the SFU coordinator
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ShardEvent {
+    PeerRemoved {
+        channel_id: ChannelId,
+        user_id: UserId,
+    },
+    CallClosed {
+        channel_id: ChannelId,
+    },
+}
 
 impl Shard {
     pub async fn new(
         backend: BackendHandle,
+        event_tx: mpsc::UnboundedSender<ShardEvent>,
         config: ConfigVoice,
         port: u16,
         metrics: Option<Arc<VoiceMetrics>>,
     ) -> Result<(Self, ShardHandle)> {
         let (control_tx, control_rx) = mpsc::channel(100);
 
-        let host_v4 = config
-            .host_ipv4
-            .as_deref()
-            .ok_or_else(|| Error::Config("host_ipv4 missing in config".into()))?;
-        let host_v6 = config
-            .host_ipv6
-            .as_deref()
-            .ok_or_else(|| Error::Config("host_ipv6 missing in config".into()))?;
+        let addr_v4 = match config.host_ipv4.as_deref() {
+            Some(host) => {
+                let ip = parse_ipv4_host(host)?;
+                if ip.is_unspecified() {
+                    return Err(Error::Config(format!(
+                        "host_ipv4 cannot be unspecified ({ip}); set a routable address for ICE candidates"
+                    )));
+                }
+                Some(SocketAddr::new(IpAddr::V4(ip), port))
+            }
+            None => None,
+        };
 
-        let addr_v4 = SocketAddr::new(parse_host(host_v4, "host_ipv4")?, port);
-        let addr_v6 = SocketAddr::new(parse_host(host_v6, "host_ipv6")?, port);
+        let addr_v6 = match config.host_ipv6.as_deref() {
+            Some(host) => {
+                let ip = parse_ipv6_host(host)?;
+                if ip.is_unspecified() {
+                    return Err(Error::Config(format!(
+                        "host_ipv6 cannot be unspecified ({ip}); set a routable address for ICE candidates"
+                    )));
+                }
+                Some(SocketAddr::new(IpAddr::V6(ip), port))
+            }
+            None => None,
+        };
 
-        let sock_v4 = bind_media_socket(addr_v4, false)?;
-        let sock_v6 = bind_media_socket(addr_v6, true)?;
+        if addr_v4.is_none() && addr_v6.is_none() {
+            return Err(Error::Config(
+                "at least one of host_ipv4 or host_ipv6 must be configured".into(),
+            ));
+        }
+
+        let (sock_v4, local_addr_v4, candidate_v4) = match addr_v4 {
+            Some(addr) => {
+                let sock = bind_media_socket(addr, false)?;
+                let local = sock.local_addr()?;
+                let cand = build_host_candidate(local, "host_ipv4")?;
+                (Some(sock), Some(local), Some(cand))
+            }
+            None => (None, None, None),
+        };
+
+        let (sock_v6, local_addr_v6, candidate_v6) = match addr_v6 {
+            Some(addr) => {
+                let sock = bind_media_socket(addr, true)?;
+                let local = sock.local_addr()?;
+                let cand = build_host_candidate(local, "host_ipv6")?;
+                (Some(sock), Some(local), Some(cand))
+            }
+            None => (None, None, None),
+        };
 
         let metrics = metrics.map(|metrics| metrics.register_shard());
         let stats_interval = metrics.as_ref().and_then(|_| {
@@ -110,8 +158,13 @@ impl Shard {
         let me = Self {
             backend,
             control_rx,
+            event_tx,
             sock_v4,
             sock_v6,
+            local_addr_v4,
+            local_addr_v6,
+            candidate_v4,
+            candidate_v6,
             calls: SlotMap::with_key(),
             addrs: HashMap::new(),
             ufrags: HashMap::new(),
@@ -125,6 +178,10 @@ impl Shard {
         let handle = ShardHandle { control_tx };
 
         Ok((me, handle))
+    }
+
+    pub fn metrics(&self) -> Option<Arc<ShardMetrics>> {
+        self.metrics.clone()
     }
 
     pub async fn run(mut self) {
@@ -148,16 +205,25 @@ impl Shard {
             }
 
             tokio::select! {
-                // TODO: warn if local_addr is None
-                Ok((len, source)) = self.sock_v4.recv_from(&mut buf_v4) => {
-                    if let Ok(dst) = self.sock_v4.local_addr() {
-                        self.handle_udp(dst, source, Bytes::copy_from_slice(&buf_v4[..len]));
+                res = recv_from_opt(self.sock_v4.as_ref(), &mut buf_v4), if self.sock_v4.is_some() => {
+                    match res {
+                        Ok((len, source)) => {
+                            if let Some(dst) = self.local_addr_v4 {
+                                self.handle_udp(dst, source, &buf_v4[..len]);
+                            }
+                        }
+                        Err(e) => warn!("IPv4 UDP recv_from error: {e}"),
                     }
                 }
 
-                Ok((len, source)) = self.sock_v6.recv_from(&mut buf_v6) => {
-                    if let Ok(dst) = self.sock_v6.local_addr() {
-                        self.handle_udp(dst, source, Bytes::copy_from_slice(&buf_v6[..len]));
+                res = recv_from_opt(self.sock_v6.as_ref(), &mut buf_v6), if self.sock_v6.is_some() => {
+                    match res {
+                        Ok((len, source)) => {
+                            if let Some(dst) = self.local_addr_v6 {
+                                self.handle_udp(dst, source, &buf_v6[..len]);
+                            }
+                        }
+                        Err(e) => warn!("IPv6 UDP recv_from error: {e}"),
                     }
                 }
 
@@ -181,12 +247,16 @@ impl Shard {
     }
 
     fn cleanup_dead_peers(&mut self) {
+        let mut empty_calls = Vec::new();
+
         // PERF: theres probably a better way to do this than iterating over every call every loop
         for (call_slot, call) in self.calls.iter_mut() {
             let channel_id = call.channel_id();
             let dead_peers = call.get_dead_peers();
             for peer_slot in dead_peers {
-                let events = call.remove_peer(peer_slot);
+                let Some(removed) = call.remove_peer(peer_slot) else {
+                    continue;
+                };
 
                 if let Some(key) = self.timeout_keys.remove(&(call_slot, peer_slot)) {
                     self.timeout_queue.remove(&key);
@@ -196,7 +266,27 @@ impl Shard {
                 self.ufrags
                     .retain(|_, (c_slot, p_slot)| *c_slot != call_slot || *p_slot != peer_slot);
 
-                for (user_id, signalling_event) in events {
+                let _ = self.event_tx.send(ShardEvent::PeerRemoved {
+                    channel_id,
+                    user_id: removed.user_id,
+                });
+
+                // notify backend when peer died on the sfu side (ICE timeout, SDP failure, etc.)
+                // rather than an explicit backend-initiated Disconnect command
+                if !removed.disconnect_requested {
+                    if let Err(e) = self.backend.send(SfuEvent::PeerDisconnect {
+                        user_id: removed.user_id,
+                        channel_id,
+                    }) {
+                        warn!(
+                            ?channel_id,
+                            user_id = %removed.user_id,
+                            "Failed to send PeerDisconnect event: {e}"
+                        );
+                    }
+                }
+
+                for (user_id, signalling_event) in removed.events {
                     if let Err(e) = self.backend.send(SfuEvent::VoiceDispatch {
                         user_id,
                         channel_id,
@@ -206,6 +296,21 @@ impl Shard {
                     }
                 }
             }
+
+            if call.is_empty() {
+                empty_calls.push((call_slot, channel_id));
+            }
+        }
+
+        for (call_slot, channel_id) in empty_calls {
+            self.calls.remove(call_slot);
+            if self.channels.get(&channel_id) == Some(&call_slot) {
+                self.channels.remove(&channel_id);
+            }
+            if let Some(metrics) = &self.metrics {
+                metrics.call_removed();
+            }
+            let _ = self.event_tx.send(ShardEvent::CallClosed { channel_id });
         }
     }
 
@@ -246,10 +351,18 @@ impl Shard {
             }
 
             for t in drained.transmits {
-                let res = if t.destination.is_ipv4() {
-                    self.sock_v4.send_to(&t.contents, t.destination).await
-                } else {
-                    self.sock_v6.send_to(&t.contents, t.destination).await
+                let res = match (t.destination.is_ipv4(), &self.sock_v4, &self.sock_v6) {
+                    (true, Some(sock), _) | (false, _, Some(sock)) => {
+                        sock.send_to(&t.contents, t.destination).await
+                    }
+                    (is_v4, _, _) => Err(std::io::Error::new(
+                        std::io::ErrorKind::AddrNotAvailable,
+                        if is_v4 {
+                            "no IPv4 socket bound for transmit"
+                        } else {
+                            "no IPv6 socket bound for transmit"
+                        },
+                    )),
                 };
                 if let Err(e) = res {
                     if let Some(metrics) = &self.metrics {
@@ -272,8 +385,8 @@ impl Shard {
         }
     }
 
-    /// handle a udp packet from `dst` to `src` with data `data`
-    fn handle_udp(&mut self, dst: SocketAddr, src: SocketAddr, data: Bytes) {
+    /// handle a udp packet from `src` to `dst` with payload `data`
+    fn handle_udp(&mut self, dst: SocketAddr, src: SocketAddr, data: &[u8]) {
         let now = Instant::now();
         let input = SInput::Receive(
             now,
@@ -281,25 +394,33 @@ impl Shard {
                 proto: str0m::net::Protocol::Udp,
                 source: src,
                 destination: dst,
-                contents: match data.as_ref().try_into() {
+                contents: match data.try_into() {
                     Ok(c) => c,
                     Err(_) => return,
                 },
             },
         );
 
-        // find the destination peer
-        let peer_loc = if let Some(&loc) = self.addrs.get(&src) {
-            Some(loc)
-        } else if let Some(local_ufrag) = extract_local_ufrag(&data) {
-            if let Some(&loc) = self.ufrags.get(&local_ufrag) {
-                self.addrs.insert(src, loc);
-                Some(loc)
+        // demultiplex STUN Binding Requests by local ufrag first (handling NAT port reuse on
+        // reconnect), and validate with `Rtc::accepts` before associating `src` with a peer
+        let peer_loc = if let Some(local_ufrag) = extract_local_ufrag(data) {
+            if let Some(&loc @ (call_id, peer_slot)) = self.ufrags.get(local_ufrag) {
+                if self
+                    .calls
+                    .get(call_id)
+                    .is_some_and(|call| call.accepts(peer_slot, &input))
+                {
+                    self.addrs.insert(src, loc);
+                    Some(loc)
+                } else {
+                    warn!(%src, "Rejected STUN packet with matching ufrag that peer did not accept");
+                    None
+                }
             } else {
                 None
             }
         } else {
-            None
+            self.addrs.get(&src).copied()
         };
 
         let Some((call_id, peer_slot)) = peer_loc else {
@@ -326,7 +447,8 @@ impl Shard {
     fn handle_command(&mut self, cmd: ShardCommand) {
         match cmd {
             ShardCommand::CreatePeer(channel_id, state) => {
-                debug!(?channel_id, ?state.user_id, "Shard: Creating peer");
+                let user_id = state.user_id;
+                debug!(?channel_id, ?user_id, "Shard: Creating peer");
                 let call_slot = match self.channels.get(&channel_id) {
                     Some(&slot) => slot,
                     None => {
@@ -353,21 +475,23 @@ impl Shard {
                     .set_stats_interval(self.stats_interval)
                     .build(Instant::now());
 
-                if let Ok(addr) = self.sock_v4.local_addr() {
-                    if let Ok(c) = Candidate::host(addr, "udp") {
-                        rtc.add_local_candidate(c);
-                    }
+                if let Some(c) = &self.candidate_v4 {
+                    rtc.add_local_candidate(c.clone());
                 }
 
-                if let Ok(addr) = self.sock_v6.local_addr() {
-                    if let Ok(c) = Candidate::host(addr, "udp") {
-                        rtc.add_local_candidate(c);
-                    }
+                if let Some(c) = &self.candidate_v6 {
+                    rtc.add_local_candidate(c.clone());
                 }
 
                 let local_ufrag = rtc.direct_api().local_ice_credentials().ufrag.to_string();
                 let peer_slot = call.create_peer(state, rtc);
                 self.ufrags.insert(local_ufrag, (call_slot, peer_slot));
+                if let Err(e) = self.backend.send(SfuEvent::PeerCreated {
+                    user_id,
+                    channel_id,
+                }) {
+                    warn!(?channel_id, %user_id, "Failed to send PeerCreated event: {e}");
+                }
                 debug!(?channel_id, "Shard: Peer created");
             }
             ShardCommand::Signalling {
@@ -398,21 +522,7 @@ impl Shard {
                         }
                     }
                 }
-            } // ShardCommand::GenerateKeyframe {
-              //     channel_id,
-              //     user_id,
-              //     mid,
-              //     rid,
-              //     kind,
-              // } => {
-              //     debug!(?channel_id, ?user_id, ?mid, "Shard: Generating keyframe");
-              //     let Some(&call_slot) = self.channels.get(&channel_id) else {
-              //         return;
-              //     };
-              //     if let Some(call) = self.calls.get_mut(call_slot) {
-              //         call.generate_keyframe(user_id, mid, rid, kind);
-              //     }
-              // }
+            }
         }
     }
 }
@@ -424,23 +534,6 @@ impl ShardHandle {
             .try_send(ShardCommand::CreatePeer(channel_id, s))
             .map_err(|e| Error::Channel(format!("shard did not accept CreatePeer: {e}")))
     }
-
-    // pub fn generate_keyframe(
-    //     &self,
-    //     channel_id: ChannelId,
-    //     user_id: UserId,
-    //     mid: Mid,
-    //     rid: Option<Rid>,
-    //     kind: SKeyframeRequestKind,
-    // ) {
-    //     let _ = self.control_tx.try_send(ShardCommand::GenerateKeyframe {
-    //         channel_id,
-    //         user_id,
-    //         mid,
-    //         rid,
-    //         kind,
-    //     });
-    // }
 
     pub fn handle_signalling(
         &self,
@@ -461,9 +554,49 @@ impl ShardHandle {
     // pub fn handle_remote_outbound(&self, ...) { todo!() }
 }
 
-fn parse_host(host: &str, field: &str) -> Result<IpAddr> {
-    host.parse()
-        .map_err(|_| Error::Config(format!("invalid {field}: {host}")))
+fn parse_ipv4_host(host: &str) -> Result<Ipv4Addr> {
+    let ip: IpAddr = host
+        .parse()
+        .map_err(|_| Error::Config(format!("invalid host_ipv4: {host}")))?;
+    match ip {
+        IpAddr::V4(v4) => Ok(v4),
+        IpAddr::V6(_) => Err(Error::Config(format!(
+            "host_ipv4 must be an IPv4 address: {host}"
+        ))),
+    }
+}
+
+fn parse_ipv6_host(host: &str) -> Result<Ipv6Addr> {
+    let ip: IpAddr = host
+        .parse()
+        .map_err(|_| Error::Config(format!("invalid host_ipv6: {host}")))?;
+    match ip {
+        IpAddr::V6(v6) => Ok(v6),
+        IpAddr::V4(_) => Err(Error::Config(format!(
+            "host_ipv6 must be an IPv6 address: {host}"
+        ))),
+    }
+}
+
+fn build_host_candidate(addr: SocketAddr, field: &str) -> Result<Candidate> {
+    if addr.ip().is_unspecified() {
+        return Err(Error::Config(format!(
+            "{field} cannot be unspecified ({}); set a routable address for ICE candidates",
+            addr.ip()
+        )));
+    }
+    Candidate::host(addr, "udp")
+        .map_err(|e| Error::Config(format!("invalid ICE host candidate for {field} ({addr}): {e}")))
+}
+
+async fn recv_from_opt(
+    sock: Option<&UdpSocket>,
+    buf: &mut [u8],
+) -> std::io::Result<(usize, SocketAddr)> {
+    match sock {
+        Some(sock) => sock.recv_from(buf).await,
+        None => std::future::pending().await,
+    }
 }
 
 fn bind_media_socket(addr: SocketAddr, only_v6: bool) -> Result<UdpSocket> {
@@ -481,4 +614,324 @@ fn bind_media_socket(addr: SocketAddr, only_v6: bool) -> Result<UdpSocket> {
     socket.set_nonblocking(true)?;
 
     Ok(UdpSocket::from_std(socket.into())?)
+}
+
+#[cfg(test)]
+mod tests {
+    use common::v1::types::{
+        ConnectionId, SessionId,
+        misc::Time,
+        voice::{
+            MediaKind, SessionDescription, TrackCreate, TrackKey, TrackMetadata,
+            internal::SfuVoiceFlags, messages::SignallingEvent,
+        },
+    };
+    use lamprey_backend_core::config::Config;
+
+    use crate::backend::BackendConnection;
+
+    use super::*;
+
+    fn test_voice_state(user_id: UserId) -> SfuVoiceState {
+        SfuVoiceState {
+            user_id,
+            session_id: SessionId::new(),
+            connection_id: ConnectionId::new(),
+            joined_at: Time::now_utc(),
+            flags: SfuVoiceFlags::Video,
+        }
+    }
+
+    fn test_voice_config(host_v4: Option<&str>, host_v6: Option<&str>) -> ConfigVoice {
+        serde_json::from_value(serde_json::json!({
+            "token": "test-secret",
+            "host_ipv4": host_v4,
+            "host_ipv6": host_v6,
+        }))
+        .unwrap()
+    }
+
+    fn test_backend() -> (BackendHandle, BackendConnection) {
+        let mut cfg: serde_json::Value = serde_json::json!({
+            "rust_log": "info",
+            "database_url": "postgres://localhost/test",
+            "api_url": "http://localhost:4000/",
+            "cdn_url": "http://localhost:4001/",
+            "html_url": "http://localhost:3000/",
+            "blobs": { "type": "fs", "data_dir": "/tmp" },
+            "oauth_provider": {},
+            "smtp": {
+                "username": "u",
+                "password": "p",
+                "host": "localhost",
+                "from": "a@b.c"
+            },
+            "voice": {
+                "token": "test-secret",
+                "host_ipv4": "127.0.0.1"
+            }
+        });
+        let config: Config = serde_json::from_value(cfg.take()).unwrap();
+        let (conn, handle) = BackendConnection::new(config).unwrap();
+        (handle, conn)
+    }
+
+    #[test]
+    fn host_validation_checks_family_and_unspecified_addresses() {
+        assert_eq!(parse_ipv4_host("127.0.0.1").unwrap(), Ipv4Addr::LOCALHOST);
+        assert!(parse_ipv4_host("::1").is_err());
+        assert!(parse_ipv4_host("not-an-ip").is_err());
+
+        assert_eq!(parse_ipv6_host("::1").unwrap(), Ipv6Addr::LOCALHOST);
+        assert!(parse_ipv6_host("127.0.0.1").is_err());
+
+        assert!(
+            build_host_candidate(
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::UNSPECIFIED), 56000),
+                "host_ipv4"
+            )
+            .is_err()
+        );
+        assert!(
+            build_host_candidate(
+                SocketAddr::new(IpAddr::V6(Ipv6Addr::UNSPECIFIED), 56000),
+                "host_ipv6"
+            )
+            .is_err()
+        );
+        assert!(
+            build_host_candidate(
+                SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 56000),
+                "host_ipv4"
+            )
+            .is_ok()
+        );
+    }
+
+    #[tokio::test]
+    async fn shard_binds_ipv4_only_and_cleans_up_empty_calls() {
+        let (backend, _conn) = test_backend();
+        let (ev_tx, mut ev_rx) = mpsc::unbounded_channel();
+        let voice_metrics = Arc::new(VoiceMetrics::new());
+
+        let (mut shard, _handle) = Shard::new(
+            backend,
+            ev_tx,
+            test_voice_config(Some("127.0.0.1"), None),
+            0,
+            Some(Arc::clone(&voice_metrics)),
+        )
+        .await
+        .expect("IPv4-only shard should bind without IPv6");
+        assert!(shard.sock_v4.is_some());
+        assert!(shard.sock_v6.is_none());
+
+        let channel_id = ChannelId::new();
+        let user_id = UserId::new();
+        shard.handle_command(ShardCommand::CreatePeer(
+            channel_id,
+            test_voice_state(user_id),
+        ));
+        assert_eq!(shard.calls.len(), 1);
+        assert_eq!(shard.channels.len(), 1);
+
+        // Backend-requested disconnect removes peer, evicts empty call, and emits ShardEvents
+        shard.handle_command(ShardCommand::Signalling {
+            channel_id,
+            user_id,
+            inner: SignallingCommand::Disconnect,
+        });
+        shard.cleanup_dead_peers();
+
+        assert!(shard.calls.is_empty());
+        assert!(shard.channels.is_empty());
+        assert_eq!(
+            ev_rx.try_recv().unwrap(),
+            ShardEvent::PeerRemoved {
+                channel_id,
+                user_id
+            }
+        );
+        assert_eq!(
+            ev_rx.try_recv().unwrap(),
+            ShardEvent::CallClosed { channel_id }
+        );
+    }
+
+    #[tokio::test]
+    async fn handle_udp_validates_stun_with_rtc_accepts_and_handles_nat_port_reuse() {
+        let (backend, _conn) = test_backend();
+        let (ev_tx, _ev_rx) = mpsc::unbounded_channel();
+
+        let (mut shard, _handle) = Shard::new(
+            backend,
+            ev_tx,
+            test_voice_config(Some("127.0.0.1"), None),
+            0,
+            None,
+        )
+        .await
+        .unwrap();
+        let dst = shard.local_addr_v4.unwrap();
+        let client_src = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 41234);
+
+        let channel_id = ChannelId::new();
+        let user_1 = UserId::new();
+        shard.handle_command(ShardCommand::CreatePeer(
+            channel_id,
+            test_voice_state(user_1),
+        ));
+
+        // Complete offer/answer for client_1 so str0m generates a real STUN Binding Request
+        let mut client_1 = RtcConfig::new().build(Instant::now());
+        client_1.add_local_candidate(Candidate::host(client_src, "udp").unwrap());
+        let mut api = client_1.sdp_api();
+        let mid = api.add_media(
+            str0m::media::MediaKind::Audio,
+            SDirection::SendOnly,
+            None,
+            None,
+            None,
+        );
+        let (offer, pending) = api.apply().unwrap();
+        let call_slot = shard.channels[&channel_id];
+        let evs = shard.calls[call_slot].handle_signalling_by_user(
+            user_1,
+            SignallingCommand::Offer {
+                sdp: SessionDescription(offer.to_sdp_string()),
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid.into(),
+                }],
+            },
+        );
+        let ans = evs
+            .into_iter()
+            .find_map(|(_, e)| match e {
+                SignallingEvent::Answer { sdp } => Some(sdp),
+                _ => None,
+            })
+            .unwrap();
+        client_1
+            .sdp_api()
+            .accept_answer(
+                pending,
+                str0m::change::SdpAnswer::from_sdp_string(&ans).unwrap(),
+            )
+            .unwrap();
+
+        // Step client_1's ICE clock to obtain its real STUN Binding Request to the shard
+        let mut stun_pkt_1 = None;
+        for _ in 0..5 {
+            match client_1.poll_output().unwrap() {
+                SOutput::Transmit(t) => {
+                    if extract_local_ufrag(&t.contents).is_some() {
+                        stun_pkt_1 = Some(t.contents.to_vec());
+                        break;
+                    }
+                }
+                SOutput::Timeout(at) => {
+                    client_1.handle_input(SInput::Timeout(at)).unwrap();
+                }
+                SOutput::Event(_) => {}
+            }
+        }
+        let stun_pkt_1 = stun_pkt_1.expect("client_1 should emit a STUN Binding Request");
+        let peer_1_loc = shard.ufrags[extract_local_ufrag(&stun_pkt_1).unwrap()];
+
+        // 1. A forged STUN packet with valid local ufrag but wrong remote ufrag must NOT bind addr
+        let forged_ufrag = format!("{}:wrong", extract_local_ufrag(&stun_pkt_1).unwrap());
+        let mut forged = Vec::new();
+        let attr_len = forged_ufrag.len() as u16;
+        let pad = (4 - (forged_ufrag.len() % 4)) % 4;
+        let msg_len = (4 + forged_ufrag.len() + pad) as u16;
+        forged.extend_from_slice(&0x0001u16.to_be_bytes());
+        forged.extend_from_slice(&msg_len.to_be_bytes());
+        forged.extend_from_slice(&[0x21, 0x12, 0xA4, 0x42]);
+        forged.extend_from_slice(&[0x22; 12]);
+        forged.extend_from_slice(&0x0006u16.to_be_bytes());
+        forged.extend_from_slice(&attr_len.to_be_bytes());
+        forged.extend_from_slice(forged_ufrag.as_bytes());
+        forged.resize(forged.len() + pad, 0);
+
+        let attacker_src = SocketAddr::new(IpAddr::V4(Ipv4Addr::LOCALHOST), 49999);
+        shard.handle_udp(dst, attacker_src, &forged);
+        assert!(!shard.addrs.contains_key(&attacker_src));
+
+        // 2. Valid STUN Binding Request binds client_src -> peer_1
+        shard.handle_udp(dst, client_src, &stun_pkt_1);
+        assert_eq!(shard.addrs.get(&client_src), Some(&peer_1_loc));
+
+        // 3. A second peer reusing the exact same client_src NAT port rebinds client_src via STUN
+        let user_2 = UserId::new();
+        shard.handle_command(ShardCommand::CreatePeer(
+            channel_id,
+            test_voice_state(user_2),
+        ));
+        let mut client_2 = RtcConfig::new().build(Instant::now());
+        client_2.add_local_candidate(Candidate::host(client_src, "udp").unwrap());
+        let mut api2 = client_2.sdp_api();
+        let mid2 = api2.add_media(
+            str0m::media::MediaKind::Audio,
+            SDirection::SendOnly,
+            None,
+            None,
+            None,
+        );
+        let (offer2, pending2) = api2.apply().unwrap();
+        let evs2 = shard.calls[call_slot].handle_signalling_by_user(
+            user_2,
+            SignallingCommand::Offer {
+                sdp: SessionDescription(offer2.to_sdp_string()),
+                tracks: vec![TrackCreate {
+                    inner: TrackMetadata {
+                        kind: MediaKind::Audio,
+                        key: TrackKey::User,
+                        whisper: None,
+                    },
+                    mid: mid2.into(),
+                }],
+            },
+        );
+        let ans2 = evs2
+            .into_iter()
+            .find_map(|(_, e)| match e {
+                SignallingEvent::Answer { sdp } => Some(sdp),
+                _ => None,
+            })
+            .unwrap();
+        client_2
+            .sdp_api()
+            .accept_answer(
+                pending2,
+                str0m::change::SdpAnswer::from_sdp_string(&ans2).unwrap(),
+            )
+            .unwrap();
+
+        let mut stun_pkt_2 = None;
+        for _ in 0..5 {
+            match client_2.poll_output().unwrap() {
+                SOutput::Transmit(t) => {
+                    if extract_local_ufrag(&t.contents).is_some() {
+                        stun_pkt_2 = Some(t.contents.to_vec());
+                        break;
+                    }
+                }
+                SOutput::Timeout(at) => {
+                    client_2.handle_input(SInput::Timeout(at)).unwrap();
+                }
+                SOutput::Event(_) => {}
+            }
+        }
+        let stun_pkt_2 = stun_pkt_2.expect("client_2 should emit a STUN Binding Request");
+        let peer_2_loc = shard.ufrags[extract_local_ufrag(&stun_pkt_2).unwrap()];
+        assert_ne!(peer_1_loc, peer_2_loc);
+
+        shard.handle_udp(dst, client_src, &stun_pkt_2);
+        assert_eq!(shard.addrs.get(&client_src), Some(&peer_2_loc));
+    }
 }
