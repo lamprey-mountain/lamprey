@@ -98,7 +98,7 @@ impl SfuVoiceState {
     /// this also allows screenshare audio
     #[inline]
     pub fn can_screenshare(&self) -> bool {
-        self.flags.contains(SfuVoiceFlags::Video)
+        self.flags.contains(SfuVoiceFlags::Video) && !self.flags.contains(SfuVoiceFlags::Suppress)
     }
 
     #[inline]
@@ -108,11 +108,12 @@ impl SfuVoiceState {
 
     #[inline]
     pub fn can_use_priority(&self) -> bool {
-        self.flags.contains(SfuVoiceFlags::Priority)
+        self.flags.contains(SfuVoiceFlags::Priority) && self.can_speak()
     }
 
     pub fn from_api_state(
         vs: &VoiceState,
+        video: bool,
         priority: bool,
     ) -> Result<Self, SfuVoiceStateConversionError> {
         let mut flags = SfuVoiceFlags::empty();
@@ -131,10 +132,10 @@ impl SfuVoiceState {
         if vs.self_deaf {
             flags |= SfuVoiceFlags::SelfDeaf;
         }
-        if vs.self_video && !vs.suppress {
+        if video && !vs.suppress {
             flags |= SfuVoiceFlags::Video;
         }
-        if priority && !vs.muted() {
+        if priority {
             flags |= SfuVoiceFlags::Priority;
         }
 
@@ -162,12 +163,6 @@ impl SfuVoiceState {
             self.flags.insert(SfuVoiceFlags::SelfDeaf);
         } else {
             self.flags.remove(SfuVoiceFlags::SelfDeaf);
-        }
-
-        if update.self_video {
-            self.flags.insert(SfuVoiceFlags::Video);
-        } else {
-            self.flags.remove(SfuVoiceFlags::Video);
         }
     }
 }

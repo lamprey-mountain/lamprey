@@ -217,6 +217,7 @@ impl ServiceVoice {
             channel_id: update.channel_id,
             state: SfuVoiceState::from_api_state(
                 &handle.inner,
+                perms.has(Permission::VoiceVideo),
                 perms.has(Permission::VoicePriority),
             )
             .map_err(|err| Error::Internal(err.to_string()))?,
