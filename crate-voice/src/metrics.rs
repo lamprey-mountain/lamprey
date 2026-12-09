@@ -19,7 +19,6 @@ pub struct VoiceMetrics {
     shards: Mutex<Vec<Arc<ShardMetrics>>>,
     /// monotonic counter totals folded in from exited shards
     retired: ShardMetrics,
-    active_shards: AtomicU64,
 }
 
 /// aggregate, lock-free counters for one shard
@@ -107,12 +106,8 @@ impl VoiceMetrics {
             .fetch_add(removed.udp_send_errors.load(Relaxed), Relaxed);
     }
 
-    pub fn shard_started(&self) {
-        self.active_shards.fetch_add(1, Relaxed);
-    }
-
-    pub fn shard_stopped(&self) {
-        self.active_shards.fetch_sub(1, Relaxed);
+    pub fn active_shards(&self) -> u64 {
+        self.lock_shards().len() as u64
     }
 
     pub fn register(self: &Arc<Self>) {
@@ -123,7 +118,7 @@ impl VoiceMetrics {
             .u64_observable_gauge("voice.shards.active")
             .with_description("Number of active voice shards")
             .with_callback(move |observer| {
-                observer.observe(metrics.active_shards.load(Relaxed), &[]);
+                observer.observe(metrics.active_shards(), &[]);
             })
             .build();
 
@@ -482,6 +477,7 @@ mod tests {
         shard.bytes_rx.fetch_add(1234, Relaxed);
         shard.udp_send_error();
 
+        assert_eq!(voice.active_shards(), 1);
         assert_eq!(voice.sum_live(|s| s.calls.load(Relaxed)), 1);
         assert_eq!(voice.sum_live(|s| s.peers.load(Relaxed)), 1);
         assert_eq!(voice.sum_live(|s| s.bwe_tx_bps.load(Relaxed)), 2500);
@@ -489,12 +485,38 @@ mod tests {
 
         voice.unregister_shard(&shard);
 
-        assert_eq!(voice.lock_shards().len(), 0);
+        assert_eq!(voice.active_shards(), 0);
         assert_eq!(voice.sum_live(|s| s.calls.load(Relaxed)), 0);
         assert_eq!(voice.sum_live(|s| s.peers.load(Relaxed)), 0);
         assert_eq!(voice.sum_live(|s| s.bwe_tx_bps.load(Relaxed)), 0);
         assert_eq!(voice.sum_total(|s| s.bytes_rx.load(Relaxed)), 1234);
         assert_eq!(voice.sum_total(|s| s.udp_send_errors.load(Relaxed)), 1);
+    }
+
+    #[test]
+    fn active_shards_tracks_registered_shards_and_is_idempotent_on_unregister() {
+        let voice = VoiceMetrics::new();
+        assert_eq!(voice.active_shards(), 0);
+
+        let shard_a = voice.register_shard();
+        let shard_b = voice.register_shard();
+        assert_eq!(voice.active_shards(), 2);
+
+        shard_a.bytes_tx.fetch_add(500, Relaxed);
+        shard_b.bytes_tx.fetch_add(300, Relaxed);
+
+        voice.unregister_shard(&shard_a);
+        assert_eq!(voice.active_shards(), 1);
+        assert_eq!(voice.sum_total(|s| s.bytes_tx.load(Relaxed)), 800);
+
+        // duplicate unregister is a no-op and must not double-count retired counters
+        voice.unregister_shard(&shard_a);
+        assert_eq!(voice.active_shards(), 1);
+        assert_eq!(voice.sum_total(|s| s.bytes_tx.load(Relaxed)), 800);
+
+        voice.unregister_shard(&shard_b);
+        assert_eq!(voice.active_shards(), 0);
+        assert_eq!(voice.sum_total(|s| s.bytes_tx.load(Relaxed)), 800);
     }
 
     #[test]

@@ -173,6 +173,19 @@ impl BackendConnection {
 }
 
 impl BackendHandle {
+    #[cfg(test)]
+    pub(crate) fn test_pair() -> (Self, mpsc::UnboundedReceiver<SfuEvent>) {
+        let (event_tx, event_rx) = mpsc::unbounded_channel();
+        let (command_broadcast, _) = broadcast::channel(16);
+        (
+            Self {
+                event_tx,
+                command_broadcast,
+            },
+            event_rx,
+        )
+    }
+
     pub fn send(&self, event: SfuEvent) -> Result<()> {
         debug!("send sfu event {event:?}");
         self.event_tx

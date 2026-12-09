@@ -29,6 +29,8 @@ pub struct Webrtc {
     datachannels: Datachannels,
     mapping: Mapping,
     stats: PeerStatsState,
+    /// whether disconnection was initiated by the backend via `SignallingCommand::Disconnect`
+    disconnect_requested: bool,
 }
 
 pub enum PeerChange {
@@ -68,6 +70,7 @@ impl Webrtc {
             datachannels: Datachannels::new(),
             mapping: Mapping::new(),
             stats: PeerStatsState::default(),
+            disconnect_requested: false,
         }
     }
 
@@ -139,6 +142,16 @@ impl Webrtc {
 
     pub fn disconnect(&mut self) {
         self.rtc.disconnect();
+    }
+
+    /// mark that disconnection was requested by the backend and disconnect the rtc session
+    pub fn request_disconnect(&mut self) {
+        self.disconnect_requested = true;
+        self.rtc.disconnect();
+    }
+
+    pub fn disconnect_requested(&self) -> bool {
+        self.disconnect_requested
     }
 
     pub fn is_alive(&self) -> bool {
