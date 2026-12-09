@@ -209,38 +209,66 @@ export type PermissionOverwriteType =
 export type NotifsRoom = components["schemas"]["NotifsRoom"];
 
 export type RedexId = string;
-export type RedexVerId = string;
+export type DeployId = string;
 export type EvalId = string;
 export type Redex = components["schemas"]["Redex"];
+export type Deploy = components["schemas"]["Deploy"];
+export type DeployCreate = components["schemas"]["DeployCreate"];
+export type RedexStatus = components["schemas"]["RedexStatus"];
+export type RedexFormat = components["schemas"]["RedexFormat"];
+export type RedexCreate = components["schemas"]["RedexCreate"];
+export type RedexUpdate = components["schemas"]["RedexUpdate"];
 export type EvalInputSummary = components["schemas"]["EvalInputSummary"];
 export type EvalCreateManual = components["schemas"]["EvalCreateManual"];
 export type EvalLogEntry = components["schemas"]["EvalLogEntry"];
-
-export type RedexStatus = "Creating" | "Active" | "Borked" | "Deleted";
-
-export type RedexVersion = components["schemas"]["RedexVersion"];
-export type RedexLocation = components["schemas"]["RedexLocation"];
-export type RedexFormat = "Javascript" | "Webassembly";
-export type RedexVersionStatus = "Processing" | "Ready" | "Error";
-
-export type RedexCreate = {
-	format: RedexFormat;
-	location: RedexLocation;
-};
-
 export type Eval = components["schemas"]["Eval"];
 export type EvalStatus = components["schemas"]["EvalStatus"];
 
-export type ScriptSubscribe = {
-	type: "ScriptSubscribe";
-	channel_id: string;
-	script_id: RedexId;
-};
+export type DispatchRedex =
+	| { type: "RedexCreate"; redex: Redex }
+	| { type: "RedexUpdate"; redex: Redex }
+	| { type: "RedexDelete"; channel_id: string; redex_id: RedexId }
+	| {
+			type: "DeployCreate";
+			channel_id: string;
+			redex_id: RedexId;
+			deploy: Deploy;
+	  }
+	| {
+			type: "DeployUpdate";
+			channel_id: string;
+			redex_id: RedexId;
+			deploy: Deploy;
+	  }
+	| {
+			type: "DeployDelete";
+			channel_id: string;
+			redex_id: RedexId;
+			deploy_id: DeployId;
+	  }
+	| {
+			type: "EvalCreate";
+			channel_id: string;
+			redex_id: RedexId;
+			eval: Eval;
+	  }
+	| {
+			type: "EvalUpdate";
+			channel_id: string;
+			redex_id: RedexId;
+			eval: Eval;
+	  };
+
+export type RedexStreamEvent =
+	| { op: "Subscribed" }
+	| { op: "EvalCreate"; eval: Eval }
+	| { op: "EvalUpdate"; eval: Eval }
+	| { op: "LogCreate"; eval_id: EvalId; entry: EvalLogEntry };
 
 export type ScriptSync =
 	| { type: "ScriptCreate"; script: Redex }
 	| { type: "ScriptUpdate"; script: Redex }
-	| { type: "ScriptDelete"; script_id: RedexId; channel_id: string }
+	| { type: "ScriptDelete"; redex_id: RedexId; channel_id: string }
 	| { type: "ScriptRunCreate"; run: Eval; channel_id: string }
 	| { type: "ScriptRunUpdate"; run: Eval; channel_id: string }
 	| {
@@ -248,9 +276,8 @@ export type ScriptSync =
 			entry: EvalLogEntry;
 			channel_id: string;
 			run_id: string;
-	  };
-
-export type RedexContentUpdate = components["schemas"]["RedexContentUpdate"];
+	  }
+	| DispatchRedex;
 
 export type RoomAnalyticsChannel = components["schemas"]["AnalyticsChannel"];
 export type RoomAnalyticsInvites = components["schemas"]["AnalyticsInvites"];

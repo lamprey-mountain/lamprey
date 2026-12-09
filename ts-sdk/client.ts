@@ -68,6 +68,8 @@ export type Client = {
 	subscribeDocument?: (options: DocumentOptions) => Stream;
 	subscribeChannel?: (options: SubscribeChannelOptions) => Stream;
 	subscribeRoom?: (options: SubscribeRoomOptions) => Stream;
+	subscribeRepo?: (options: SubscribeRepoOptions) => Stream;
+	subscribeRedex?: (options: SubscribeRedexOptions) => Stream;
 };
 
 type Resume = {
@@ -312,6 +314,8 @@ export function createClient(opts: ClientOptions): Client {
 		subscribeChannel: (options) =>
 			requireWebtransport().subscribeChannel(options),
 		subscribeRoom: (options) => requireWebtransport().subscribeRoom(options),
+		subscribeRepo: (options) => requireWebtransport().subscribeRepo(options),
+		subscribeRedex: (options) => requireWebtransport().subscribeRedex(options),
 	};
 }
 
@@ -520,6 +524,8 @@ export type WebtransportClient = Client & {
 	subscribeDocument(options: DocumentOptions): Stream;
 	subscribeChannel(options: SubscribeChannelOptions): Stream;
 	subscribeRoom(options: SubscribeRoomOptions): Stream;
+	subscribeRepo(options: SubscribeRepoOptions): Stream;
+	subscribeRedex(options: SubscribeRedexOptions): Stream;
 };
 
 export type DocumentOptions = StreamOptions & {
@@ -533,6 +539,14 @@ export type SubscribeChannelOptions = StreamOptions & {
 
 export type SubscribeRoomOptions = StreamOptions & {
 	room_id: string;
+};
+
+export type SubscribeRepoOptions = StreamOptions & {
+	repo_id: string;
+};
+
+export type SubscribeRedexOptions = StreamOptions & {
+	redex_id: string;
 };
 
 export type StreamOptions = {
@@ -953,6 +967,28 @@ export function createWebtransportClient(
 				type: "RoomSubscribe",
 				room_id: options.room_id,
 			});
+
+			return stream;
+		},
+
+		subscribeRepo(options: SubscribeRepoOptions): Stream {
+			const stream = subscribe(options);
+
+			stream.send({
+				type: "RepoSubscribe",
+				repo_id: options.repo_id,
+			} as unknown as MessageClient);
+
+			return stream;
+		},
+
+		subscribeRedex(options: SubscribeRedexOptions): Stream {
+			const stream = subscribe(options);
+
+			stream.send({
+				type: "RedexSubscribe",
+				redex_id: options.redex_id,
+			} as unknown as MessageClient);
 
 			return stream;
 		},
