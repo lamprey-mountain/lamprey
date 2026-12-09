@@ -50,6 +50,8 @@ pub struct Inbound {
     pub publisher: PeerSlot,
     pub metadata: TrackMetadata2,
     pub state: TrackState,
+    /// selected simulcast layer rid when the publisher sends simulcast without layer switching
+    pub active_rid: Option<SRid>,
 }
 
 /// info about a track that the sfu is forwarding to a peer

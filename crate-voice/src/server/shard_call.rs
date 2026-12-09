@@ -16,7 +16,7 @@ use crate::{
 use common::{
     v1::types::voice::{
         MediaKind, TrackAnnouncement, TrackId, TrackKey, TrackMapping,
-        datachannel::{Datagram, SpeakingDatagram},
+        datachannel::{Datagram, SpeakingDatagram, SpeakingFlags},
         internal::SfuVoiceState,
         messages::{SignallingCommand, SignallingEvent},
     },
@@ -215,7 +215,24 @@ impl ShardCall {
                                 continue;
                             }
 
-                            incoming_mids.insert(mid);
+                            // verify mid exists in negotiated SDP, receives media from the client, and matches kind
+                            let valid_media = self.peers[peer].rtc().media(mid).is_some_and(|m| {
+                                matches!(m.direction(), SDirection::RecvOnly | SDirection::SendRecv)
+                                    && m.kind() == track.inner.kind.into()
+                            });
+                            if !valid_media {
+                                warn!(
+                                    ?peer,
+                                    ?mid,
+                                    kind = ?track.inner.kind,
+                                    "Ignoring client offer track without matching receiving SDP media"
+                                );
+                                continue;
+                            }
+
+                            if !incoming_mids.insert(mid) {
+                                continue;
+                            }
 
                             // check if we already have this inbound track
                             let existing_track_id = self.inbound.iter().find_map(|(id, t)| {
@@ -230,11 +247,29 @@ impl ShardCall {
                                 let t = &mut self.inbound[track_id];
                                 t.metadata = track.inner;
                                 t.state = TrackState::Open(mid);
+
+                                // close any existing outbound subscriptions no longer permitted by whisper
+                                let disallowed_outbound: Vec<OutboundSlot> = self
+                                    .outbound
+                                    .iter()
+                                    .filter(|(_, out)| {
+                                        out.source == track_id
+                                            && !self.can_receive_track(
+                                                out.subscriber,
+                                                &self.inbound[track_id],
+                                            )
+                                    })
+                                    .map(|(out_id, _)| out_id)
+                                    .collect();
+                                for out_id in disallowed_outbound {
+                                    self.cancel_outbound(out_id);
+                                }
                             } else {
                                 let track_id = self.inbound.insert(Inbound {
                                     publisher: peer,
                                     metadata: track.inner.clone(),
                                     state: TrackState::Open(mid),
+                                    active_rid: None,
                                 });
 
                                 self.peers[peer].mapping_mut().insert_inbound(mid, track_id);
@@ -279,7 +314,7 @@ impl ShardCall {
                             }
                         }
 
-                        // subscribe other peers to newly added implicit tracks
+                        // subscribe eligible peers to newly added implicit tracks
                         for track_id in implicit_tracks {
                             let target_peers: Vec<_> =
                                 self.peers.keys().filter(|&k| k != peer).collect();
@@ -288,17 +323,30 @@ impl ShardCall {
                             }
                         }
 
-                        // broadcast Tracks events to everyone in the channel when tracks changed
+                        // broadcast Tracks events to authorized peers in the channel when tracks changed
                         if !added_tracks.is_empty() || !removed_tracks.is_empty() {
-                            for peer_slot in self.peers.keys() {
-                                events.push((
-                                    peer_slot,
-                                    SignallingEvent::Tracks {
-                                        user_id: publisher_user_id,
-                                        added: added_tracks.clone(),
-                                        removed: removed_tracks.clone(),
-                                    },
-                                ));
+                            for (peer_slot, target_peer) in &self.peers {
+                                let target_user_id = target_peer.user_id();
+                                let peer_added: Vec<TrackAnnouncement> = added_tracks
+                                    .iter()
+                                    .filter(|t| {
+                                        peer_slot == peer
+                                            || t.inner.whisper.as_ref().is_none_or(|w| {
+                                                w.user_ids.contains(&target_user_id)
+                                            })
+                                    })
+                                    .cloned()
+                                    .collect();
+                                if !peer_added.is_empty() || !removed_tracks.is_empty() {
+                                    events.push((
+                                        peer_slot,
+                                        SignallingEvent::Tracks {
+                                            user_id: publisher_user_id,
+                                            added: peer_added,
+                                            removed: removed_tracks.clone(),
+                                        },
+                                    ));
+                                }
                             }
                         }
                     }
@@ -613,12 +661,25 @@ impl ShardCall {
         events
     }
 
+    /// whether `subscriber` is permitted to see and receive `inbound`
+    fn can_receive_track(&self, subscriber: PeerSlot, inbound: &Inbound) -> bool {
+        if inbound.publisher == subscriber {
+            return false;
+        }
+        let Some(whisper) = &inbound.metadata.whisper else {
+            return true;
+        };
+        self.peers
+            .get(subscriber)
+            .is_some_and(|p| whisper.user_ids.contains(&p.user_id()))
+    }
+
     /// ensure `subscriber` has an active outbound subscription for `source`
     fn subscribe_outbound(&mut self, subscriber: PeerSlot, source: InboundSlot) {
         let Some(inbound) = self.inbound.get(source) else {
             return;
         };
-        if inbound.publisher == subscriber {
+        if !self.can_receive_track(subscriber, inbound) {
             return;
         }
 
@@ -688,11 +749,11 @@ impl ShardCall {
             SEvent::Connected => {
                 debug!(channel_id = ?self.channel_id, "Peer connected");
 
-                // Broadcast tracks of other users to the newly connected peer
+                // Broadcast tracks of other users visible to the newly connected peer
                 let tracks_by_user: HashMap<UserId, Vec<TrackAnnouncement>> = self
                     .inbound
                     .iter()
-                    .filter(|(_, t)| t.publisher != peer_slot)
+                    .filter(|(_, t)| self.can_receive_track(peer_slot, t))
                     .fold(HashMap::new(), |mut acc, (track_id, t)| {
                         let user_id = self.peers[t.publisher].user_id();
                         acc.entry(user_id).or_default().push(TrackAnnouncement {
@@ -713,40 +774,42 @@ impl ShardCall {
                     ));
                 }
 
-                // Subscribe the new peer to other peers' implicit tracks (deduplicated)
+                // Subscribe the new peer to other peers' implicit tracks it is allowed to receive
                 let implicit_tracks: Vec<InboundSlot> = self
                     .inbound
                     .iter()
-                    .filter(|(_, t)| t.publisher != peer_slot && t.is_implicit())
+                    .filter(|(_, t)| self.can_receive_track(peer_slot, t) && t.is_implicit())
                     .map(|(track_id, _)| track_id)
                     .collect();
                 for track_id in implicit_tracks {
                     self.subscribe_outbound(peer_slot, track_id);
                 }
 
-                // Broadcast tracks of the newly connected peer to all other users if any exist
-                let my_tracks: Vec<TrackAnnouncement> = self
-                    .inbound
-                    .iter()
-                    .filter(|(_, t)| t.publisher == peer_slot)
-                    .map(|(track_id, t)| TrackAnnouncement {
-                        inner: t.metadata().clone(),
-                        id: TrackId(track_id.data().as_ffi()),
-                    })
-                    .collect();
-
-                if !my_tracks.is_empty() {
-                    for target_peer in self.peers.keys() {
-                        if target_peer != peer_slot {
-                            events.push((
-                                self.peer_user_id(target_peer),
-                                SignallingEvent::Tracks {
-                                    user_id: peer_user_id,
-                                    added: my_tracks.clone(),
-                                    removed: vec![],
-                                },
-                            ));
-                        }
+                // Broadcast tracks of the newly connected peer to authorized users if any exist
+                for target_peer in self.peers.keys() {
+                    if target_peer == peer_slot {
+                        continue;
+                    }
+                    let visible_tracks: Vec<TrackAnnouncement> = self
+                        .inbound
+                        .iter()
+                        .filter(|(_, t)| {
+                            t.publisher == peer_slot && self.can_receive_track(target_peer, t)
+                        })
+                        .map(|(track_id, t)| TrackAnnouncement {
+                            inner: t.metadata().clone(),
+                            id: TrackId(track_id.data().as_ffi()),
+                        })
+                        .collect();
+                    if !visible_tracks.is_empty() {
+                        events.push((
+                            self.peer_user_id(target_peer),
+                            SignallingEvent::Tracks {
+                                user_id: peer_user_id,
+                                added: visible_tracks,
+                                removed: vec![],
+                            },
+                        ));
                     }
                 }
             }
@@ -769,12 +832,23 @@ impl ShardCall {
                     return;
                 };
 
-                let (kind, key) = if let Some(inbound) = self.inbound.get(track_id) {
-                    (inbound.kind(), inbound.metadata.key.clone())
+                let (kind, key, rid_matches) = if let Some(inbound) = self.inbound.get_mut(track_id)
+                {
+                    let rid_ok = match media.rid {
+                        None => true,
+                        Some(rid) => {
+                            let active = *inbound.active_rid.get_or_insert(rid);
+                            active == rid
+                        }
+                    };
+                    (inbound.kind(), inbound.metadata.key.clone(), rid_ok)
                 } else {
                     trace!("no inbound");
                     return;
                 };
+                if !rid_matches {
+                    return;
+                }
 
                 // permission checks
                 let perms = peer.permissions();
@@ -787,10 +861,14 @@ impl ShardCall {
                     return;
                 }
 
-                // get open subscribers
+                // get open, authorized subscribers
                 let mut subscriber_peers = Vec::new();
+                let inbound = &self.inbound[track_id];
                 for (outbound_id, outbound) in self.outbound.iter() {
-                    if outbound.source == track_id && outbound.state.is_open() {
+                    if outbound.source == track_id
+                        && outbound.state.is_open()
+                        && self.can_receive_track(outbound.subscriber, inbound)
+                    {
                         subscriber_peers.push((outbound.subscriber, outbound_id));
                     }
                 }
@@ -831,14 +909,11 @@ impl ShardCall {
                     return;
                 };
                 let publisher_id = inbound.publisher;
+                let rid = keyframe_request.rid.map(Into::into).or(inbound.active_rid);
 
                 let sent = if let Some(publisher) = self.peers.get_mut(publisher_id) {
                     matches!(
-                        publisher.request_keyframe(
-                            inbound_track_id,
-                            keyframe_request.rid.map(Into::into),
-                            keyframe_request.kind,
-                        ),
+                        publisher.request_keyframe(inbound_track_id, rid, keyframe_request.kind),
                         Ok(true)
                     )
                 } else {
@@ -879,7 +954,7 @@ impl ShardCall {
 
                 // speaking data
                 if self.peers[peer_slot].datachannels().speaking() == Some(data.id) {
-                    let Ok(speaking) = SpeakingDatagram::decode(&mut &data.data[..]) else {
+                    let Ok(mut speaking) = SpeakingDatagram::decode(&mut &data.data[..]) else {
                         return;
                     };
 
@@ -903,31 +978,43 @@ impl ShardCall {
                         return;
                     }
 
+                    // strip speaking flags the publisher is not authorized to set
+                    if !self.peers[peer_slot].voice_state().can_use_priority() {
+                        speaking.flags.remove(SpeakingFlags::PRIORITY);
+                    }
+                    speaking.flags.remove(SpeakingFlags::BROADCAST);
+
                     let mut buf = Vec::with_capacity(9);
                     speaking.encode(&mut buf);
 
-                    let mut to_unpause = Vec::new();
-                    // broadcast to other peers
-                    // PERF: O(n) iteration over every outbound track. maybe i should add back the old Router struct?
-                    for (_, outbound) in &self.outbound {
-                        if outbound.source != track_id || !outbound.state.is_open() {
-                            continue;
-                        }
+                    let track_kind = track.kind();
+                    let subscribers: Vec<PeerSlot> = self
+                        .outbound
+                        .values()
+                        .filter(|outbound| {
+                            outbound.source == track_id
+                                && outbound.state.is_open()
+                                && self.can_receive_track(outbound.subscriber, track)
+                        })
+                        .map(|outbound| outbound.subscriber)
+                        .collect();
 
-                        let Some(target_peer) = self.peers.get_mut(outbound.subscriber) else {
+                    let mut to_unpause = Vec::new();
+                    for sub in subscribers {
+                        let Some(target_peer) = self.peers.get_mut(sub) else {
                             continue;
                         };
                         let target_perms = target_peer.permissions();
 
                         // if target is deafened and track is audio, skip writing speaking indicator
-                        if track.kind() == MediaKind::Audio && target_perms.deaf {
+                        if track_kind == MediaKind::Audio && target_perms.deaf {
                             continue;
                         }
 
                         if let Some(chan) = target_peer.datachannels().speaking() {
                             if let Some(mut c) = target_peer.rtc_mut().channel(chan) {
                                 if c.write(true, &buf).is_ok() {
-                                    to_unpause.push(outbound.subscriber);
+                                    to_unpause.push(sub);
                                 }
                             }
                         }
@@ -1834,5 +1921,126 @@ mod tests {
             .find(|o| o.subscriber == peer_b)
             .unwrap();
         assert!(out_b.state.is_open());
+    }
+
+    #[test]
+    fn offer_rejects_bogus_or_kind_mismatched_tracks_and_enforces_whisper() {
+        use common::v1::types::voice::{Mid, TrackWhisper};
+
+        let mut call = ShardCall::new(ChannelId::new(), None);
+        let user_a = UserId::new();
+        let user_b = UserId::new();
+        let user_c = UserId::new();
+        let peer_a = call.create_peer(test_voice_state(user_a), test_sfu_rtc());
+        let peer_b = call.create_peer(test_voice_state(user_b), test_sfu_rtc());
+        let peer_c = call.create_peer(test_voice_state(user_c), test_sfu_rtc());
+
+        let mut client_a = test_client_rtc();
+        let (offer_a, mid_a, _pending_a) = make_client_offer_with_audio(&mut client_a);
+
+        // Offer contains:
+        // 1. A nonexistent mid "bogus"
+        // 2. The real audio mid declared as Video (kind mismatch)
+        // 3. The real audio mid declared properly as Audio whispered only to user_b
+        let ev = call.handle_signalling(
+            peer_a,
+            SignallingCommand::Offer {
+                sdp: offer_a,
+                tracks: vec![
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Audio,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: Mid::new("bogus"),
+                    },
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Video,
+                            key: TrackKey::User,
+                            whisper: None,
+                        },
+                        mid: mid_a.into(),
+                    },
+                    TrackCreate {
+                        inner: TrackMetadata {
+                            kind: MediaKind::Audio,
+                            key: TrackKey::User,
+                            whisper: Some(TrackWhisper {
+                                user_ids: vec![user_b],
+                            }),
+                        },
+                        mid: mid_a.into(),
+                    },
+                ],
+            },
+        );
+
+        // Only the 1 valid whispered audio track should exist
+        assert_eq!(call.inbound.len(), 1);
+        let track_id = TrackId(call.inbound.keys().next().unwrap().data().as_ffi());
+
+        // Publisher (peer_a) and whisper target (peer_b) get the announcement; peer_c does NOT
+        assert!(ev.iter().any(|(p, e)| *p == peer_a && matches!(e, SignallingEvent::Tracks { added, .. } if added.len() == 1)));
+        assert!(ev.iter().any(|(p, e)| *p == peer_b && matches!(e, SignallingEvent::Tracks { added, .. } if added.len() == 1)));
+        assert!(!ev.iter().any(|(p, e)| *p == peer_c && matches!(e, SignallingEvent::Tracks { .. })));
+
+        // Only peer_b should be implicitly subscribed; peer_c trying to Subscribe must be ignored
+        assert_eq!(call.outbound.values().filter(|o| o.subscriber == peer_b).count(), 1);
+        assert_eq!(call.outbound.values().filter(|o| o.subscriber == peer_c).count(), 0);
+
+        call.handle_signalling(
+            peer_c,
+            SignallingCommand::Subscribe(SubscriptionUpdate {
+                add: vec![track_id],
+                remove: vec![],
+            }),
+        );
+        assert_eq!(call.outbound.values().filter(|o| o.subscriber == peer_c).count(), 0);
+    }
+
+    #[test]
+    fn voice_state_update_cannot_bypass_suppress_or_drop_video_permission() {
+        use common::v1::types::voice::VoiceStateUpdate;
+
+        let channel_id = ChannelId::new();
+        let mut call = ShardCall::new(channel_id, None);
+
+        // Suppressed peer without Video permission
+        let mut suppressed_state = test_voice_state(UserId::new());
+        suppressed_state.flags = SfuVoiceFlags::Suppress;
+        let peer_suppressed = call.create_peer(suppressed_state, test_sfu_rtc());
+
+        call.handle_signalling(
+            peer_suppressed,
+            SignallingCommand::VoiceState {
+                state: VoiceStateUpdate {
+                    channel_id,
+                    self_deaf: false,
+                    self_mute: false,
+                    self_video: true,
+                    screenshare: None,
+                },
+            },
+        );
+        assert!(!call.peers[peer_suppressed].permissions().video);
+        assert!(!call.peers[peer_suppressed].permissions().audio);
+
+        // Permitted peer with camera off (self_video: false) must still be allowed to screenshare
+        let peer_permitted = call.create_peer(test_voice_state(UserId::new()), test_sfu_rtc());
+        call.handle_signalling(
+            peer_permitted,
+            SignallingCommand::VoiceState {
+                state: VoiceStateUpdate {
+                    channel_id,
+                    self_deaf: false,
+                    self_mute: false,
+                    self_video: false,
+                    screenshare: None,
+                },
+            },
+        );
+        assert!(call.peers[peer_permitted].permissions().video);
     }
 }

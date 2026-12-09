@@ -23,13 +23,14 @@ impl Datachannels {
     pub fn handle(&mut self, event: &SEvent, rtc: &mut Rtc) {
         match event {
             SEvent::ChannelOpen(channel_id, _label) => {
-                let chan = rtc.channel(*channel_id).expect("guaranteed to exist");
-                let config = chan
-                    .config()
-                    .expect("guaranteed to exist when ChannelOpen is emitted");
-                match config.protocol.as_str() {
-                    "speaking" => self.speaking = Some(*channel_id),
-                    _ => {}
+                let Some(chan) = rtc.channel(*channel_id) else {
+                    return;
+                };
+                let Some(config) = chan.config() else {
+                    return;
+                };
+                if config.protocol == "speaking" {
+                    self.speaking = Some(*channel_id);
                 }
             }
             SEvent::ChannelClose(channel_id) => {
