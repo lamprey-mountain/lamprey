@@ -13,6 +13,15 @@ use str0m::{
     stats::{MediaEgressStats, MediaIngressStats, PeerStats},
 };
 
+/// process-wide metrics registry and observable instruments
+#[derive(Default)]
+pub struct VoiceMetrics {
+    shards: Mutex<Vec<Arc<ShardMetrics>>>,
+    /// monotonic counter totals folded in from exited shards
+    retired: ShardMetrics,
+    active_shards: AtomicU64,
+}
+
 /// aggregate, lock-free counters for one shard
 #[derive(Default)]
 pub struct ShardMetrics {
@@ -35,56 +44,22 @@ pub struct ShardMetrics {
     udp_send_errors: AtomicU64,
 }
 
-impl ShardMetrics {
-    pub fn peer_created(&self) {
-        self.peers.fetch_add(1, Relaxed);
-    }
-
-    pub fn peer_removed(&self, bwe_tx: u64) {
-        self.peers.fetch_sub(1, Relaxed);
-        if bwe_tx > 0 {
-            self.bwe_tx_bps.fetch_sub(bwe_tx, Relaxed);
-        }
-    }
-
-    pub fn call_created(&self) {
-        self.calls.fetch_add(1, Relaxed);
-    }
-
-    pub fn udp_send_error(&self) {
-        self.udp_send_errors.fetch_add(1, Relaxed);
-    }
-
-    fn update_bwe(&self, old: u64, new: u64) {
-        if new >= old {
-            self.bwe_tx_bps.fetch_add(new - old, Relaxed);
-        } else {
-            self.bwe_tx_bps.fetch_sub(old - new, Relaxed);
-        }
-    }
-
-    fn observe_rtt(&self, rtt: Duration) {
-        self.rtt_us_sum.fetch_add(rtt.as_micros() as u64, Relaxed);
-        self.rtt_count.fetch_add(1, Relaxed);
-    }
-
-    fn observe_loss(&self, loss: f32) {
-        let ppm = (loss.clamp(0.0, 1.0) * 1_000_000.0) as u64;
-        self.loss_ppm_sum.fetch_add(ppm, Relaxed);
-        self.loss_count.fetch_add(1, Relaxed);
-    }
-
-    fn observe_jitter(&self, jitter: u32) {
-        self.jitter_sum.fetch_add(u64::from(jitter), Relaxed);
-        self.jitter_count.fetch_add(1, Relaxed);
-    }
+/// per-peer cumulative counters used to derive deltas for shard metrics
+#[derive(Default)]
+pub struct PeerStatsState {
+    bytes_rx: u64,
+    bytes_tx: u64,
+    bwe_tx: u64,
+    ingress: HashMap<(Mid, Option<Rid>), MediaCounters>,
+    egress: HashMap<(Mid, Option<Rid>), MediaCounters>,
 }
 
-/// process-wide metrics registry and observable instruments
 #[derive(Default)]
-pub struct VoiceMetrics {
-    shards: Mutex<Vec<Arc<ShardMetrics>>>,
-    active_shards: AtomicU64,
+struct MediaCounters {
+    packets: u64,
+    nacks: u64,
+    plis: u64,
+    firs: u64,
 }
 
 impl VoiceMetrics {
@@ -96,6 +71,40 @@ impl VoiceMetrics {
         let metrics = Arc::new(ShardMetrics::default());
         self.lock_shards().push(Arc::clone(&metrics));
         metrics
+    }
+
+    /// remove an exited shard from live gauges while folding its monotonic counters into `retired`
+    pub fn unregister_shard(&self, shard: &Arc<ShardMetrics>) {
+        let mut shards = self.lock_shards();
+        let Some(pos) = shards.iter().position(|s| Arc::ptr_eq(s, shard)) else {
+            return;
+        };
+        let removed = shards.swap_remove(pos);
+
+        self.retired
+            .bytes_rx
+            .fetch_add(removed.bytes_rx.load(Relaxed), Relaxed);
+        self.retired
+            .bytes_tx
+            .fetch_add(removed.bytes_tx.load(Relaxed), Relaxed);
+        self.retired
+            .packets_rx
+            .fetch_add(removed.packets_rx.load(Relaxed), Relaxed);
+        self.retired
+            .packets_tx
+            .fetch_add(removed.packets_tx.load(Relaxed), Relaxed);
+        self.retired
+            .nacks
+            .fetch_add(removed.nacks.load(Relaxed), Relaxed);
+        self.retired
+            .plis
+            .fetch_add(removed.plis.load(Relaxed), Relaxed);
+        self.retired
+            .firs
+            .fetch_add(removed.firs.load(Relaxed), Relaxed);
+        self.retired
+            .udp_send_errors
+            .fetch_add(removed.udp_send_errors.load(Relaxed), Relaxed);
     }
 
     pub fn shard_started(&self) {
@@ -123,7 +132,7 @@ impl VoiceMetrics {
             .u64_observable_gauge("voice.calls.active")
             .with_description("Number of active voice calls")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.calls.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_live(|s| s.calls.load(Relaxed)), &[]);
             })
             .build();
 
@@ -132,7 +141,7 @@ impl VoiceMetrics {
             .u64_observable_gauge("voice.peers.active")
             .with_description("Number of active voice peers")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.peers.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_live(|s| s.peers.load(Relaxed)), &[]);
             })
             .build();
 
@@ -141,7 +150,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.bytes_rx_total")
             .with_description("Media bytes received")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.bytes_rx.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.bytes_rx.load(Relaxed)), &[]);
             })
             .build();
 
@@ -150,7 +159,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.bytes_tx_total")
             .with_description("Media bytes transmitted")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.bytes_tx.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.bytes_tx.load(Relaxed)), &[]);
             })
             .build();
 
@@ -159,7 +168,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.packets_rx_total")
             .with_description("RTP packets received")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.packets_rx.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.packets_rx.load(Relaxed)), &[]);
             })
             .build();
 
@@ -168,7 +177,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.packets_tx_total")
             .with_description("RTP packets transmitted")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.packets_tx.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.packets_tx.load(Relaxed)), &[]);
             })
             .build();
 
@@ -177,7 +186,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.nacks_total")
             .with_description("NACKs sent or received")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.nacks.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.nacks.load(Relaxed)), &[]);
             })
             .build();
 
@@ -186,7 +195,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.plis_total")
             .with_description("PLIs sent or received")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.plis.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.plis.load(Relaxed)), &[]);
             })
             .build();
 
@@ -195,7 +204,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.rtp.firs_total")
             .with_description("FIRs sent or received")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.firs.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.firs.load(Relaxed)), &[]);
             })
             .build();
 
@@ -204,7 +213,7 @@ impl VoiceMetrics {
             .u64_observable_counter("voice.udp.send_errors_total")
             .with_description("UDP send errors")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.udp_send_errors.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_total(|s| s.udp_send_errors.load(Relaxed)), &[]);
             })
             .build();
 
@@ -213,7 +222,7 @@ impl VoiceMetrics {
             .u64_observable_gauge("voice.bwe_tx_bps")
             .with_description("Estimated egress bandwidth in bits per second")
             .with_callback(move |observer| {
-                observer.observe(metrics.sum(|s| s.bwe_tx_bps.load(Relaxed)), &[]);
+                observer.observe(metrics.sum_live(|s| s.bwe_tx_bps.load(Relaxed)), &[]);
             })
             .build();
 
@@ -263,8 +272,13 @@ impl VoiceMetrics {
         self.shards.lock().unwrap_or_else(|err| err.into_inner())
     }
 
-    fn sum(&self, value: impl Fn(&ShardMetrics) -> u64) -> u64 {
+    fn sum_live(&self, value: impl Fn(&ShardMetrics) -> u64) -> u64 {
         self.lock_shards().iter().map(|s| value(s)).sum()
+    }
+
+    fn sum_total(&self, value: impl Fn(&ShardMetrics) -> u64) -> u64 {
+        let shards = self.lock_shards();
+        value(&self.retired) + shards.iter().map(|s| value(s)).sum::<u64>()
     }
 
     fn mean(
@@ -283,22 +297,56 @@ impl VoiceMetrics {
     }
 }
 
-/// per-peer cumulative counters used to derive deltas for shard metrics
-#[derive(Default)]
-pub struct PeerStatsState {
-    bytes_rx: u64,
-    bytes_tx: u64,
-    bwe_tx: u64,
-    ingress: HashMap<(Mid, Option<Rid>), MediaCounters>,
-    egress: HashMap<(Mid, Option<Rid>), MediaCounters>,
-}
+impl ShardMetrics {
+    pub fn peer_created(&self) {
+        self.peers.fetch_add(1, Relaxed);
+    }
 
-#[derive(Default)]
-struct MediaCounters {
-    packets: u64,
-    nacks: u64,
-    plis: u64,
-    firs: u64,
+    pub fn peer_removed(&self, bwe_tx: u64) {
+        self.peers.fetch_sub(1, Relaxed);
+        if bwe_tx > 0 {
+            self.bwe_tx_bps.fetch_sub(bwe_tx, Relaxed);
+        }
+    }
+
+    pub fn call_created(&self) {
+        self.calls.fetch_add(1, Relaxed);
+    }
+
+    pub fn call_removed(&self) {
+        self.calls.fetch_sub(1, Relaxed);
+    }
+
+    pub fn udp_send_error(&self) {
+        self.udp_send_errors.fetch_add(1, Relaxed);
+    }
+
+    fn update_bwe(&self, old: u64, new: u64) {
+        if new >= old {
+            self.bwe_tx_bps.fetch_add(new - old, Relaxed);
+        } else {
+            self.bwe_tx_bps.fetch_sub(old - new, Relaxed);
+        }
+    }
+
+    fn observe_rtt(&self, rtt: Duration) {
+        self.rtt_us_sum.fetch_add(rtt.as_micros() as u64, Relaxed);
+        self.rtt_count.fetch_add(1, Relaxed);
+    }
+
+    fn observe_loss(&self, loss: f32) {
+        if !loss.is_finite() {
+            return;
+        }
+        let ppm = (loss.clamp(0.0, 1.0) * 1_000_000.0) as u64;
+        self.loss_ppm_sum.fetch_add(ppm, Relaxed);
+        self.loss_count.fetch_add(1, Relaxed);
+    }
+
+    fn observe_jitter(&self, jitter: u32) {
+        self.jitter_sum.fetch_add(u64::from(jitter), Relaxed);
+        self.jitter_count.fetch_add(1, Relaxed);
+    }
 }
 
 impl PeerStatsState {
@@ -422,5 +470,39 @@ mod tests {
 
         assert_eq!(metrics.peers.load(Relaxed), 0);
         assert_eq!(metrics.bwe_tx_bps.load(Relaxed), 0);
+    }
+
+    #[test]
+    fn unregister_shard_clears_gauges_and_retains_monotonic_counters() {
+        let voice = VoiceMetrics::new();
+        let shard = voice.register_shard();
+        shard.call_created();
+        shard.peer_created();
+        shard.update_bwe(0, 2500);
+        shard.bytes_rx.fetch_add(1234, Relaxed);
+        shard.udp_send_error();
+
+        assert_eq!(voice.sum_live(|s| s.calls.load(Relaxed)), 1);
+        assert_eq!(voice.sum_live(|s| s.peers.load(Relaxed)), 1);
+        assert_eq!(voice.sum_live(|s| s.bwe_tx_bps.load(Relaxed)), 2500);
+        assert_eq!(voice.sum_total(|s| s.bytes_rx.load(Relaxed)), 1234);
+
+        voice.unregister_shard(&shard);
+
+        assert_eq!(voice.lock_shards().len(), 0);
+        assert_eq!(voice.sum_live(|s| s.calls.load(Relaxed)), 0);
+        assert_eq!(voice.sum_live(|s| s.peers.load(Relaxed)), 0);
+        assert_eq!(voice.sum_live(|s| s.bwe_tx_bps.load(Relaxed)), 0);
+        assert_eq!(voice.sum_total(|s| s.bytes_rx.load(Relaxed)), 1234);
+        assert_eq!(voice.sum_total(|s| s.udp_send_errors.load(Relaxed)), 1);
+    }
+
+    #[test]
+    fn call_removed_decrements_active_calls() {
+        let metrics = ShardMetrics::default();
+        metrics.call_created();
+        metrics.call_created();
+        metrics.call_removed();
+        assert_eq!(metrics.calls.load(Relaxed), 1);
     }
 }
