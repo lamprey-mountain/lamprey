@@ -6,7 +6,7 @@ use crate::v1::types::error::SyncErrorCode;
 
 use crate::v1::types::interactions::{Interaction, InteractionErrorCode};
 use crate::v1::types::message::flume::FlumeDeltaCanonical;
-use crate::v1::types::redex::{Eval, EvalLogEntry, Redex, RedexVersion};
+use crate::v1::types::redex::{Eval, EvalLogEntry, Redex};
 use crate::v1::types::voice::messages::{SignallingCommand, SignallingEvent};
 use crate::v1::types::{
     ApplicationId, AuditLogEntry, AutomodRuleId, CalendarEventId, ConnectionId, InviteTargetId,
@@ -19,7 +19,7 @@ use crate::v1::types::{
     voice::Call,
     webhook::Webhook,
 };
-use crate::v1::types::{ChannelReorderItem, EvalId, InteractionId, Message, RedexId, RedexVerId};
+use crate::v1::types::{ChannelReorderItem, EvalId, InteractionId, Message, RedexId};
 use crate::v2::types::media::Media;
 
 use super::{
@@ -981,25 +981,6 @@ pub enum MessageSync {
     ScriptDelete {
         channel_id: ChannelId,
         redex_id: RedexId,
-    },
-
-    ScriptVersionCreate {
-        channel_id: ChannelId,
-        redex_id: RedexId,
-        version: RedexVersion,
-    },
-
-    // eg. when a script's inputs are done being processed
-    ScriptVersionUpdate {
-        channel_id: ChannelId,
-        redex_id: RedexId,
-        version: RedexVersion,
-    },
-
-    ScriptVersionDelete {
-        channel_id: ChannelId,
-        redex_id: RedexId,
-        version_id: RedexVerId,
     },
 
     ScriptRunCreate {

@@ -73,6 +73,33 @@ pub enum EvalLogLevel {
     Error,
 }
 
+impl From<EvalLogLevel> for i16 {
+    fn from(level: EvalLogLevel) -> Self {
+        match level {
+            EvalLogLevel::Trace => 0,
+            EvalLogLevel::Debug => 1,
+            EvalLogLevel::Info => 2,
+            EvalLogLevel::Warning => 3,
+            EvalLogLevel::Error => 4,
+        }
+    }
+}
+
+impl TryFrom<i16> for EvalLogLevel {
+    type Error = i16;
+
+    fn try_from(value: i16) -> Result<Self, i16> {
+        match value {
+            0 => Ok(EvalLogLevel::Trace),
+            1 => Ok(EvalLogLevel::Debug),
+            2 => Ok(EvalLogLevel::Info),
+            3 => Ok(EvalLogLevel::Warning),
+            4 => Ok(EvalLogLevel::Error),
+            _ => Err(value),
+        }
+    }
+}
+
 // TODO: metrics, traces
 // /// a trace span from a script run
 // #[derive(Debug, Clone)]

@@ -55,6 +55,8 @@ impl ErrorCode {
             ErrorCode::UnknownSfu => StatusCode::NOT_FOUND,
             ErrorCode::UnknownDm => StatusCode::NOT_FOUND,
             ErrorCode::UnknownRedex => StatusCode::NOT_FOUND,
+            ErrorCode::UnknownDeploy => StatusCode::NOT_FOUND,
+            ErrorCode::RedexNotDeployed => StatusCode::CONFLICT,
             ErrorCode::Automod => StatusCode::FORBIDDEN,
             ErrorCode::MissingPermissions => StatusCode::FORBIDDEN,
             ErrorCode::CannotActOnBehalfOfOthers => StatusCode::FORBIDDEN,
