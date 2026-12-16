@@ -240,7 +240,7 @@ pub mod redex_deploy_get {
     response(NO_CONTENT, description = "Delete deploy success"),
 )]
 pub mod redex_deploy_delete {
-    use crate::v1::types::{DeployId, RedexId};
+    use crate::v1::types::{DeployId, RedexId, redex::DeployDeleteQuery};
 
     pub struct Request {
         #[path]
@@ -248,6 +248,9 @@ pub mod redex_deploy_delete {
 
         #[path]
         pub deploy_id: DeployId,
+
+        #[query]
+        pub query: DeployDeleteQuery,
     }
 
     pub struct Response {}

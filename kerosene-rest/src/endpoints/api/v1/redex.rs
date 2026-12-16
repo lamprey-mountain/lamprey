@@ -244,7 +244,7 @@ pub async fn deploy_delete(
 
     req.services()
         .redexes
-        .delete_deploy(body.redex_id, body.deploy_id)
+        .delete_deploy(body.redex_id, body.deploy_id, body.query.force)
         .await
         .map_err(map_doc_err)?;
 
@@ -525,11 +525,13 @@ fn build_trigger_response(run_async: bool, run: Eval) -> routes::redex_trigger::
 
 #[cfg(test)]
 mod tests {
-    use common::util::routes::Response as RouteResponse;
-    use common::v1::types::redex::{Eval, EvalInputSummary, EvalStatus};
+    use common::util::body::Body;
+    use common::util::routes::{Request as RouteRequest, Response as RouteResponse};
+    use common::v1::types::redex::{DeployDeleteQuery, Eval, EvalInputSummary, EvalStatus};
     use common::v1::types::util::Time;
     use common::v1::types::{DeployId, EvalId, RedexId, UserId};
-    use http::StatusCode;
+    use http::Request;
+    use http::{Method, StatusCode};
 
     use super::{build_trigger_response, routes};
 
@@ -570,5 +572,36 @@ mod tests {
         assert_eq!(async_decoded.status, StatusCode::ACCEPTED);
         assert_eq!(async_decoded.run.id, async_eval.id);
         assert!(matches!(async_decoded.run.status, EvalStatus::Creating));
+    }
+
+    #[tokio::test]
+    async fn deploy_delete_request_defaults_force_to_false_and_roundtrips_force_flag() {
+        let redex_id = RedexId::new();
+        let deploy_id = DeployId::new();
+
+        let default_http = Request::builder()
+            .method(Method::DELETE)
+            .uri(format!("/redex/{redex_id}/deploy/{deploy_id}"))
+            .body(Body::empty())
+            .unwrap();
+        let extracted_default = routes::redex_deploy_delete::Request::extract(default_http)
+            .await
+            .expect("omitted force query defaults cleanly");
+        assert_eq!(extracted_default.redex_id, redex_id);
+        assert_eq!(extracted_default.deploy_id, deploy_id);
+        assert!(!extracted_default.query.force);
+
+        let forced_req = routes::redex_deploy_delete::Request {
+            redex_id,
+            deploy_id,
+            query: DeployDeleteQuery { force: true },
+        };
+        let encoded_forced = forced_req.encode();
+        let extracted_forced = routes::redex_deploy_delete::Request::extract(encoded_forced)
+            .await
+            .expect("extract forced delete request");
+        assert_eq!(extracted_forced.redex_id, redex_id);
+        assert_eq!(extracted_forced.deploy_id, deploy_id);
+        assert!(extracted_forced.query.force);
     }
 }

@@ -16,7 +16,7 @@ use common::v1::types::{
 use dashmap::DashMap;
 use http::{Request, Response};
 use kerosene_core::config::Config;
-use kerosene_core::error::ErrorCode;
+use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_script::engine::{ExecutionEvent, ScriptExtracted};
 use lamprey_script::{
     Engine, Error as ScriptError, ExecutionHandle, Executor, Limits, RedexSnapshot,
@@ -155,6 +155,32 @@ impl EvalStore for MockEvalStore {
             && deploy.deleted_at.is_none()
         {
             deploy.deleted_at = Some(Time::now_utc());
+        }
+        Ok(())
+    }
+
+    async fn ensure_deploy_live(
+        &self,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        manual_trigger: bool,
+    ) -> Result<()> {
+        if let Some(redex) = self.redexes.lock().unwrap().get(&redex_id)
+            && redex.deleted_at.is_some()
+        {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::UnknownRedex,
+            )));
+        }
+        if let Some(deploy) = self.deploys.lock().unwrap().get(&(redex_id, deploy_id))
+            && deploy.deleted_at.is_some()
+        {
+            let code = if manual_trigger {
+                ErrorCode::RedexNotDeployed
+            } else {
+                ErrorCode::UnknownDeploy
+            };
+            return Err(Error::ApiError(ApiError::from_code(code)));
         }
         Ok(())
     }

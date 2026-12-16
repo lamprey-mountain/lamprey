@@ -153,10 +153,17 @@ export class RedexesService extends BaseService<Redex> {
 		return data;
 	}
 
-	async deleteDeploy(redex_id: string, deploy_id: string): Promise<void> {
+	async deleteDeploy(
+		redex_id: string,
+		deploy_id: string,
+		force?: boolean,
+	): Promise<void> {
 		await this.retryWithBackoff(() =>
 			this.client.http.DELETE("/api/v1/redex/{redex_id}/deploy/{deploy_id}", {
-				params: { path: { redex_id, deploy_id } },
+				params: {
+					path: { redex_id, deploy_id },
+					...(force !== undefined ? { query: { force } } : {}),
+				},
 			}),
 		);
 		this.removeDeploy(deploy_id, redex_id);
