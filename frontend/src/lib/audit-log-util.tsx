@@ -127,8 +127,8 @@ const AUDIT_LOG_TYPES = [
 	"TagDelete",
 	"RedexCreate",
 	"RedexDelete",
-	"RedexVersionCreate",
-	"RedexVersionDelete",
+	"RedexDeployCreate",
+	"RedexDeployDelete",
 ] as const satisfies readonly AuditLogType[];
 
 // compile-time guards: the sdk types and the translations must stay in sync
@@ -183,9 +183,9 @@ export function mergeAuditLogEntries(
 	for (const entry of entries) {
 		const lastMerged = merged[merged.length - 1];
 
-		// TODO: make each entry detail line for RedexVersionCreate say "created a new version"
+		// TODO: make each entry detail line for RedexDeployCreate say "created a new deploy"
 		const canMerge =
-			entry.type.endsWith("Update") || entry.type === "RedexVersionCreate";
+			entry.type.endsWith("Update") || entry.type === "RedexDeployCreate";
 
 		if (
 			canMerge &&

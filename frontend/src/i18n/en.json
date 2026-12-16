@@ -687,8 +687,8 @@
 		"TagDelete": "{{actor}} deleted a forum tag",
 		"RedexCreate": "{{actor}} created a redex",
 		"RedexDelete": "{{actor}} deleted a redex",
-		"RedexVersionCreate": "{{actor}} created a redex version",
-		"RedexVersionDelete": "{{actor}} deleted a redex version",
+		"RedexDeployCreate": "{{actor}} created a redex deploy",
+		"RedexDeployDelete": "{{actor}} deleted a redex deploy",
 		"changes": {
 			"in_channel": "in {{name}}",
 			"invite_deleted": "invite {{invite_code}} was deleted",

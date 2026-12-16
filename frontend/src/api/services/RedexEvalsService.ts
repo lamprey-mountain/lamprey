@@ -25,79 +25,60 @@ export class RedexEvalsService extends BaseService<Eval> {
 
 	protected override getCacheKey(id: string): string {
 		const parts = id.split(":");
-		return parts[2] ?? id;
+		return parts[1] ?? id;
 	}
 
 	async fetch(id: string): Promise<Eval> {
-		// id is expected to be "channel_id:redex_id:eval_id"
-		const [channel_id, redex_id, eval_id] = id.split(":");
-		if (!channel_id || !redex_id || !eval_id) {
-			throw new Error(
-				"Invalid run fetch ID, expected channel_id:redex_id:eval_id",
-			);
+		// id is expected to be "redex_id:eval_id"
+		const [redex_id, eval_id] = id.split(":");
+		if (!redex_id || !eval_id) {
+			throw new Error("Invalid run fetch ID, expected redex_id:eval_id");
 		}
 
 		return await this.retryWithBackoff(() =>
-			this.client.http.GET(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}",
-				{
-					params: { path: { channel_id, redex_id, eval_id } },
-				},
-			),
+			this.client.http.GET("/api/v1/redex/{redex_id}/eval/{eval_id}", {
+				params: { path: { redex_id, eval_id } },
+			}),
 		);
 	}
 
 	// PERF: don't refetch if we already have a list
-	async list(
-		channel_id: string,
-		redex_id: RedexId,
-	): Promise<PaginationResponse<Eval>> {
+	async list(redex_id: RedexId): Promise<PaginationResponse<Eval>> {
 		const data = await this.retryWithBackoff(() =>
-			this.client.http.GET(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/eval",
-				{
-					params: {
-						path: { channel_id, redex_id },
-						query: { limit: 32, dir: "b" },
-					},
+			this.client.http.GET("/api/v1/redex/{redex_id}/eval", {
+				params: {
+					path: { redex_id },
+					query: { limit: 32, dir: "b" },
 				},
-			),
+			}),
 		);
 		this.upsertBulk(data.items);
 		return data;
 	}
 
-	async ensureListed(channel_id: string, redex_id: RedexId): Promise<void> {
-		const key = `${channel_id}:${redex_id}`;
-		if (this._listed.has(key)) return;
+	async ensureListed(redex_id: RedexId): Promise<void> {
+		if (this._listed.has(redex_id)) return;
 
-		const pending = this._listPromises.get(key);
+		const pending = this._listPromises.get(redex_id);
 		if (pending) return pending;
 
-		const promise = this.list(channel_id, redex_id)
+		const promise = this.list(redex_id)
 			.then(() => {
-				this._listed.add(key);
+				this._listed.add(redex_id);
 			})
 			.finally(() => {
-				this._listPromises.delete(key);
+				this._listPromises.delete(redex_id);
 			});
-		this._listPromises.set(key, promise);
+		this._listPromises.set(redex_id, promise);
 		return promise;
 	}
 
-	async trigger(
-		channel_id: string,
-		redex_id: RedexId,
-		create: EvalCreateManual,
-	): Promise<Eval> {
+	async trigger(redex_id: RedexId, create: EvalCreateManual): Promise<Eval> {
 		const data = await this.retryWithBackoff(() =>
-			this.client.http.POST(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/trigger",
-				{
-					params: { path: { channel_id, redex_id } },
-					body: create,
-				},
-			),
+			this.client.http.POST("/api/v1/redex/{redex_id}/trigger", {
+				params: { path: { redex_id } },
+				body: create,
+			}),
 		);
 
 		// the run may finish before the trigger request resolves, so don't
@@ -116,18 +97,11 @@ export class RedexEvalsService extends BaseService<Eval> {
 		this._listPromises.clear();
 	}
 
-	async stop(
-		channel_id: string,
-		redex_id: RedexId,
-		eval_id: EvalId,
-	): Promise<void> {
+	async stop(redex_id: RedexId, eval_id: EvalId): Promise<void> {
 		await this.retryWithBackoff(() =>
-			this.client.http.POST(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/stop",
-				{
-					params: { path: { channel_id, redex_id, eval_id } },
-				},
-			),
+			this.client.http.POST("/api/v1/redex/{redex_id}/eval/{eval_id}/stop", {
+				params: { path: { redex_id, eval_id } },
+			}),
 		);
 	}
 }

@@ -26,12 +26,8 @@ export class RedexLogsService extends BaseService<EvalLogEntry> {
 		this.upsertBulk(items);
 	}
 
-	subscribe(channel_id: string, redex_id: RedexId) {
-		this.client.send({
-			type: "ScriptSubscribe",
-			channel_id,
-			script_id: redex_id,
-		});
+	appendLog(eval_id: string, entry: EvalLogEntry) {
+		this.processLogs(eval_id, [entry]);
 	}
 
 	async fetch(_id: string): Promise<EvalLogEntry> {
@@ -39,34 +35,26 @@ export class RedexLogsService extends BaseService<EvalLogEntry> {
 	}
 
 	async list(
-		channel_id: string,
 		redex_id: RedexId,
 		eval_id: EvalId,
 	): Promise<PaginationResponse<EvalLogEntry>> {
 		const data = await this.retryWithBackoff(() =>
-			this.client.http.GET(
-				"/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/log",
-				{
-					params: { path: { channel_id, redex_id, eval_id } },
-				},
-			),
+			this.client.http.GET("/api/v1/redex/{redex_id}/eval/{eval_id}/log", {
+				params: { path: { redex_id, eval_id } },
+			}),
 		);
 		this.processLogs(eval_id, data.items);
 		return data;
 	}
 
-	async ensureListed(
-		channel_id: string,
-		redex_id: RedexId,
-		eval_id: EvalId,
-	): Promise<void> {
-		const key = `${channel_id}:${redex_id}:${eval_id}`;
+	async ensureListed(redex_id: RedexId, eval_id: EvalId): Promise<void> {
+		const key = `${redex_id}:${eval_id}`;
 		if (this._listed.has(key)) return;
 
 		const pending = this._listPromises.get(key);
 		if (pending) return pending;
 
-		const promise = this.list(channel_id, redex_id, eval_id)
+		const promise = this.list(redex_id, eval_id)
 			.then(() => {
 				this._listed.add(key);
 			})
