@@ -18,7 +18,7 @@ use utoipa_axum::router::OpenApiRouter;
 
 use crate::{
     prelude::*,
-    routes::{self, util::script_http::script_http},
+    routes::{self, util::redex_http::redex_http},
     server::http::openapi::ApiDoc,
 };
 
@@ -66,7 +66,7 @@ pub fn create_router_api(globals: Globals) -> Router {
         );
 
     router
-        .layer(middleware::from_fn_with_state(globals.clone(), script_http))
+        .layer(middleware::from_fn_with_state(globals.clone(), redex_http))
         .layer(DefaultBodyLimit::max(1024 * 1024 * 16))
         .layer(util::cors())
         .layer(SetSensitiveHeadersLayer::new([header::AUTHORIZATION]))
@@ -147,7 +147,7 @@ pub fn create_router_media(globals: Globals) -> Router {
 /// create an axum router for redex http handlers
 pub fn create_router_redexes(globals: Globals) -> Router {
     Router::new()
-        .layer(middleware::from_fn_with_state(globals.clone(), script_http))
+        .layer(middleware::from_fn_with_state(globals.clone(), redex_http))
         .layer(DefaultBodyLimit::max(1024 * 1024 * 16))
         // .layer(util::cors())
         .layer(SetSensitiveHeadersLayer::new([header::AUTHORIZATION]))

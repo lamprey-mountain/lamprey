@@ -23,7 +23,7 @@ pub mod auth_old; // TODO: remove
 pub mod extract;
 pub mod headers;
 pub mod multipart;
-pub mod script_http;
+pub mod redex_http;
 pub mod signing;
 
 pub use audit::audit_log_middleware;
