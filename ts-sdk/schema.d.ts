@@ -19601,12 +19601,21 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RedexTrigger"];
+                "application/json": components["schemas"]["EvalCreateManual"];
             };
         };
         responses: {
-            /** @description Trigger redex success */
+            /** @description Redex eval finished */
             200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eval"];
+                };
+            };
+            /** @description Redex eval started in background */
+            202: {
                 headers: {
                     [name: string]: unknown;
                 };

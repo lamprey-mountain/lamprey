@@ -262,9 +262,12 @@ pub mod redex_deploy_delete {
     tags = ["redex"],
     scopes = [Full],
     permissions = [ChannelView],
-    response(CREATED, body = Eval, description = "Start redex eval success"),
+    response(OK, body = Eval, description = "Redex eval finished"),
+    response(ACCEPTED, body = Eval, description = "Redex eval started in background"),
 )]
 pub mod redex_trigger {
+    use http::StatusCode;
+
     use crate::v1::types::{
         RedexId,
         redex::{Eval, EvalCreateManual},
@@ -279,6 +282,9 @@ pub mod redex_trigger {
     }
 
     pub struct Response {
+        #[status]
+        pub status: StatusCode,
+
         #[json]
         pub run: Eval,
     }
