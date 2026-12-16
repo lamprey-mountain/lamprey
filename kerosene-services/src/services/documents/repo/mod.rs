@@ -23,8 +23,8 @@ use common::v2::types::sync::dispatch::repo::{
 };
 use lamprey_backend_core::types::permission::{CheckPermissions, Permissions2};
 use lamprey_backend_data_postgres::{
-    DbBookmarkCreate, DbChangeCreate, DbChangeFile, DbChangeFileContent, DbFileUpdate, DbRepoFile,
-    DbRepoFileContent,
+    Data, DbBookmarkCreate, DbChangeCreate, DbChangeFile, DbChangeFileContent, DbFileUpdate,
+    DbRepoFile, DbRepoFileContent,
 };
 use tokio::sync::broadcast;
 use validator::Validate;
@@ -142,6 +142,115 @@ impl ServiceDocuments {
         }
 
         Ok((repo, bookmark))
+    }
+
+    /// verify that `user_id` can view a specific immutable change (hiding changes only
+    /// reachable from other users' private bookmarks)
+    pub async fn authorize_change_read(
+        &self,
+        user_id: UserId,
+        repo_id: RepoId,
+        change_id: ChangeId,
+    ) -> Result<(Repo, Change)> {
+        let (repo, _) = self.authorize_repo_view(user_id, repo_id).await?;
+        let mut rd = self.globals.begin_read().await?;
+        let change = rd.change_get(repo_id, change_id).await?;
+        let visible = rd
+            .change_is_visible_to_user(repo_id, change_id, user_id)
+            .await?;
+        drop(rd);
+
+        if !visible {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::UnknownChange,
+            )));
+        }
+
+        Ok((repo, change))
+    }
+
+    /// pre-validate a batch of initial root files before starting a transaction
+    pub(crate) fn validate_initial_files(files: &[FileCreate]) -> Result<()> {
+        let mut seen = HashSet::with_capacity(files.len());
+        for file in files {
+            file.validate()?;
+            validate_file_name(&file.name)?;
+            if file.parent_id.is_some() {
+                return Err(Error::ApiError(ApiError::from_code(ErrorCode::UnknownFile)));
+            }
+            if !seen.insert(file.name.as_str()) {
+                return Err(Error::BadRequest(
+                    "a file with that name already exists in this folder".to_string(),
+                ));
+            }
+        }
+        Ok(())
+    }
+
+    /// seed initial files into a newly created `Files` repo inside the caller's transaction
+    pub(crate) async fn seed_initial_files_in_tx(
+        &self,
+        txn: &mut dyn Data,
+        user_id: UserId,
+        repo_id: RepoId,
+        bookmark_id: BookmarkId,
+        base_head_id: ChangeId,
+        files: &[FileCreate],
+    ) -> Result<ChangeId> {
+        let mut change_files = Vec::with_capacity(files.len());
+        for file in files {
+            let (repo_content, change_content) = self
+                .materialize_file_content_in_tx(
+                    txn,
+                    user_id,
+                    repo_id,
+                    bookmark_id,
+                    DocumentKind::Plain,
+                    &file.content,
+                )
+                .await?;
+
+            let file_id = FileId::new();
+            txn.file_create(DbRepoFile {
+                id: file_id,
+                bookmark_id,
+                parent_id: file.parent_id,
+                name: file.name.clone(),
+                content: repo_content,
+            })
+            .await?;
+
+            change_files.push(DbChangeFile {
+                id: file_id,
+                parent_id: file.parent_id,
+                name: file.name.clone(),
+                content: change_content,
+            });
+        }
+
+        let change = txn
+            .change_create(DbChangeCreate {
+                id: ChangeId::new(),
+                repo_id,
+                parents: vec![base_head_id],
+                source: ChangeSource::Auto,
+                authors: vec![user_id],
+                creator_id: Some(user_id),
+                summary: None,
+                auto_summary: None,
+                description: None,
+                auto_description: None,
+                stat_added: 0,
+                stat_removed: 0,
+                entrypoint_id: None,
+                files: change_files,
+            })
+            .await?;
+
+        txn.bookmark_advance_head(repo_id, bookmark_id, change.id)
+            .await?;
+
+        Ok(change.id)
     }
 
     /// verify that `user_id` can mutate a bookmark
@@ -1301,9 +1410,10 @@ impl ServiceDocuments {
         repo_id: RepoId,
         change_id: ChangeId,
     ) -> Result<ChangeDetail> {
-        let _ = self.authorize_repo_view(user_id, repo_id).await?;
+        let (_, change) = self
+            .authorize_change_read(user_id, repo_id, change_id)
+            .await?;
         let mut rd = self.globals.begin_read().await?;
-        let change = rd.change_get(repo_id, change_id).await?;
         let db_files = rd.change_files(repo_id, change_id).await?;
         drop(rd);
 
@@ -1323,7 +1433,9 @@ impl ServiceDocuments {
         change_id: ChangeId,
         file_id: FileId,
     ) -> Result<ChangeFileContentData> {
-        let (repo, _) = self.authorize_repo_view(user_id, repo_id).await?;
+        let (repo, _) = self
+            .authorize_change_read(user_id, repo_id, change_id)
+            .await?;
         let mut rd = self.globals.begin_read().await?;
         let cf = rd.change_file_get(repo_id, change_id, file_id).await?;
 
@@ -1448,7 +1560,7 @@ fn ensure_repo_manage_perm(
 }
 
 async fn build_change_files_in_tx(
-    txn: &mut dyn lamprey_backend_data_postgres::Data,
+    txn: &mut dyn Data,
     doc_kind: DocumentKind,
     live_files: &[DbRepoFile],
     prev_map: &HashMap<FileId, DbChangeFile>,

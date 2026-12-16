@@ -2,6 +2,7 @@
 
 use crate::globals::messaging::{Messaging, Transport};
 use crate::prelude::*;
+use crate::services::redexes::ServiceRedexes;
 
 use std::sync::Weak;
 use std::time::Duration;
@@ -123,13 +124,15 @@ impl Globals {
             messaging,
         });
 
+        let redex_engine = ServiceRedexes::init_engine(&inner.config)?;
+
         // create services and tie up the arc cycle
         let srv = Arc::new_cyclic(|weak_services| {
             let globals = Globals {
                 inner: Arc::clone(&inner),
                 services: weak_services.clone(),
             };
-            Services::new(globals)
+            Services::new(globals, redex_engine)
         });
 
         // initialize server
@@ -261,12 +264,14 @@ impl Globals {
             messaging,
         });
 
+        let redex_engine = ServiceRedexes::init_engine(&inner.config).expect("valid redex engine");
+
         let services = Arc::new_cyclic(|weak_services| {
             let globals = Globals {
                 inner: Arc::clone(&inner),
                 services: weak_services.clone(),
             };
-            Services::new(globals)
+            Services::new(globals, redex_engine)
         });
 
         GlobalsOwned { inner, services }
