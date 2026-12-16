@@ -3,6 +3,7 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use dashmap::DashMap;
+use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, watch};
 
 use common::v1::types::document::{DocumentContent, DocumentKind};
@@ -264,31 +265,37 @@ impl ServiceRedexes {
 
     /// stop a running eval
     pub async fn stop_eval(&self, redex_id: RedexId, eval_id: EvalId) -> Result<()> {
-        let active = match self
-            .handles
-            .remove_if(&eval_id, |_, v| v.redex_id == redex_id)
-        {
-            Some((_, active)) => active,
-            None => return Err(Error::NotFound),
+        let (channel_id, handle, finalized, eval_tx) = {
+            let Some(entry) = self.handles.get(&eval_id) else {
+                return Err(Error::NotFound);
+            };
+            if entry.redex_id != redex_id {
+                return Err(Error::NotFound);
+            }
+            (
+                entry.channel_id,
+                entry.handle.clone(),
+                Arc::clone(&entry.finalized),
+                entry.eval_tx.clone(),
+            )
         };
 
-        if active.stopped.swap(true, Ordering::AcqRel) {
-            return Ok(());
-        }
-
-        active.handle.stop();
+        handle.stop();
 
         let transitioned = self
             .store
             .update_status(eval_id, EvalStatus::Stopped)
             .await?;
 
+        finalized.store(true, Ordering::Release);
+        self.handles.remove(&eval_id);
+
         if transitioned {
-            let mut eval = active.handle.eval().to_owned();
+            let mut eval = handle.eval().to_owned();
             eval.status = EvalStatus::Stopped;
             eval.stopped_at = Some(Time::now_utc());
 
-            active.eval_tx.send_replace(eval.clone());
+            eval_tx.send_replace(eval.clone());
 
             self.broadcast_redex_stream(
                 redex_id,
@@ -298,9 +305,9 @@ impl ServiceRedexes {
             );
             self.store
                 .broadcast_room(
-                    active.channel_id,
+                    channel_id,
                     MessageSync::ScriptRunUpdate {
-                        channel_id: active.channel_id,
+                        channel_id,
                         run: eval,
                     },
                 )
@@ -446,8 +453,38 @@ impl ServiceRedexes {
             )
             .await;
 
-        let handle = loaded.spawn(input, eval_id).await?;
-        let stopped = Arc::new(AtomicBool::new(false));
+        let handle = match loaded.spawn(input, eval_id).await {
+            Ok(handle) => handle,
+            Err(err) => {
+                let transitioned = self
+                    .store
+                    .update_status(eval_id, EvalStatus::Crashed)
+                    .await
+                    .unwrap_or(false);
+                if transitioned {
+                    let mut failed_eval = eval;
+                    failed_eval.status = EvalStatus::Crashed;
+                    failed_eval.stopped_at = Some(Time::now_utc());
+                    self.broadcast_redex_stream(
+                        redex_id,
+                        RedexStreamEvent::EvalUpdate {
+                            eval: Box::new(failed_eval.clone()),
+                        },
+                    );
+                    self.store
+                        .broadcast_room(
+                            channel_id,
+                            MessageSync::ScriptRunUpdate {
+                                channel_id,
+                                run: failed_eval,
+                            },
+                        )
+                        .await;
+                }
+                return Err(err.into());
+            }
+        };
+        let finalized = Arc::new(AtomicBool::new(false));
         let (eval_tx, eval_rx) = watch::channel(eval);
         self.handles.insert(
             eval_id,
@@ -456,7 +493,7 @@ impl ServiceRedexes {
                 deploy_id,
                 channel_id,
                 handle: handle.clone(),
-                stopped: Arc::clone(&stopped),
+                finalized: Arc::clone(&finalized),
                 eval_tx: eval_tx.clone(),
             },
         );
@@ -526,7 +563,7 @@ impl ServiceRedexes {
                             flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
                         }
 
-                        if stopped.load(Ordering::Acquire) {
+                        if finalized.load(Ordering::Acquire) {
                             let _ = caller_tx.send(Arc::clone(&event));
                             if is_terminal {
                                 break;
@@ -538,6 +575,10 @@ impl ServiceRedexes {
                             .update_status(eval_id, status.clone())
                             .await
                             .unwrap_or(false);
+
+                        if transitioned && is_terminal {
+                            finalized.store(true, Ordering::Release);
+                        }
 
                         if !transitioned {
                             let _ = caller_tx.send(Arc::clone(&event));

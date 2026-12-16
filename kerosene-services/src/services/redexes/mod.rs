@@ -1,5 +1,7 @@
 mod eval;
 #[cfg(test)]
+mod eval_tests;
+#[cfg(test)]
 mod tests;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -20,6 +22,7 @@ use lamprey_backend_data_postgres::DbRepoCreate;
 use lamprey_script::engine::AnyExecutionHandle;
 use lamprey_script::{Engine, Limits};
 use nanoid::nanoid;
+use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, watch};
 use tracing::warn;
 
@@ -72,7 +75,7 @@ pub(super) struct ActiveEval {
     pub(super) deploy_id: DeployId,
     pub(super) channel_id: ChannelId,
     pub(super) handle: AnyExecutionHandle,
-    pub(super) stopped: Arc<AtomicBool>,
+    pub(super) finalized: Arc<AtomicBool>,
     pub(super) eval_tx: watch::Sender<Eval>,
 }
 
@@ -82,7 +85,7 @@ pub struct ServiceRedexes {
     pub(super) engine: Option<Engine>,
     pub(super) handles: Arc<DashMap<EvalId, ActiveEval>>,
     pub(super) redex_txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>>,
-    pub(super) store: Arc<dyn eval::EvalStore>,
+    store: Arc<dyn eval::EvalStore>,
 }
 
 impl ServiceRedexes {
@@ -108,7 +111,7 @@ impl ServiceRedexes {
     }
 
     #[cfg(test)]
-    pub(super) fn new_with_store(
+    fn new_with_store(
         globals: Globals,
         engine: Option<Engine>,
         store: Arc<dyn eval::EvalStore>,
@@ -348,7 +351,7 @@ impl ServiceRedexes {
             .collect();
         for eval_id in eval_ids {
             if let Some((_, active)) = self.handles.remove(&eval_id) {
-                active.stopped.store(true, Ordering::Release);
+                active.finalized.store(true, Ordering::Release);
                 active.handle.stop();
                 active.eval_tx.send_modify(|eval| {
                     eval.status = EvalStatus::Stopped;
@@ -549,7 +552,7 @@ impl ServiceRedexes {
             .collect();
         for eval_id in eval_ids {
             if let Some((_, active)) = self.handles.remove(&eval_id) {
-                active.stopped.store(true, Ordering::Release);
+                active.finalized.store(true, Ordering::Release);
                 active.handle.stop();
                 active.eval_tx.send_modify(|eval| {
                     eval.status = EvalStatus::Stopped;
