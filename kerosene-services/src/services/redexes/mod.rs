@@ -5,15 +5,13 @@ mod tests;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::v1::types::redex::{
-    Deploy, DeployCreate, Eval, EvalInput, EvalLogEntry, EvalStatus, Redex, RedexCreate,
-    RedexFormat, RedexMetadata, RedexStatus, RedexUpdate,
+    Deploy, DeployCreate, DeploySource, Eval, EvalInput, EvalLogEntry, EvalStatus, Redex,
+    RedexCreate, RedexFormat, RedexMetadata, RedexStatus, RedexUpdate,
 };
-use common::v1::types::repo::{
-    BookmarkSource, ChangeSource, FileContentCreate, FileCreate, RepoKind, RepoOwner,
-};
+use common::v1::types::repo::{ChangeSource, FileContentCreate, FileCreate, RepoKind, RepoOwner};
 use common::v1::types::util::Time;
 use common::v1::types::{
-    BookmarkId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
+    BookmarkId, ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
 };
 use dashmap::DashMap;
 use kerosene_core::config::Config;
@@ -258,8 +256,8 @@ impl ServiceRedexes {
 
         if has_initial_files {
             let source = match seeded_change_id {
-                Some(change_id) => BookmarkSource::Change { change_id },
-                None => BookmarkSource::Bookmark { bookmark_id },
+                Some(change_id) => DeploySource::Change { change_id },
+                None => DeploySource::Bookmark { bookmark_id },
             };
             // Suppress intermediate ScriptUpdate so clients receive ScriptCreate first with the final deploy
             self.deploy_internal(
@@ -404,66 +402,22 @@ impl ServiceRedexes {
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
         let srv = self.globals.services();
-        let source = req.source.unwrap_or(BookmarkSource::Bookmark {
+        let source = req.source.unwrap_or(DeploySource::Bookmark {
             bookmark_id: redex.default_bookmark_id,
         });
 
-        let change_id = match source {
-            BookmarkSource::Bookmark { bookmark_id } => {
-                let (_, bookmark) = srv
-                    .documents
-                    .authorize_bookmark_read(user_id, redex.repo_id, bookmark_id)
-                    .await?;
-
-                if !bookmark.state.is_immutable() {
-                    srv.documents
-                        .authorize_bookmark_edit(user_id, redex.repo_id, bookmark_id, true)
-                        .await?;
-
-                    if let Some(flushed) = srv
-                        .documents
-                        .flush_bookmark(
-                            bookmark_id,
-                            ChangeSource::Deploy,
-                            Some(user_id),
-                            None,
-                            None,
-                        )
-                        .await?
-                    {
-                        flushed.id
-                    } else {
-                        let mut rd = self.globals.begin_read().await?;
-                        rd.bookmark_get(redex.repo_id, bookmark_id).await?.head_id
-                    }
-                } else {
-                    bookmark.head_id
-                }
-            }
-            BookmarkSource::Change { change_id } => {
+        let (change_id, format) = self
+            .resolve_deploy_target(user_id, &redex, source, |change_id| async move {
                 srv.documents
                     .authorize_change_read(user_id, redex.repo_id, change_id)
                     .await?;
-                change_id
-            }
-        };
+                Ok(())
+            })
+            .await?;
 
-        let deploy = Deploy {
-            id: DeployId::new(),
-            redex_id,
-            change_id,
-            format: redex.format,
-            metadata: RedexMetadata::new("unnamed".to_owned()),
-            status: RedexStatus::Processing,
-            handlers: vec![],
-            creator_id: user_id,
-            created_at: Time::now_utc(),
-            deleted_at: None,
-        };
-
-        let mut txn = self.globals.begin().await?;
-        txn.script_deploy_create(&deploy).await?;
-        txn.commit().await?;
+        let deploy = self
+            .create_deploy_record(user_id, redex_id, change_id, format)
+            .await?;
 
         if req.process_async {
             if broadcast {
@@ -486,6 +440,94 @@ impl ServiceRedexes {
             self.extract_and_finalize_deploy(redex, deploy, broadcast)
                 .await
         }
+    }
+
+    /// resolve `(change_id, format)` for a deploy source, copying the target deploy's frozen
+    /// format when rolling back via `DeploySource::Deploy`
+    pub(super) async fn resolve_deploy_target<F, Fut>(
+        &self,
+        user_id: UserId,
+        redex: &Redex,
+        source: DeploySource,
+        authorize_change: F,
+    ) -> Result<(ChangeId, RedexFormat)>
+    where
+        F: FnOnce(ChangeId) -> Fut,
+        Fut: std::future::Future<Output = Result<()>>,
+    {
+        match source {
+            DeploySource::Bookmark { bookmark_id } => {
+                let srv = self.globals.services();
+                let (_, bookmark) = srv
+                    .documents
+                    .authorize_bookmark_read(user_id, redex.repo_id, bookmark_id)
+                    .await?;
+
+                let change_id = if !bookmark.state.is_immutable() {
+                    srv.documents
+                        .authorize_bookmark_edit(user_id, redex.repo_id, bookmark_id, true)
+                        .await?;
+
+                    if let Some(flushed) = srv
+                        .documents
+                        .flush_bookmark(
+                            bookmark_id,
+                            ChangeSource::Deploy,
+                            Some(user_id),
+                            None,
+                            None,
+                        )
+                        .await?
+                    {
+                        flushed.id
+                    } else {
+                        let mut rd = self.globals.begin_read().await?;
+                        rd.bookmark_get(redex.repo_id, bookmark_id).await?.head_id
+                    }
+                } else {
+                    bookmark.head_id
+                };
+                Ok((change_id, redex.format))
+            }
+            DeploySource::Change { change_id } => {
+                authorize_change(change_id).await?;
+                Ok((change_id, redex.format))
+            }
+            DeploySource::Deploy { deploy_id } => {
+                let target = self
+                    .store
+                    .get_deploy(redex.id, deploy_id)
+                    .await?
+                    .ok_or_else(|| {
+                        Error::ApiError(ApiError::from_code(ErrorCode::UnknownDeploy))
+                    })?;
+                authorize_change(target.change_id).await?;
+                Ok((target.change_id, target.format))
+            }
+        }
+    }
+
+    pub(super) async fn create_deploy_record(
+        &self,
+        user_id: UserId,
+        redex_id: RedexId,
+        change_id: ChangeId,
+        format: RedexFormat,
+    ) -> Result<Deploy> {
+        let deploy = Deploy {
+            id: DeployId::new(),
+            redex_id,
+            change_id,
+            format,
+            metadata: RedexMetadata::new("unnamed".to_owned()),
+            status: RedexStatus::Processing,
+            handlers: vec![],
+            creator_id: user_id,
+            created_at: Time::now_utc(),
+            deleted_at: None,
+        };
+        self.store.create_deploy(&deploy).await?;
+        Ok(deploy)
     }
 
     /// soft-delete a deploy, stop active evals using it, evict caches, and broadcast updated redex

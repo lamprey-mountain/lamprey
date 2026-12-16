@@ -60,7 +60,7 @@ export const DeployPanel = (props: { script: Redex | undefined }) => {
 		setError(null);
 		try {
 			await api.scripts.deploy(scr.id, {
-				source: { type: "Change", change_id: deploy.change_id },
+				source: { type: "Deploy", deploy_id: deploy.id },
 			});
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "Rollback failed");

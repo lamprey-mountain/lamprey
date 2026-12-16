@@ -6,14 +6,17 @@ use std::time::Duration;
 use async_trait::async_trait;
 use bytes::Bytes;
 use common::v1::types::redex::{
-    Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, RedexFormat,
-    RedexMetadata,
+    Deploy, DeploySource, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry,
+    EvalStatus, Redex, RedexFormat, RedexMetadata,
 };
 use common::v1::types::util::Time;
-use common::v1::types::{ChannelId, DeployId, EvalId, MessageSync, RedexId, UserId};
+use common::v1::types::{
+    BookmarkId, ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
+};
 use dashmap::DashMap;
 use http::{Request, Response};
 use kerosene_core::config::Config;
+use kerosene_core::error::ErrorCode;
 use lamprey_script::engine::{ExecutionEvent, ScriptExtracted};
 use lamprey_script::{
     Engine, Error as ScriptError, ExecutionHandle, Executor, Limits, RedexSnapshot,
@@ -49,6 +52,7 @@ fn test_config() -> Config {
 
 #[derive(Default)]
 struct MockEvalStore {
+    deploys: Mutex<HashMap<(RedexId, DeployId), Deploy>>,
     evals: Mutex<HashMap<EvalId, Eval>>,
     logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
 }
@@ -61,6 +65,23 @@ impl MockEvalStore {
 
 #[async_trait]
 impl EvalStore for MockEvalStore {
+    async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
+        Ok(self
+            .deploys
+            .lock()
+            .unwrap()
+            .get(&(redex_id, deploy_id))
+            .cloned())
+    }
+
+    async fn create_deploy(&self, deploy: &Deploy) -> Result<()> {
+        self.deploys
+            .lock()
+            .unwrap()
+            .insert((deploy.redex_id, deploy.id), deploy.clone());
+        Ok(())
+    }
+
     async fn create_eval(&self, eval: &Eval) -> Result<()> {
         self.evals.lock().unwrap().insert(eval.id, eval.clone());
         Ok(())
@@ -588,4 +609,113 @@ async fn async_trigger_returns_creating_without_waiting_for_completion() {
 
     // Release so background task exits cleanly
     release.notify_one();
+}
+
+#[tokio::test]
+async fn rollback_preserves_target_deploy_frozen_runtime_format() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let user_id = UserId::new();
+    let mut redex = Redex {
+        id: RedexId::new(),
+        channel_id: ChannelId::new(),
+        shortname: "demo12345678".to_string(),
+        repo_id: RepoId::new(),
+        default_bookmark_id: BookmarkId::new(),
+        format: RedexFormat::Javascript,
+        permissions: vec![],
+        handlers: vec![],
+        latest_deploy: None,
+        creator_id: user_id,
+        created_at: Time::now_utc(),
+        deleted_at: None,
+    };
+
+    // 1. Deploy JS A
+    let change_a = ChangeId::new();
+    let (cid_a, fmt_a) = srv
+        .resolve_deploy_target(
+            user_id,
+            &redex,
+            DeploySource::Change {
+                change_id: change_a,
+            },
+            |_| async { Ok(()) },
+        )
+        .await
+        .expect("resolve JS deploy A");
+    let deploy_a = srv
+        .create_deploy_record(user_id, redex.id, cid_a, fmt_a)
+        .await
+        .expect("create JS deploy A");
+    assert_eq!(deploy_a.change_id, change_a);
+    assert_eq!(deploy_a.format, RedexFormat::Javascript);
+
+    // 2. Switch redex format to WASM and deploy WASM B
+    redex.format = RedexFormat::Webassembly;
+    let change_b = ChangeId::new();
+    let (cid_b, fmt_b) = srv
+        .resolve_deploy_target(
+            user_id,
+            &redex,
+            DeploySource::Change {
+                change_id: change_b,
+            },
+            |_| async { Ok(()) },
+        )
+        .await
+        .expect("resolve WASM deploy B");
+    let deploy_b = srv
+        .create_deploy_record(user_id, redex.id, cid_b, fmt_b)
+        .await
+        .expect("create WASM deploy B");
+    assert_eq!(deploy_b.change_id, change_b);
+    assert_eq!(deploy_b.format, RedexFormat::Webassembly);
+
+    // 3. Rollback to deploy A: must keep A change_id AND A frozen JS format (not WASM)
+    let (cid_rb, fmt_rb) = srv
+        .resolve_deploy_target(
+            user_id,
+            &redex,
+            DeploySource::Deploy {
+                deploy_id: deploy_a.id,
+            },
+            |_| async { Ok(()) },
+        )
+        .await
+        .expect("resolve rollback to A");
+    let deploy_rb = srv
+        .create_deploy_record(user_id, redex.id, cid_rb, fmt_rb)
+        .await
+        .expect("create rollback deploy");
+    assert_ne!(deploy_rb.id, deploy_a.id);
+    assert_eq!(deploy_rb.change_id, change_a);
+    assert_eq!(
+        deploy_rb.format,
+        RedexFormat::Javascript,
+        "rollback must preserve target deploy frozen format instead of current redex format"
+    );
+
+    // 4. Rolling back to a deploy from another redex returns UnknownDeploy
+    let other_redex = Redex {
+        id: RedexId::new(),
+        ..redex
+    };
+    let err = srv
+        .resolve_deploy_target(
+            user_id,
+            &other_redex,
+            DeploySource::Deploy {
+                deploy_id: deploy_a.id,
+            },
+            |_| async { Ok(()) },
+        )
+        .await
+        .expect_err("cross-redex rollback must fail");
+    assert!(matches!(
+        err,
+        Error::ApiError(ref api) if api.code == ErrorCode::UnknownDeploy
+    ));
 }

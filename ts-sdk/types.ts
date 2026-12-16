@@ -214,6 +214,7 @@ export type EvalId = string;
 export type Redex = components["schemas"]["Redex"];
 export type Deploy = components["schemas"]["Deploy"];
 export type DeployCreate = components["schemas"]["DeployCreate"];
+export type DeploySource = components["schemas"]["DeploySource"];
 export type RedexStatus = components["schemas"]["RedexStatus"];
 export type RedexFormat = components["schemas"]["RedexFormat"];
 export type RedexCreate = components["schemas"]["RedexCreate"];
