@@ -485,3 +485,150 @@ async fn stop_emits_stopped_status_instead_of_crashed() {
         "must not emit Crashed after stop(), got {statuses:?}"
     );
 }
+
+#[cfg(feature = "wasm")]
+#[tokio::test]
+async fn wasm_stop_cancels_active_eval_without_panicking() {
+    use common::v1::types::UserId;
+    use std::time::Duration;
+
+    let wat = r#"
+        (component
+            (import "lamprey:scripting/types@0.1.0" (instance $types
+                (type $script-input-kind' (variant (case "trigger") (case "http")))
+                (export "script-input-kind" (type $script-input-kind (eq $script-input-kind')))
+                (type $script-input' (record
+                    (field "id" string)
+                    (field "label" string)
+                    (field "kind" $script-input-kind)
+                ))
+                (export "script-input" (type $script-input (eq $script-input')))
+                (type $script-metadata' (record
+                    (field "name" string)
+                    (field "description" (option string))
+                    (field "version" (option string))
+                    (field "license" (option string))
+                    (field "authors" (list string))
+                    (field "inputs" (list $script-input))
+                ))
+                (export "script-metadata" (type (eq $script-metadata')))
+            ))
+            (import "lamprey:scripting/network@0.1.0" (instance $network
+                (type $http-request' (record
+                    (field "method" string)
+                    (field "url" string)
+                    (field "headers" (list (tuple string string)))
+                    (field "body" (option (list u8)))
+                ))
+                (export "http-request" (type (eq $http-request')))
+                (type $http-response' (record
+                    (field "status" u16)
+                    (field "headers" (list (tuple string string)))
+                    (field "body" (option (list u8)))
+                ))
+                (export "http-response" (type (eq $http-response')))
+            ))
+            (alias export $types "script-metadata" (type $script-metadata))
+            (alias export $network "http-request" (type $http-request))
+            (alias export $network "http-response" (type $http-response))
+            (import "script-metadata" (type $script-metadata-use (eq $script-metadata)))
+            (import "http-request" (type $http-request-use (eq $http-request)))
+            (import "http-response" (type $http-response-use (eq $http-response)))
+
+            (core module $m
+                (memory (export "memory") 1)
+                (data (i32.const 64) "looper")
+                (func (export "realloc") (param i32 i32 i32 i32) (result i32)
+                    (i32.const 128)
+                )
+                (func (export "get-metadata") (result i32)
+                    (i32.store (i32.const 0) (i32.const 64))
+                    (i32.store (i32.const 4) (i32.const 6))
+                    (i32.const 0)
+                )
+                (func (export "handle-http") (param i32 i32 i32 i32 i32 i32 i32 i32 i32 i32 i32) (result i32)
+                    unreachable
+                )
+                (func (export "handle-trigger") (param i32 i32)
+                    (loop $inf
+                        (br $inf)
+                    )
+                )
+            )
+            (core instance $i (instantiate $m))
+            (alias core export $i "memory" (core memory $mem))
+            (alias core export $i "realloc" (core func $realloc))
+            (alias core export $i "get-metadata" (core func $core-get-metadata))
+            (alias core export $i "handle-http" (core func $core-handle-http))
+            (alias core export $i "handle-trigger" (core func $core-handle-trigger))
+            (func $get-metadata (result $script-metadata-use)
+                (canon lift (core func $core-get-metadata) (memory $mem))
+            )
+            (func $handle-http (param "id" string) (param "req" $http-request-use) (result $http-response-use)
+                (canon lift (core func $core-handle-http) (memory $mem) (realloc $realloc))
+            )
+            (func $handle-trigger (param "id" string)
+                (canon lift (core func $core-handle-trigger) (memory $mem) (realloc $realloc))
+            )
+            (export "get-metadata" (func $get-metadata))
+            (export "handle-http" (func $handle-http))
+            (export "handle-trigger" (func $handle-trigger))
+        )
+    "#;
+
+    let engine = Engine::new(Limits::strict()).unwrap();
+    let snap = RedexSnapshot::single_file("index.wasm", wat.as_bytes());
+    let exec = engine
+        .load_wasm(RedexId::new(), DeployId::new(), snap)
+        .await
+        .unwrap();
+    let mut handle = exec
+        .spawn(
+            EvalInput::Manual {
+                id: "spin".to_string(),
+                user_id: UserId::new(),
+            },
+            EvalId::new(),
+        )
+        .await
+        .unwrap();
+
+    // Wait for get-metadata to complete so execution is actively inside handle-trigger's loop
+    let extracted = tokio::time::timeout(Duration::from_secs(2), handle.done())
+        .await
+        .expect("timed out waiting for wasm metadata")
+        .unwrap();
+    assert_eq!(extracted.metadata.name, "looper");
+
+    handle.stop();
+
+    let statuses = tokio::time::timeout(Duration::from_secs(2), async {
+        let mut out = Vec::new();
+        loop {
+            match handle.poll().await {
+                Ok(ev) => {
+                    if let ExecutionEvent::Status(status) = &*ev {
+                        out.push(status.clone());
+                        if status.is_terminal() {
+                            break;
+                        }
+                    }
+                }
+                Err(crate::Error::BroadcastLagged(_)) => continue,
+                Err(_) => break,
+            }
+        }
+        out
+    })
+    .await
+    .expect("timed out waiting for stopped status after WasmHandle::stop()");
+
+    assert!(
+        statuses.iter().any(|s| matches!(s, EvalStatus::Stopped)),
+        "expected Stopped status, got {statuses:?}"
+    );
+    assert!(
+        !statuses.iter().any(|s| matches!(s, EvalStatus::Crashed)),
+        "must not emit Crashed after stop(), got {statuses:?}"
+    );
+}

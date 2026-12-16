@@ -1,4 +1,8 @@
-use std::sync::Arc;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use std::time::Instant;
 
 use crate::{
     Error, ExecutionHandle, Executor, Limits, RedexSnapshot, Result,
@@ -17,7 +21,7 @@ use futures::FutureExt;
 use tokio::sync::{broadcast, oneshot};
 use tracing::error;
 use wasmtime::{
-    Config, Engine, Store,
+    Config, Engine, Store, UpdateDeadline,
     component::{Component, HasSelf, Linker, ResourceTable},
 };
 
@@ -43,23 +47,17 @@ pub struct WasmExecutor {
     linker: Arc<Linker<WasmState>>,
     redex_id: RedexId,
     deploy_id: DeployId,
-    _limits: Limits,
-    // script: Arc<JsCompiledScript>,
+    limits: Limits,
 }
 
 /// a handle to a live wasm execution
 pub struct WasmHandle {
     run: Arc<Eval>,
-    // stop_signal: Arc<AtomicBool>,
+    engine: Engine,
+    stop_signal: Arc<AtomicBool>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
     ext_recv: futures::future::Shared<oneshot::Receiver<ScriptExtracted>>,
 }
-
-// /// a compiled script loaded in memory
-// struct WasmCompiledScript {
-//     // script_id: ScriptId,
-//     // bytecode: Vec<u8>,
-// }
 
 impl WasmManager {
     pub fn new(limits: Limits) -> Result<Self> {
@@ -67,9 +65,6 @@ impl WasmManager {
         config.wasm_component_model(true);
         config.wasm_component_model_async(true);
         config.epoch_interruption(true);
-
-        // config.cache(cache)
-        // let cache = Cache::new(CacheConfig::new().with_directory(directory))
 
         let engine = Engine::new(&config)?;
         Ok(Self { limits, engine })
@@ -101,7 +96,7 @@ impl WasmManager {
             linker: Arc::new(linker),
             redex_id,
             deploy_id,
-            _limits: self.limits.clone(),
+            limits: self.limits.clone(),
         })
     }
 }
@@ -126,30 +121,59 @@ impl Executor for WasmExecutor {
             input: input.clone().into(),
         });
 
+        let stop_signal = Arc::new(AtomicBool::new(false));
+        let engine = self.engine.clone();
+        let max_wall = self.limits.max_cpu_wall;
         let state = WasmState {
             _table: ResourceTable::new(),
             sender: events_tx.clone(),
             redex_id,
         };
-        let mut store = Store::new(&self.engine, state);
-        store.set_epoch_deadline(1); // TODO: link to your Limits system
+        let mut store = Store::new(&engine, state);
+        store.set_epoch_deadline(1);
+        let cb_stop = stop_signal.clone();
+        let started_at = Instant::now();
+        store.epoch_deadline_callback(move |_store| {
+            if cb_stop.load(Ordering::Acquire) {
+                return Err(wasmtime::Error::msg("wasm execution stopped"));
+            }
+            if started_at.elapsed() >= max_wall {
+                return Err(wasmtime::Error::msg("wasm wall time limit exceeded"));
+            }
+            Ok(UpdateDeadline::Continue(1))
+        });
 
         let linker = self.linker.clone();
         let component = self.component.clone();
+        let task_stop = stop_signal.clone();
+        let watchdog_engine = engine.clone();
+        let watchdog_done = Arc::new(AtomicBool::new(false));
+        let watchdog_done_task = watchdog_done.clone();
+        let watchdog = tokio::spawn(async move {
+            tokio::time::sleep(max_wall).await;
+            if !watchdog_done_task.load(Ordering::Acquire) {
+                watchdog_engine.increment_epoch();
+            }
+        });
 
-        tokio::spawn(async move {
+        tokio::task::spawn_blocking(move || {
             let _ = events_tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
 
-            let result: wasmtime::Result<()> = async {
-                let bindings = wit::ScriptWorld::instantiate_async(&mut store, &component, &linker)
-                    .await
+            let result: wasmtime::Result<()> = (|| {
+                if task_stop.load(Ordering::Acquire) {
+                    return Err(wasmtime::Error::msg("wasm execution stopped"));
+                }
+
+                let bindings = wit::ScriptWorld::instantiate(&mut store, &component, &linker)
                     .map_err(|e| {
                         error!(?e, "Wasm instantiation failed");
                         e
                     })?;
 
                 let metadata = bindings.call_get_metadata(&mut store).map_err(|e| {
-                    error!(?e, "Wasm get_metadata failed");
+                    if !task_stop.load(Ordering::Acquire) {
+                        error!(?e, "Wasm get_metadata failed");
+                    }
                     e
                 })?;
                 let extracted = ScriptExtracted {
@@ -158,39 +182,37 @@ impl Executor for WasmExecutor {
                         description: metadata.description,
                         version: metadata.version.map(Semver),
                         license: metadata.license.map(License),
-                        // TODO
                         homepage_url: None,
                         authors: vec![],
                         origin: None,
                     },
-                    inputs: vec![], // TODO: populate
+                    inputs: vec![],
                 };
 
                 let _ = ext_tx.send(extracted);
 
-                // // Start a thread that will bump the epoch after 1 second.
-                // let engine_clone = engine.clone();
-                // std::thread::spawn(move || {
-                //     std::thread::sleep(std::time::Duration::from_secs(1));
-                //     engine_clone.increment_epoch();
-                // });
+                if task_stop.load(Ordering::Acquire) {
+                    return Err(wasmtime::Error::msg("wasm execution stopped"));
+                }
 
                 match input {
-                    EvalInput::Extraction => {
-                        // no special stuff needed here
-                    }
+                    EvalInput::Extraction => {}
                     EvalInput::Http { request } => {
                         let res = bindings
                             .call_handle_http(&mut store, "no_id?", &request.into())
                             .map_err(|e| {
-                                error!(?e, "Wasm handle_http failed");
+                                if !task_stop.load(Ordering::Acquire) {
+                                    error!(?e, "Wasm handle_http failed");
+                                }
                                 e
                             })?;
                         let _ = events_tx.send(Arc::new(ExecutionEvent::HttpResponse(res.into())));
                     }
                     EvalInput::Manual { id, .. } => {
                         bindings.call_handle_trigger(&mut store, &id).map_err(|e| {
-                            error!(?e, "Wasm handle_trigger failed");
+                            if !task_stop.load(Ordering::Acquire) {
+                                error!(?e, "Wasm handle_trigger failed");
+                            }
                             e
                         })?;
                     }
@@ -202,10 +224,14 @@ impl Executor for WasmExecutor {
                 }
 
                 Ok(())
-            }
-            .await;
+            })();
 
-            let final_status = if result.is_ok() {
+            watchdog_done.store(true, Ordering::Release);
+            watchdog.abort();
+
+            let final_status = if task_stop.load(Ordering::Acquire) {
+                EvalStatus::Stopped
+            } else if result.is_ok() {
                 EvalStatus::Exited
             } else {
                 EvalStatus::Crashed
@@ -216,6 +242,8 @@ impl Executor for WasmExecutor {
 
         Ok(Box::new(WasmHandle {
             run,
+            engine,
+            stop_signal,
             events: events_rx,
             ext_recv: ext_rx.shared(),
         }))
@@ -229,7 +257,8 @@ impl ExecutionHandle for WasmHandle {
     }
 
     fn stop(&self) {
-        todo!()
+        self.stop_signal.store(true, Ordering::Release);
+        self.engine.increment_epoch();
     }
 
     async fn poll(&mut self) -> Result<Arc<ExecutionEvent>> {
@@ -240,7 +269,6 @@ impl ExecutionHandle for WasmHandle {
     }
 
     async fn done(&self) -> Result<ScriptExtracted> {
-        // TODO: better error if extraction failed instead of just dropping the oneshot channel
         self.ext_recv
             .clone()
             .await
@@ -250,6 +278,8 @@ impl ExecutionHandle for WasmHandle {
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
         Box::new(WasmHandle {
             run: self.run.clone(),
+            engine: self.engine.clone(),
+            stop_signal: self.stop_signal.clone(),
             events: self.events.resubscribe(),
             ext_recv: self.ext_recv.clone(),
         })
