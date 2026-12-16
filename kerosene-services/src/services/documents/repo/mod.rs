@@ -733,9 +733,10 @@ impl ServiceDocuments {
     ) -> Result<FlushBookmarkResult> {
         self.run_under_flush_lock(bookmark_id, || async move {
             let mut rd = self.globals.begin_read().await?;
-            let bookmark = match rd.bookmark_get_by_id(bookmark_id).await {
-                Ok(bm) => bm,
-                Err(_) => return Ok(FlushBookmarkResult::Missing),
+            let Some(bookmark) =
+                classify_bookmark_lookup(rd.bookmark_get_by_id(bookmark_id).await)?
+            else {
+                return Ok(FlushBookmarkResult::Missing);
             };
             if bookmark.state.is_immutable() {
                 let head_change = rd.change_get(bookmark.repo_id, bookmark.head_id).await?;
@@ -1770,4 +1771,14 @@ fn validate_optional_str(val: &Option<Option<String>>, max_len: usize, field: &s
         }
     }
     Ok(())
+}
+
+/// map a bookmark lookup result into `Ok(None)` only for absence errors
+pub(super) fn classify_bookmark_lookup<T>(res: Result<T>) -> Result<Option<T>> {
+    match res {
+        Ok(value) => Ok(Some(value)),
+        Err(Error::NotFound) => Ok(None),
+        Err(Error::ApiError(api)) if api.code == ErrorCode::UnknownBookmark => Ok(None),
+        Err(err) => Err(err),
+    }
 }

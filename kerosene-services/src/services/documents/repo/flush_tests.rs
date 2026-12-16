@@ -2,14 +2,16 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::repo::{Change, ChangeSource};
 use common::v1::types::util::Time;
 use common::v1::types::{BookmarkId, ChangeId, RepoId};
 use kerosene_core::config::Config;
 use tokio::sync::{Barrier, Notify};
 
-use super::FlushBookmarkResult;
+use super::{FlushBookmarkResult, classify_bookmark_lookup};
 use crate::globals::Globals;
+use crate::prelude::Error;
 
 fn test_config() -> Config {
     serde_json::from_value(serde_json::json!({
@@ -160,4 +162,38 @@ async fn clean_flush_preserves_locked_head_against_intervening_commit() {
     // Intervening writer committed head_v2 cleanly afterwards
     assert!(matches!(writer_res, FlushBookmarkResult::Flushed(_)));
     assert_eq!(writer_res.head_id(), Some(head_v2));
+}
+
+#[test]
+fn classify_bookmark_lookup_maps_only_absence_and_propagates_storage_errors() {
+    assert_eq!(
+        classify_bookmark_lookup(Ok(42_u32)).expect("present bookmark succeeds"),
+        Some(42)
+    );
+    assert_eq!(
+        classify_bookmark_lookup::<u32>(Err(Error::NotFound)).expect("NotFound maps to Missing"),
+        None
+    );
+    assert_eq!(
+        classify_bookmark_lookup::<u32>(Err(Error::ApiError(ApiError::from_code(
+            ErrorCode::UnknownBookmark
+        ))))
+        .expect("UnknownBookmark maps to Missing"),
+        None
+    );
+
+    let db_err = classify_bookmark_lookup::<u32>(Err(Error::Internal(
+        "database pool timed out".to_string(),
+    )))
+    .expect_err("storage error must propagate instead of mapping to Missing");
+    assert!(matches!(db_err, Error::Internal(msg) if msg.contains("database pool timed out")));
+
+    let other_api_err = classify_bookmark_lookup::<u32>(Err(Error::ApiError(ApiError::from_code(
+        ErrorCode::UnknownRepo,
+    ))))
+    .expect_err("non-bookmark API errors must propagate");
+    assert!(matches!(
+        other_api_err,
+        Error::ApiError(api) if api.code == ErrorCode::UnknownRepo
+    ));
 }
