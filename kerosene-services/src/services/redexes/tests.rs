@@ -30,7 +30,7 @@ use super::{RedexStreamEvent, RedexSubscription, ServiceRedexes};
 use crate::globals::Globals;
 use crate::prelude::*;
 
-fn test_config() -> Config {
+pub(super) fn test_config() -> Config {
     serde_json::from_value(serde_json::json!({
         "database_url": "postgres://postgres:postgres@127.0.0.1:5432/lamprey",
         "rust_log": "info",
@@ -51,14 +51,15 @@ fn test_config() -> Config {
 }
 
 #[derive(Default)]
-struct MockEvalStore {
+pub(super) struct MockEvalStore {
     deploys: Mutex<HashMap<(RedexId, DeployId), Deploy>>,
-    evals: Mutex<HashMap<EvalId, Eval>>,
+    pub(super) evals: Mutex<HashMap<EvalId, Eval>>,
     logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
+    pub(super) fail_next_stop_updates: Mutex<usize>,
 }
 
 impl MockEvalStore {
-    fn get(&self, eval_id: EvalId) -> Option<Eval> {
+    pub(super) fn get(&self, eval_id: EvalId) -> Option<Eval> {
         self.evals.lock().unwrap().get(&eval_id).cloned()
     }
 }
@@ -88,6 +89,13 @@ impl EvalStore for MockEvalStore {
     }
 
     async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
+        if matches!(status, EvalStatus::Stopped) {
+            let mut remaining = self.fail_next_stop_updates.lock().unwrap();
+            if *remaining > 0 {
+                *remaining -= 1;
+                return Err(Error::Internal("injected persistence failure".to_string()));
+            }
+        }
         let mut evals = self.evals.lock().unwrap();
         let Some(eval) = evals.get_mut(&eval_id) else {
             return Ok(false);
@@ -122,9 +130,9 @@ impl EvalStore for MockEvalStore {
     async fn broadcast_room(&self, _channel_id: ChannelId, _msg: MessageSync) {}
 }
 
-struct MockHandle {
-    eval: Arc<Eval>,
-    events: broadcast::Receiver<Arc<ExecutionEvent>>,
+pub(super) struct MockHandle {
+    pub(super) eval: Arc<Eval>,
+    pub(super) events: broadcast::Receiver<Arc<ExecutionEvent>>,
 }
 
 #[async_trait]
@@ -457,13 +465,13 @@ impl ExecutionHandle for ControlledHandle {
 }
 
 /// executor that stays Active until either stopped or released via notify
-struct BlockingTriggerExecutor {
-    redex_id: RedexId,
-    deploy_id: DeployId,
-    started: Arc<Notify>,
-    release: Arc<Notify>,
-    stopped: Arc<AtomicBool>,
-    terminal_on_release: EvalStatus,
+pub(super) struct BlockingTriggerExecutor {
+    pub(super) redex_id: RedexId,
+    pub(super) deploy_id: DeployId,
+    pub(super) started: Arc<Notify>,
+    pub(super) release: Arc<Notify>,
+    pub(super) stopped: Arc<AtomicBool>,
+    pub(super) terminal_on_release: EvalStatus,
 }
 
 #[async_trait]
