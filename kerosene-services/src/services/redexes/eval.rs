@@ -1,4 +1,3 @@
-use std::collections::HashMap;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
@@ -29,16 +28,18 @@ use tracing::warn;
 use crate::prelude::*;
 use crate::services::documents::util::content_from_snapshot;
 
-use super::{ActiveEval, RedexStreamEvent, ServiceRedexes};
-
-const LOG_BATCH_SIZE: usize = 64;
-const LOG_FLUSH_INTERVAL: Duration = Duration::from_millis(100);
+use super::eval_persist::{
+    PersistEvent, PersistenceContext, TerminalPersistOutcome, persist_terminal_status,
+    spawn_persistence_worker,
+};
+use super::{ActiveEval, EvalWatchState, RedexStreamEvent, ServiceRedexes};
 
 #[async_trait]
 pub(super) trait EvalStore: Send + Sync {
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>>;
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()>;
     async fn create_eval(&self, eval: &Eval) -> Result<()>;
+    async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>>;
     async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool>;
     async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()>;
     async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()>;
@@ -66,6 +67,11 @@ impl EvalStore for GlobalsEvalStore {
         txn.script_run_create(eval).await?;
         txn.commit().await?;
         Ok(())
+    }
+
+    async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>> {
+        let mut rd = self.0.begin_read().await?;
+        rd.script_run_get(eval_id).await
     }
 
     async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
@@ -98,7 +104,7 @@ impl EvalStore for GlobalsEvalStore {
     }
 }
 
-fn send_redex_stream(
+pub(super) fn send_redex_stream(
     redex_txs: &DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>,
     redex_id: RedexId,
     event: RedexStreamEvent,
@@ -106,16 +112,6 @@ fn send_redex_stream(
     if let Some(tx) = redex_txs.get(&redex_id) {
         let _ = tx.send(event);
     }
-}
-
-enum PersistEvent {
-    BroadcastCreate(Eval),
-    Log(EvalLogEntry),
-    Status(EvalStatus),
-    HttpResponse {
-        status: u16,
-        headers: HashMap<String, String>,
-    },
 }
 
 /// wraps an execution handle so the caller receives events forwarded from the single
@@ -278,19 +274,32 @@ impl ServiceRedexes {
             loop {
                 {
                     let current = eval_rx.borrow_and_update();
-                    if current.status.is_terminal() {
-                        return current.clone();
+                    match &*current {
+                        EvalWatchState::Snapshot(eval) if eval.status.is_terminal() => {
+                            return Ok(eval.clone());
+                        }
+                        EvalWatchState::Failed(msg) => {
+                            return Err(Error::Internal(msg.clone()));
+                        }
+                        EvalWatchState::Snapshot(_) => {}
                     }
                 }
                 if eval_rx.changed().await.is_err() {
-                    return eval_rx.borrow().clone();
+                    return match eval_rx.borrow().clone() {
+                        EvalWatchState::Snapshot(eval) if eval.status.is_terminal() => Ok(eval),
+                        EvalWatchState::Failed(msg) => Err(Error::Internal(msg)),
+                        EvalWatchState::Snapshot(eval) => Err(Error::Internal(format!(
+                            "eval {} watch closed in non-terminal status {:?}",
+                            eval.id, eval.status
+                        ))),
+                    };
                 }
             }
         })
         .await;
 
         match wait_result {
-            Ok(eval) => Ok(eval),
+            Ok(res) => res,
             Err(_) => {
                 let _ = self.stop_eval(redex_id, eval_id).await;
                 Err(Error::ApiError(ApiError::with_message(
@@ -333,7 +342,7 @@ impl ServiceRedexes {
             eval.status = EvalStatus::Stopped;
             eval.stopped_at = Some(Time::now_utc());
 
-            eval_tx.send_replace(eval.clone());
+            eval_tx.send_replace(EvalWatchState::Snapshot(eval.clone()));
 
             self.broadcast_redex_stream(
                 redex_id,
@@ -460,7 +469,7 @@ impl ServiceRedexes {
         deploy_id: DeployId,
         loaded: Box<dyn Executor>,
         input: EvalInput,
-    ) -> Result<(AnyExecutionHandle, watch::Receiver<Eval>)> {
+    ) -> Result<(AnyExecutionHandle, watch::Receiver<EvalWatchState>)> {
         let eval_id = EvalId::new();
 
         let eval = Eval {
@@ -494,37 +503,43 @@ impl ServiceRedexes {
                         },
                     )
                     .await;
-                let transitioned = self
-                    .store
-                    .update_status(eval_id, EvalStatus::Crashed)
-                    .await
-                    .unwrap_or(false);
-                if transitioned {
-                    let mut failed_eval = eval;
-                    failed_eval.status = EvalStatus::Crashed;
-                    failed_eval.stopped_at = Some(Time::now_utc());
-                    self.broadcast_redex_stream(
-                        redex_id,
-                        RedexStreamEvent::EvalUpdate {
-                            eval: Box::new(failed_eval.clone()),
-                        },
-                    );
-                    self.store
-                        .broadcast_room(
-                            channel_id,
-                            MessageSync::ScriptRunUpdate {
-                                channel_id,
-                                run: failed_eval,
+                match persist_terminal_status(&*self.store, eval_id, EvalStatus::Crashed).await {
+                    TerminalPersistOutcome::Transitioned => {
+                        let mut failed_eval = eval;
+                        failed_eval.status = EvalStatus::Crashed;
+                        failed_eval.stopped_at = Some(Time::now_utc());
+                        self.broadcast_redex_stream(
+                            redex_id,
+                            RedexStreamEvent::EvalUpdate {
+                                eval: Box::new(failed_eval.clone()),
                             },
-                        )
-                        .await;
+                        );
+                        self.store
+                            .broadcast_room(
+                                channel_id,
+                                MessageSync::ScriptRunUpdate {
+                                    channel_id,
+                                    run: failed_eval,
+                                },
+                            )
+                            .await;
+                    }
+                    TerminalPersistOutcome::AlreadyTerminal(_) => {}
+                    TerminalPersistOutcome::Failed(persist_err) => {
+                        warn!(
+                            "eval {eval_id} spawn failed ({err}) and failed to persist Crashed status: {persist_err}"
+                        );
+                        return Err(Error::Internal(format!(
+                            "eval {eval_id} spawn failed ({err}) and failed to persist Crashed status ({persist_err})"
+                        )));
+                    }
                 }
                 return Err(err.into());
             }
         };
         let finalized = Arc::new(AtomicBool::new(false));
         let created_eval = eval.clone();
-        let (eval_tx, eval_rx) = watch::channel(eval);
+        let (eval_tx, eval_rx) = watch::channel(EvalWatchState::Snapshot(eval));
         self.handles.insert(
             eval_id,
             ActiveEval {
@@ -544,7 +559,7 @@ impl ServiceRedexes {
             http_response: Arc::clone(&http_response),
             delivered_http_response: false,
         });
-        let (persist_tx, mut persist_rx) = mpsc::unbounded_channel::<PersistEvent>();
+        let (persist_tx, persist_rx) = mpsc::unbounded_channel::<PersistEvent>();
         let _ = persist_tx.send(PersistEvent::BroadcastCreate(created_eval));
 
         let initial_input = handle.eval().input.clone();
@@ -555,6 +570,7 @@ impl ServiceRedexes {
         // fast reader: forwards events to callers without awaiting DB or room broadcasts
         tokio::spawn(async move {
             let mut next_log_id: u64 = 0;
+            let mut saw_terminal = false;
 
             loop {
                 let event = match event_handle.poll().await {
@@ -588,6 +604,7 @@ impl ServiceRedexes {
                         let _ = caller_tx.send(Arc::clone(&event));
                         let _ = persist_tx.send(PersistEvent::Status(status.clone()));
                         if is_terminal {
+                            saw_terminal = true;
                             break;
                         }
                     }
@@ -612,148 +629,27 @@ impl ServiceRedexes {
                     }
                 }
             }
+
+            let _ = persist_tx.send(PersistEvent::StreamClosed { saw_terminal });
         });
 
-        let handles = Arc::clone(&self.handles);
-        let redex_txs = Arc::clone(&self.redex_txs);
-        let store = Arc::clone(&self.store);
-
-        // ordered persistence worker: persists logs, statuses, metadata, and room broadcasts
-        tokio::spawn(async move {
-            let mut current_input = initial_input;
-            let mut pending_logs: Vec<EvalLogEntry> = Vec::new();
-
-            loop {
-                let next_msg = if pending_logs.is_empty() {
-                    persist_rx.recv().await
-                } else {
-                    tokio::select! {
-                        msg = persist_rx.recv() => msg,
-                        _ = tokio::time::sleep(LOG_FLUSH_INTERVAL) => {
-                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
-                            continue;
-                        }
-                    }
-                };
-
-                let Some(msg) = next_msg else {
-                    break;
-                };
-
-                match msg {
-                    PersistEvent::BroadcastCreate(created) => {
-                        store
-                            .broadcast_room(
-                                channel_id,
-                                MessageSync::ScriptRunCreate {
-                                    channel_id,
-                                    run: created,
-                                },
-                            )
-                            .await;
-                    }
-                    PersistEvent::Log(entry) => {
-                        pending_logs.push(entry);
-                        if pending_logs.len() >= LOG_BATCH_SIZE {
-                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
-                        }
-                    }
-                    PersistEvent::Status(status) => {
-                        let is_terminal = status.is_terminal();
-
-                        if is_terminal {
-                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
-                        }
-
-                        if finalized.load(Ordering::Acquire) {
-                            if is_terminal {
-                                break;
-                            }
-                            continue;
-                        }
-
-                        let transitioned = store
-                            .update_status(eval_id, status.clone())
-                            .await
-                            .unwrap_or(false);
-
-                        if transitioned && is_terminal {
-                            finalized.store(true, Ordering::Release);
-                        }
-
-                        if !transitioned {
-                            if is_terminal {
-                                break;
-                            }
-                            continue;
-                        }
-
-                        let stopped_at = is_terminal.then(Time::now_utc);
-                        let updated_eval = Eval {
-                            id: eval_id,
-                            redex_id,
-                            deploy_id,
-                            created_at,
-                            stopped_at,
-                            status,
-                            input: current_input.clone(),
-                        };
-
-                        eval_tx.send_replace(updated_eval.clone());
-
-                        send_redex_stream(
-                            &redex_txs,
-                            redex_id,
-                            RedexStreamEvent::EvalUpdate {
-                                eval: Box::new(updated_eval.clone()),
-                            },
-                        );
-                        store
-                            .broadcast_room(
-                                channel_id,
-                                MessageSync::ScriptRunUpdate {
-                                    channel_id,
-                                    run: updated_eval,
-                                },
-                            )
-                            .await;
-
-                        if is_terminal {
-                            break;
-                        }
-                    }
-                    PersistEvent::HttpResponse { status, headers } => {
-                        if let EvalInputSummary::Http { request } = &mut current_input {
-                            request.response_status = status;
-                            request.response_headers = headers;
-
-                            let _ = store.update_input(eval_id, &current_input).await;
-                        }
-                    }
-                }
-            }
-
-            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
-            handles.remove(&eval_id);
-        });
+        spawn_persistence_worker(
+            PersistenceContext {
+                eval_id,
+                redex_id,
+                deploy_id,
+                channel_id,
+                created_at,
+                initial_input,
+                finalized,
+                eval_tx,
+                handles: Arc::clone(&self.handles),
+                redex_txs: Arc::clone(&self.redex_txs),
+                store: Arc::clone(&self.store),
+            },
+            persist_rx,
+        );
 
         Ok((caller_handle, eval_rx))
-    }
-}
-
-async fn flush_eval_logs(
-    store: &dyn EvalStore,
-    eval_id: EvalId,
-    pending_logs: &mut Vec<EvalLogEntry>,
-) {
-    if pending_logs.is_empty() {
-        return;
-    }
-    let batch = std::mem::take(pending_logs);
-    if let Err(err) = store.insert_logs(eval_id, &batch).await {
-        warn!(
-            "failed to insert {} log entries for eval {eval_id}: {err}",
-            batch.len()
-        );
     }
 }

@@ -1,14 +1,16 @@
+use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use common::v1::types::redex::{Eval, EvalInput, EvalStatus};
+use bytes::Bytes;
+use common::v1::types::redex::{Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalStatus};
 use common::v1::types::util::Time;
-use common::v1::types::{ChannelId, DeployId, EvalId, RedexId};
+use common::v1::types::{ChannelId, DeployId, EvalId, RedexId, UserId};
 use http::Request;
 use lamprey_script::engine::ExecutionEvent;
-use lamprey_script::{ExecutionHandle, Executor};
-use tokio::sync::broadcast;
+use lamprey_script::{Error as ScriptError, ExecutionHandle, Executor, Result as ScriptResult};
+use tokio::sync::{Notify, broadcast};
 
 use super::tests::{
     BlockingTriggerExecutor, ImmediateHttpExecutor, MockEvalStore, MockHandle, test_config,
@@ -24,10 +26,8 @@ impl Executor for FailingSpawnExecutor {
         &self,
         _input: EvalInput,
         _eval_id: EvalId,
-    ) -> lamprey_script::Result<Box<dyn ExecutionHandle>> {
-        Err(lamprey_script::Error::Other(
-            "injected spawn failure".to_string(),
-        ))
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
+        Err(ScriptError::Other("injected spawn failure".to_string()))
     }
 }
 
@@ -43,7 +43,7 @@ impl Executor for SilentStopExecutor {
         &self,
         input: EvalInput,
         eval_id: EvalId,
-    ) -> lamprey_script::Result<Box<dyn ExecutionHandle>> {
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
         let (tx, rx) = broadcast::channel(16);
         let eval = Arc::new(Eval {
             id: eval_id,
@@ -130,8 +130,6 @@ async fn failed_spawn_transitions_eval_to_terminal_and_emits_single_notification
 
 #[tokio::test]
 async fn stop_eval_persistence_failure_does_not_lose_finalization() {
-    use std::sync::atomic::AtomicBool;
-
     // Case A: stop_eval fails to persist Stopped, event loop still finalizes when executor exits
     {
         let owned = Globals::new_for_test(test_config());
@@ -143,8 +141,8 @@ async fn stop_eval_persistence_failure_does_not_lose_finalization() {
         let deploy_id = DeployId::new();
         let mut sub = srv.subscribe_redex(redex_id);
 
-        let started = Arc::new(tokio::sync::Notify::new());
-        let release = Arc::new(tokio::sync::Notify::new());
+        let started = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
         let exec = Box::new(BlockingTriggerExecutor {
             redex_id,
             deploy_id,
@@ -233,13 +231,10 @@ async fn stop_eval_persistence_failure_does_not_lose_finalization() {
 
 #[tokio::test]
 async fn http_response_delivers_while_active_broadcast_stalls() {
-    use bytes::Bytes;
-    use common::v1::types::redex::EvalInputSummary;
-
     let owned = Globals::new_for_test(test_config());
     let store = Arc::new(MockEvalStore::default());
-    let active_entered = Arc::new(tokio::sync::Notify::new());
-    let active_release = Arc::new(tokio::sync::Notify::new());
+    let active_entered = Arc::new(Notify::new());
+    let active_release = Arc::new(Notify::new());
     *store.active_broadcast_gate.lock().unwrap() =
         Some((Arc::clone(&active_entered), Arc::clone(&active_release)));
 
@@ -289,7 +284,7 @@ async fn http_response_delivers_while_active_broadcast_stalls() {
                         return (res.status().as_u16(), res.body().clone());
                     }
                 }
-                Err(lamprey_script::Error::BroadcastLagged(_)) => continue,
+                Err(ScriptError::BroadcastLagged(_)) => continue,
                 Err(err) => panic!("poll ended before HttpResponse: {err}"),
             }
         }
@@ -330,4 +325,208 @@ async fn http_response_delivers_while_active_broadcast_stalls() {
         }
         other => panic!("expected Http input summary, got {other:?}"),
     }
+}
+
+struct ImmediateExitExecutor {
+    redex_id: RedexId,
+    deploy_id: DeployId,
+}
+
+#[async_trait]
+impl Executor for ImmediateExitExecutor {
+    async fn spawn(
+        &self,
+        input: EvalInput,
+        eval_id: EvalId,
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
+        let (tx, rx) = broadcast::channel(16);
+        let eval = Arc::new(Eval {
+            id: eval_id,
+            redex_id: self.redex_id,
+            deploy_id: self.deploy_id,
+            created_at: Time::now_utc(),
+            stopped_at: None,
+            status: EvalStatus::Creating,
+            input: input.into(),
+        });
+        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
+        drop(tx);
+        Ok(Box::new(MockHandle { eval, events: rx }))
+    }
+}
+
+struct EarlyCloseExecutor {
+    redex_id: RedexId,
+    deploy_id: DeployId,
+}
+
+#[async_trait]
+impl Executor for EarlyCloseExecutor {
+    async fn spawn(
+        &self,
+        input: EvalInput,
+        eval_id: EvalId,
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
+        let (tx, rx) = broadcast::channel(16);
+        let eval = Arc::new(Eval {
+            id: eval_id,
+            redex_id: self.redex_id,
+            deploy_id: self.deploy_id,
+            created_at: Time::now_utc(),
+            stopped_at: None,
+            status: EvalStatus::Creating,
+            input: input.into(),
+        });
+        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+        // Drop sender without emitting a terminal status event
+        drop(tx);
+        Ok(Box::new(MockHandle { eval, events: rx }))
+    }
+}
+
+#[tokio::test]
+async fn blocking_trigger_fails_when_exited_write_fails() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    // Active succeeds, ONLY Exited fails persistently
+    *store.fail_next_exited_updates.lock().unwrap() = usize::MAX;
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let channel_id = ChannelId::new();
+    let redex_id = RedexId::new();
+    let deploy_id = DeployId::new();
+    let user_id = UserId::new();
+
+    let res = srv
+        .trigger_loaded(
+            channel_id,
+            redex_id,
+            deploy_id,
+            Box::new(ImmediateExitExecutor {
+                redex_id,
+                deploy_id,
+            }),
+            user_id,
+            EvalCreateManual {
+                run_async: false,
+                trigger_id: "job".to_string(),
+            },
+        )
+        .await;
+
+    assert!(
+        res.is_err(),
+        "blocking trigger must not return Ok(Active) when Exited persistence fails, got: {res:?}"
+    );
+}
+
+#[tokio::test]
+async fn blocking_trigger_recovers_when_transient_exited_write_succeeds_on_retry() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    // Fail the first Exited write, allow retry to succeed
+    *store.fail_next_exited_updates.lock().unwrap() = 1;
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let channel_id = ChannelId::new();
+    let redex_id = RedexId::new();
+    let deploy_id = DeployId::new();
+    let user_id = UserId::new();
+
+    let eval = srv
+        .trigger_loaded(
+            channel_id,
+            redex_id,
+            deploy_id,
+            Box::new(ImmediateExitExecutor {
+                redex_id,
+                deploy_id,
+            }),
+            user_id,
+            EvalCreateManual {
+                run_async: false,
+                trigger_id: "job".to_string(),
+            },
+        )
+        .await
+        .expect("transient Exited write failure should recover on retry");
+
+    assert!(matches!(eval.status, EvalStatus::Exited));
+    assert!(eval.stopped_at.is_some());
+    let persisted = store.get(eval.id).expect("eval persisted");
+    assert!(matches!(persisted.status, EvalStatus::Exited));
+    assert!(persisted.stopped_at.is_some());
+}
+
+#[tokio::test]
+async fn blocking_trigger_fails_and_finalizes_row_on_early_stream_close() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let channel_id = ChannelId::new();
+    let redex_id = RedexId::new();
+    let deploy_id = DeployId::new();
+    let user_id = UserId::new();
+
+    let res = srv
+        .trigger_loaded(
+            channel_id,
+            redex_id,
+            deploy_id,
+            Box::new(EarlyCloseExecutor {
+                redex_id,
+                deploy_id,
+            }),
+            user_id,
+            EvalCreateManual {
+                run_async: false,
+                trigger_id: "job".to_string(),
+            },
+        )
+        .await;
+
+    assert!(
+        res.is_err(),
+        "blocking trigger must fail when event stream closes without a terminal event, got: {res:?}"
+    );
+
+    let persisted = {
+        let evals = store.evals.lock().unwrap();
+        assert_eq!(evals.len(), 1);
+        evals.values().next().unwrap().clone()
+    };
+    assert!(
+        matches!(persisted.status, EvalStatus::Crashed),
+        "early stream close must not leave row stranded in Active, got {:?}",
+        persisted.status
+    );
+    assert!(persisted.stopped_at.is_some());
+}
+
+#[tokio::test]
+async fn failed_spawn_propagates_crashed_persistence_error() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    *store.fail_next_crashed_updates.lock().unwrap() = usize::MAX;
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let err = srv
+        .spawn_loaded(
+            ChannelId::new(),
+            RedexId::new(),
+            DeployId::new(),
+            Box::new(FailingSpawnExecutor),
+            EvalInput::Extraction,
+        )
+        .await
+        .err()
+        .expect("spawn_loaded must fail");
+
+    let msg = err.to_string();
+    assert!(
+        msg.contains("persist Crashed"),
+        "spawn error followed by failed Crashed write must not suppress persistence error, got: {msg}"
+    );
 }
