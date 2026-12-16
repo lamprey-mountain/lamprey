@@ -4,6 +4,10 @@ use common::v2::types::sync::dispatch::channel::{
 };
 use common::v2::types::sync::dispatch::client::{DispatchClient, ReadState, ReadStateUpdate};
 use common::v2::types::sync::dispatch::global::{Ambient, DispatchGlobal};
+use common::v2::types::sync::dispatch::redex::{
+    DispatchRedex, RedexCreate as DispatchRedexCreate, RedexDelete as DispatchRedexDelete,
+    RedexUpdate as DispatchRedexUpdate,
+};
 use common::v2::types::sync::dispatch::room::RoomCreate;
 use common::v2::types::sync::dispatch::{Dispatch, Ready};
 use futures::SinkExt;
@@ -18,16 +22,19 @@ use common::v1::types::presence::Presence;
 use common::v1::types::util::Time;
 use common::v1::types::voice::messages::SignallingCommand;
 use common::v1::types::{
-    ChannelType, MemberListOp, MessageSync, Permission, SERVER_ROOM_ID, Session, UserId,
+    ChannelId, ChannelType, MemberListOp, MessageSync, Permission, RoomFeature, SERVER_ROOM_ID,
+    Session, UserId,
 };
 use common::v2::types::ConnectionId;
 use common::v2::types::sync::stream::{
-    channel, document, flume, hello, member_list, repo, room, voice,
+    channel, document, flume, hello, member_list, redex, repo, room, voice,
 };
 use common::v2::types::sync::transport::webtransport::Params;
 use kerosene_services::compat::routes::util::auth::Auth4;
+use kerosene_services::services::Services;
 use kerosene_services::services::documents::DocumentEvent;
 use kerosene_services::services::member_lists::util::MemberListTarget as ServiceMemberListTarget;
+use kerosene_services::services::redexes::RedexStreamEvent;
 use kerosene_sync::v2::codec::Codec;
 use kerosene_sync::v2::transport::TransportStream;
 use kerosene_sync::v2::transport::webtransport::WebtransportTransport;
@@ -35,6 +42,79 @@ use lamprey_backend_core::types::auth::Identity;
 use tokio::io::AsyncReadExt;
 
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(15);
+
+async fn has_redex_inspect_perm(srv: &Services, user_id: UserId, channel_id: ChannelId) -> bool {
+    srv.perms
+        .for_channel3(Some(user_id), channel_id)
+        .await
+        .ok()
+        .and_then(|p| p.ensure_view().ok())
+        .and_then(|mut p| p.needs(Permission::ScriptInspect).check().ok())
+        .is_some()
+}
+
+/// check whether a user may receive redex lifecycle dispatches for a channel
+async fn can_view_redex_channel(
+    globals: &Globals,
+    user_id: Option<UserId>,
+    channel_id: ChannelId,
+) -> bool {
+    if !globals.config().scripts.enabled {
+        return false;
+    }
+    let Some(user_id) = user_id else {
+        return false;
+    };
+    let srv = globals.services();
+    let Ok(perms) = srv.perms.for_channel3(Some(user_id), channel_id).await else {
+        return false;
+    };
+    if perms.ensure_view().is_err() {
+        return false;
+    }
+    let Ok(chan) = srv.channels.get(channel_id, None).await else {
+        return false;
+    };
+    let Some(room_id) = chan.room_id else {
+        return false;
+    };
+    let Ok(room) = srv.rooms.load_snapshot(room_id, false).await else {
+        return false;
+    };
+    room.ensure_feature(&RoomFeature::Scripts).is_ok()
+}
+
+/// map authorized redex lifecycle events onto global dispatches; never forwards live eval events
+fn redex_sync_to_dispatch(msg: MessageSync, authorized: bool) -> Option<Dispatch> {
+    if !authorized {
+        return None;
+    }
+    match msg {
+        MessageSync::ScriptCreate { script } => Some(
+            DispatchRedex::RedexCreate(DispatchRedexCreate {
+                redex: Box::new(script),
+            })
+            .into(),
+        ),
+        MessageSync::ScriptUpdate { script } => Some(
+            DispatchRedex::RedexUpdate(DispatchRedexUpdate {
+                redex: Box::new(script),
+            })
+            .into(),
+        ),
+        MessageSync::ScriptDelete {
+            channel_id,
+            redex_id,
+        } => Some(
+            DispatchRedex::RedexDelete(DispatchRedexDelete {
+                channel_id,
+                redex_id,
+            })
+            .into(),
+        ),
+        _ => None,
+    }
+}
 
 fn cast_sync_error(err: kerosene_sync::error::Error) -> Error {
     match err {
@@ -756,6 +836,163 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
 
             Ok(())
         }
+        StreamHeader::Redex => {
+            let session = state.session().await?;
+            let user_id = session.user_id().ok_or(Error::UnauthSession)?;
+            let codec = Codec::<redex::Protocol>::new(state.params.clone());
+            let (init, mut framed) = codec.accept(stream).await.map_err(cast_sync_error)?;
+
+            if !state.globals.config().scripts.enabled {
+                return Err(Error::ApiError(ApiError::from_code(
+                    ErrorCode::Unimplemented,
+                )));
+            }
+
+            let srv = state.globals.services();
+            let rx_model = state
+                .globals
+                .begin_read()
+                .await?
+                .script_get(init.redex_id)
+                .await?
+                .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
+
+            let mut perms = srv
+                .perms
+                .for_channel3(Some(user_id), rx_model.channel_id)
+                .await
+                .map_err(|err| match err {
+                    Error::ApiError(api)
+                        if matches!(
+                            api.code.status(),
+                            http::StatusCode::NOT_FOUND | http::StatusCode::FORBIDDEN
+                        ) =>
+                    {
+                        Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex))
+                    }
+                    Error::NotFound | Error::MissingPermissions => {
+                        Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex))
+                    }
+                    other => other,
+                })?
+                .ensure_view()
+                .map_err(|_| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
+
+            let chan = srv.channels.get(rx_model.channel_id, None).await?;
+            let room_id = chan
+                .room_id
+                .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
+            let room = srv.rooms.load_snapshot(room_id, false).await?;
+            room.ensure_feature(&RoomFeature::Scripts)?;
+
+            perms.needs(Permission::ScriptInspect).check()?;
+
+            let mut redex_rx = srv.redexes.subscribe_redex(init.redex_id);
+            let mut broadcast_stream = state.globals.messaging().subscribe().await?;
+
+            framed
+                .send(redex::Event::Subscribed)
+                .await
+                .map_err(cast_sync_error)?;
+
+            loop {
+                tokio::select! {
+                    event = redex_rx.recv() => {
+                        match event {
+                            Ok(RedexStreamEvent::EvalCreate { eval }) => {
+                                framed
+                                    .send(redex::Event::EvalCreate { eval })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Ok(RedexStreamEvent::EvalUpdate { eval }) => {
+                                framed
+                                    .send(redex::Event::EvalUpdate { eval })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Ok(RedexStreamEvent::LogCreate { eval_id, entry }) => {
+                                framed
+                                    .send(redex::Event::LogCreate { eval_id, entry })
+                                    .await
+                                    .map_err(cast_sync_error)?;
+                            }
+                            Err(broadcast::error::RecvError::Closed) => break,
+                            Err(broadcast::error::RecvError::Lagged(_)) => continue,
+                        }
+                    }
+                    broadcast = broadcast_stream.next() => {
+                        let Some(Broadcast::Sync(sync)) = broadcast else {
+                            continue;
+                        };
+                        match sync.message {
+                            MessageSync::ScriptDelete { redex_id, .. }
+                                if redex_id == init.redex_id =>
+                            {
+                                break;
+                            }
+                            MessageSync::RoomDelete { room_id: r } if r == room_id => {
+                                break;
+                            }
+                            MessageSync::UserDelete { id } if id == user_id => {
+                                break;
+                            }
+                            MessageSync::BanCreate { room_id: r, ban }
+                                if r == room_id && ban.user_id == user_id =>
+                            {
+                                break;
+                            }
+                            MessageSync::RoomMemberDelete {
+                                room_id: r,
+                                user_id: u,
+                            } if r == room_id && u == user_id => {
+                                break;
+                            }
+                            MessageSync::RoomUpdate { room } if room.id == room_id => {
+                                if !room.features.0.contains(&RoomFeature::Scripts) {
+                                    break;
+                                }
+                            }
+                            MessageSync::ChannelUpdate { channel }
+                                if channel.id == rx_model.channel_id && channel.is_removed() =>
+                            {
+                                break;
+                            }
+                            MessageSync::ChannelUpdate { channel }
+                                if channel.id == rx_model.channel_id =>
+                            {
+                                if !has_redex_inspect_perm(&srv, user_id, rx_model.channel_id).await {
+                                    break;
+                                }
+                            }
+                            MessageSync::RoomMemberUpdate { member, .. }
+                                if member.room_id == room_id && member.user_id == user_id =>
+                            {
+                                if !has_redex_inspect_perm(&srv, user_id, rx_model.channel_id).await {
+                                    break;
+                                }
+                            }
+                            MessageSync::RoleUpdate { role } if role.room_id == room_id => {
+                                if !has_redex_inspect_perm(&srv, user_id, rx_model.channel_id).await {
+                                    break;
+                                }
+                            }
+                            MessageSync::RoleDelete { room_id: r, .. } if r == room_id => {
+                                if !has_redex_inspect_perm(&srv, user_id, rx_model.channel_id).await {
+                                    break;
+                                }
+                            }
+                            _ => {}
+                        }
+                    }
+                    _ = framed.next() => {
+                        break;
+                    }
+                }
+            }
+
+            Ok(())
+        }
         StreamHeader::Repo => {
             let session = state.session().await?;
             let user_id = session.user_id().ok_or(Error::UnauthSession)?;
@@ -1089,8 +1326,141 @@ async fn broadcast_to_dispatch(
             })
             .into()
         }
+        msg @ (MessageSync::ScriptCreate { .. }
+        | MessageSync::ScriptUpdate { .. }
+        | MessageSync::ScriptDelete { .. }) => {
+            let channel_id = match &msg {
+                MessageSync::ScriptCreate { script } | MessageSync::ScriptUpdate { script } => {
+                    script.channel_id
+                }
+                MessageSync::ScriptDelete { channel_id, .. } => *channel_id,
+                _ => unreachable!(),
+            };
+            let authorized = can_view_redex_channel(&globals, user_id, channel_id).await;
+            redex_sync_to_dispatch(msg, authorized)?
+        }
+        // live eval updates belong exclusively on authorized StreamHeader::Redex streams
+        MessageSync::ScriptRunCreate { .. } | MessageSync::ScriptRunUpdate { .. } => return None,
         _ => return None,
     };
 
     Some(dispatch)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use common::v1::types::redex::{Eval, EvalInputSummary, EvalStatus, Redex, RedexFormat};
+    use common::v1::types::{BookmarkId, DeployId, EvalId, RedexId, RepoId};
+
+    fn sample_redex() -> Redex {
+        Redex {
+            id: RedexId::new(),
+            shortname: "demo".to_string(),
+            channel_id: ChannelId::new(),
+            repo_id: RepoId::new(),
+            default_bookmark_id: BookmarkId::new(),
+            format: RedexFormat::Javascript,
+            creator_id: UserId::new(),
+            created_at: Time::now_utc(),
+            deleted_at: None,
+            latest_deploy: None,
+            permissions: vec![],
+            handlers: vec![],
+        }
+    }
+
+    fn sample_eval(redex_id: RedexId) -> Eval {
+        Eval {
+            id: EvalId::new(),
+            redex_id,
+            deploy_id: DeployId::new(),
+            created_at: Time::now_utc(),
+            stopped_at: None,
+            status: EvalStatus::Active,
+            input: EvalInputSummary::Extraction,
+        }
+    }
+
+    #[test]
+    fn redex_broadcast_gating_drops_unauthorized_and_never_forwards_runs() {
+        let redex = sample_redex();
+        let channel_id = redex.channel_id;
+        let redex_id = redex.id;
+        let eval = sample_eval(redex_id);
+
+        assert!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptCreate {
+                    script: redex.clone()
+                },
+                false
+            )
+            .is_none()
+        );
+        assert!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptUpdate {
+                    script: redex.clone()
+                },
+                false
+            )
+            .is_none()
+        );
+        assert!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptDelete {
+                    channel_id,
+                    redex_id
+                },
+                false
+            )
+            .is_none()
+        );
+
+        assert!(matches!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptCreate {
+                    script: redex.clone()
+                },
+                true
+            ),
+            Some(Dispatch::Redex(DispatchRedex::RedexCreate(_)))
+        ));
+        assert!(matches!(
+            redex_sync_to_dispatch(MessageSync::ScriptUpdate { script: redex }, true),
+            Some(Dispatch::Redex(DispatchRedex::RedexUpdate(_)))
+        ));
+        assert!(matches!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptDelete {
+                    channel_id,
+                    redex_id
+                },
+                true
+            ),
+            Some(Dispatch::Redex(DispatchRedex::RedexDelete(_)))
+        ));
+
+        assert!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptRunCreate {
+                    channel_id,
+                    run: eval.clone()
+                },
+                true,
+            )
+            .is_none()
+        );
+        assert!(
+            redex_sync_to_dispatch(
+                MessageSync::ScriptRunUpdate {
+                    channel_id,
+                    run: eval
+                },
+                true,
+            )
+            .is_none()
+        );
+    }
 }
