@@ -1,6 +1,6 @@
 use std::collections::{HashMap, HashSet};
 
-use common::v1::types::document::DocumentKind;
+use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::repo::{
     Bookmark, BookmarkMerge, BookmarkState, BookmarkSync, Change, ChangeSource, FileContentCreate,
@@ -19,7 +19,8 @@ use uuid::Uuid;
 use crate::prelude::*;
 use crate::services::documents::ServiceDocuments;
 use crate::services::documents::util::{
-    MAX_PLAIN_DOCUMENT_BYTES, empty_doc_snapshot, plain_doc_snapshot, validate_file_name,
+    MAX_PLAIN_DOCUMENT_BYTES, content_from_snapshot, empty_doc_snapshot, plain_doc_snapshot,
+    validate_file_name,
 };
 
 /// planned per-inode merge outcome produced by `plan_three_way_merge`
@@ -290,6 +291,37 @@ impl ServiceDocuments {
             RepoKind::Prose => DocumentKind::Prose,
             RepoKind::Files => DocumentKind::Plain,
         };
+
+        // Reject explicit resolutions that would blank an existing non-empty Document inode
+        let mut needed_snaps: HashSet<Uuid> = HashSet::new();
+        for pf in &plan.files {
+            if let PlannedContent::Explicit(create_content) = &pf.content {
+                if resolution_is_blank(create_content) {
+                    for side in [&target_files, &source_files] {
+                        if let Some(DbChangeFile {
+                            content: DbChangeFileContent::Document { snapshot_id, .. },
+                            ..
+                        }) = side.iter().find(|f| f.id == pf.id)
+                        {
+                            needed_snaps.insert(*snapshot_id);
+                        }
+                    }
+                }
+            }
+        }
+        let mut snapshot_non_empty: HashMap<Uuid, bool> = HashMap::new();
+        if !needed_snaps.is_empty() {
+            let mut rd = self.globals.begin_read().await?;
+            for snap_id in needed_snaps {
+                let snap = rd.document_snapshot_get(snap_id).await?;
+                snapshot_non_empty
+                    .insert(snap_id, snapshot_is_non_empty(doc_kind, &snap.snapshot)?);
+            }
+            drop(rd);
+        }
+        validate_merge_plan_resolutions(&plan, &source_files, &target_files, |snap_id| {
+            Ok(snapshot_non_empty.get(&snap_id).copied().unwrap_or(false))
+        })?;
 
         // Resolve content for every planned file (including Yjs merges & explicit media/text resolutions)
         let mut txn = self.globals.begin().await?;
@@ -1094,6 +1126,70 @@ fn change_content_eq(a: &DbChangeFileContent, b: &DbChangeFileContent) -> bool {
     }
 }
 
+/// check whether a resolution content payload produces an empty document
+fn resolution_is_blank(content: &FileContentCreate) -> bool {
+    match content {
+        FileContentCreate::Empty => true,
+        FileContentCreate::Text { content } => content.is_empty(),
+        FileContentCreate::Media { .. } | FileContentCreate::Directory => false,
+    }
+}
+
+/// check whether a persisted document snapshot contains non-empty content
+fn snapshot_is_non_empty(doc_kind: DocumentKind, bytes: &[u8]) -> Result<bool> {
+    Ok(match content_from_snapshot(doc_kind, bytes)? {
+        DocumentContent::Plain { content } => !content.is_empty(),
+        DocumentContent::Prose { components } => !components.is_empty(),
+    })
+}
+
+/// reject explicit merge resolutions that would blank an existing non-empty document inode
+pub fn validate_merge_plan_resolutions<F>(
+    plan: &MergePlan,
+    source_files: &[DbChangeFile],
+    target_files: &[DbChangeFile],
+    mut is_snapshot_non_empty: F,
+) -> Result<()>
+where
+    F: FnMut(Uuid) -> Result<bool>,
+{
+    let source_map: HashMap<FileId, &DbChangeFile> =
+        source_files.iter().map(|f| (f.id, f)).collect();
+    let target_map: HashMap<FileId, &DbChangeFile> =
+        target_files.iter().map(|f| (f.id, f)).collect();
+
+    for pf in &plan.files {
+        let PlannedContent::Explicit(create_content) = &pf.content else {
+            continue;
+        };
+        if !resolution_is_blank(create_content) {
+            continue;
+        }
+
+        for existing in [
+            target_map.get(&pf.id).copied(),
+            source_map.get(&pf.id).copied(),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            if let DbChangeFileContent::Document { snapshot_id, .. } = existing.content {
+                if is_snapshot_non_empty(snapshot_id)? {
+                    return Err(Error::ApiError(ApiError::with_message(
+                        ErrorCode::MergeConflict,
+                        format!(
+                            "merge resolution for file {} would blank an existing non-empty document",
+                            pf.id
+                        ),
+                    )));
+                }
+            }
+        }
+    }
+
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1248,5 +1344,133 @@ mod tests {
             Err(MergePlanError::Conflicts(ref c))
                 if matches!(c.as_slice(), [MergeConflict::ContentConflict { file_id, .. }] if *file_id == f_media)
         ));
+    }
+
+    #[test]
+    fn rejects_blanking_resolution_with_409_conflict() {
+        let f_src = FileId::new();
+        let f_tgt = FileId::new();
+        let non_empty_snap = Uuid::now_v7();
+        let empty_snap = Uuid::now_v7();
+
+        let non_empty_bytes = plain_doc_snapshot("export default 1;");
+        let empty_bytes = empty_doc_snapshot(DocumentKind::Plain);
+        assert!(snapshot_is_non_empty(DocumentKind::Plain, &non_empty_bytes).unwrap());
+        assert!(!snapshot_is_non_empty(DocumentKind::Plain, &empty_bytes).unwrap());
+
+        let snap_lookup = |id: Uuid| -> Result<bool> {
+            if id == non_empty_snap {
+                snapshot_is_non_empty(DocumentKind::Plain, &non_empty_bytes)
+            } else {
+                snapshot_is_non_empty(DocumentKind::Plain, &empty_bytes)
+            }
+        };
+
+        // 1. NameCollision rename with Explicit(Empty) on a non-empty source document -> 409 Conflict
+        let source = vec![doc_file(f_src, None, "dup.js", non_empty_snap)];
+        let target = vec![doc_file(f_tgt, None, "dup.js", non_empty_snap)];
+        let plan = plan_three_way_merge(
+            &[],
+            &source,
+            &target,
+            &[MergeFileResolution {
+                file_id: f_src,
+                state: Some(MergeFileState {
+                    parent_id: None,
+                    name: "dup-renamed.js".to_string(),
+                    content: FileContentCreate::Empty,
+                }),
+            }],
+        )
+        .unwrap();
+        let err = validate_merge_plan_resolutions(&plan, &source, &target, snap_lookup)
+            .expect_err("expected 409 conflict when blanking non-empty document");
+        assert!(matches!(
+            err,
+            Error::ApiError(ref api)
+                if api.code == ErrorCode::MergeConflict
+                    && api.code.status() == http::StatusCode::CONFLICT
+        ));
+
+        // 2. MoveConflict with Explicit(Text("")) on a non-empty document -> 409 Conflict
+        let f_move = FileId::new();
+        let base_m = vec![doc_file(f_move, None, "a.js", non_empty_snap)];
+        let src_m = vec![doc_file(f_move, None, "b.js", non_empty_snap)];
+        let tgt_m = vec![doc_file(f_move, None, "c.js", non_empty_snap)];
+        let plan_m = plan_three_way_merge(
+            &base_m,
+            &src_m,
+            &tgt_m,
+            &[MergeFileResolution {
+                file_id: f_move,
+                state: Some(MergeFileState {
+                    parent_id: None,
+                    name: "b.js".to_string(),
+                    content: FileContentCreate::Text {
+                        content: String::new(),
+                    },
+                }),
+            }],
+        )
+        .unwrap();
+        let err_m = validate_merge_plan_resolutions(&plan_m, &src_m, &tgt_m, snap_lookup)
+            .expect_err("expected 409 conflict when blanking move-conflicted document");
+        assert!(matches!(
+            err_m,
+            Error::ApiError(ref api)
+                if api.code == ErrorCode::MergeConflict
+                    && api.code.status() == http::StatusCode::CONFLICT
+        ));
+
+        // 3. Preserving real text content on rename succeeds
+        let plan_ok = plan_three_way_merge(
+            &[],
+            &source,
+            &target,
+            &[MergeFileResolution {
+                file_id: f_src,
+                state: Some(MergeFileState {
+                    parent_id: None,
+                    name: "dup-renamed.js".to_string(),
+                    content: FileContentCreate::Text {
+                        content: "export default 1;".to_string(),
+                    },
+                }),
+            }],
+        )
+        .unwrap();
+        validate_merge_plan_resolutions(&plan_ok, &source, &target, snap_lookup).unwrap();
+
+        // 4. Explicit(Empty) on an already-empty document succeeds
+        let empty_source = vec![doc_file(f_src, None, "dup.js", empty_snap)];
+        let plan_empty_ok = plan_three_way_merge(
+            &[],
+            &empty_source,
+            &target,
+            &[MergeFileResolution {
+                file_id: f_src,
+                state: Some(MergeFileState {
+                    parent_id: None,
+                    name: "dup-renamed.js".to_string(),
+                    content: FileContentCreate::Empty,
+                }),
+            }],
+        )
+        .unwrap();
+        validate_merge_plan_resolutions(&plan_empty_ok, &empty_source, &target, snap_lookup)
+            .unwrap();
+
+        // 5. Explicit delete (state: None) of a non-empty document is allowed
+        let plan_del = plan_three_way_merge(
+            &[],
+            &source,
+            &target,
+            &[MergeFileResolution {
+                file_id: f_src,
+                state: None,
+            }],
+        )
+        .unwrap();
+        validate_merge_plan_resolutions(&plan_del, &source, &target, snap_lookup).unwrap();
     }
 }
