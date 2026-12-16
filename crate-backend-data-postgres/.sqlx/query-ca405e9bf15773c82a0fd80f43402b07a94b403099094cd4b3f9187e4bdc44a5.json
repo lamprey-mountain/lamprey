@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO dm_visible (user_id, channel_id)\n            SELECT user_id, channel_id FROM (\n                SELECT user_a_id AS user_id, channel_id FROM dm WHERE channel_id = $1\n                UNION\n                SELECT user_b_id AS user_id, channel_id FROM dm WHERE channel_id = $1\n                UNION\n                SELECT tm.user_id, tm.channel_id\n                FROM thread_member tm\n                INNER JOIN channel c ON c.id = tm.channel_id\n                WHERE tm.channel_id = $1 AND c.type = 'Gdm' AND tm.membership = 'Join'\n            ) u\n            ON CONFLICT DO NOTHING\n            RETURNING user_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dm_visible",
+            "name": "user_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "ca405e9bf15773c82a0fd80f43402b07a94b403099094cd4b3f9187e4bdc44a5"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT count(*)\n                FROM channel\n                LEFT JOIN dm ON dm.channel_id = channel.id\n                LEFT JOIN thread_member tm ON channel.id = tm.channel_id AND tm.user_id = $1\n                INNER JOIN dm_visible dv ON dv.channel_id = channel.id AND dv.user_id = $1\n                WHERE (channel.type = 'Dm' AND (dm.user_a_id = $1 OR dm.user_b_id = $1))\n                   OR (channel.type = 'Gdm' AND tm.user_id IS NOT NULL AND tm.membership = 'Join')\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "43396600bddc0e7aeeaa0c9fbd08f4546369000d0ca3197188f8464a97634950"
+}

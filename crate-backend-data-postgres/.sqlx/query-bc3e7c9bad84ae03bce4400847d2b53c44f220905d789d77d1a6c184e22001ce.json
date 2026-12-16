@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select\n    channel.id,\n    channel.type as \"ty: DbChannelType\",\n    u.message_id as \"last_read_id?\",\n    coalesce(u.message_id < channel.last_message_id, true) as \"is_unread!\",\n    coalesce(u.mention_count, 0) as \"mention_count!\",\n    (\n        exists (select 1 from dm where dm.channel_id = channel.id)\n        and not exists (\n            select 1 from dm_visible v\n            where v.channel_id = channel.id and v.user_id = $2\n        )\n    ) as \"dm_hidden!\"\nfrom channel\nleft join unread u on u.channel_id = channel.id and u.user_id = $2\nwhere channel.id = ANY($1)",
+  "query": "select\n    channel.id,\n    channel.type as \"ty: DbChannelType\",\n    u.message_id as \"last_read_id?\",\n    coalesce(u.message_id < channel.last_message_id, true) as \"is_unread!\",\n    coalesce(u.mention_count, 0) as \"mention_count!\",\n    (\n        channel.type in ('Dm', 'Gdm')\n        and not exists (\n            select 1 from dm_visible v\n            where v.channel_id = channel.id and v.user_id = $2\n        )\n    ) as \"hidden!\"\nfrom channel\nleft join unread u on u.channel_id = channel.id and u.user_id = $2\nwhere channel.id = $1\n",
   "describe": {
     "columns": [
       {
@@ -78,14 +78,14 @@
       },
       {
         "ordinal": 5,
-        "name": "dm_hidden!",
+        "name": "hidden!",
         "type_info": "Bool",
         "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "UuidArray",
+        "Uuid",
         "Uuid"
       ]
     },
@@ -98,5 +98,5 @@
       null
     ]
   },
-  "hash": "3999bc6103c96ecd75556483f305f5d2291cef45d7eed7940782edc53ee79a66"
+  "hash": "bc3e7c9bad84ae03bce4400847d2b53c44f220905d789d77d1a6c184e22001ce"
 }
