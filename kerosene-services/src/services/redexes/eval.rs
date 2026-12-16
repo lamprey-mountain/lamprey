@@ -1,6 +1,10 @@
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
+use async_trait::async_trait;
+use dashmap::DashMap;
+use tokio::sync::broadcast;
+
 use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
     Eval, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, RedexFormat, RedexStatus,
@@ -9,8 +13,11 @@ use common::v1::types::util::Time;
 use common::v1::types::{ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId};
 use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_backend_data_postgres::DbChangeFileContent;
-use lamprey_script::engine::{AnyExecutionHandle, ExecutionEvent};
-use lamprey_script::{Executor, RedexSnapshot, RedexSnapshotFile};
+use lamprey_script::engine::{AnyExecutionHandle, ExecutionEvent, ScriptExtracted};
+use lamprey_script::{
+    Error as ScriptError, ExecutionHandle, Executor, RedexSnapshot, RedexSnapshotFile,
+    Result as ScriptResult,
+};
 use tracing::warn;
 
 use crate::prelude::*;
@@ -20,6 +27,102 @@ use super::{ActiveEval, RedexStreamEvent, ServiceRedexes};
 
 const LOG_BATCH_SIZE: usize = 64;
 const LOG_FLUSH_INTERVAL: Duration = Duration::from_millis(100);
+
+#[async_trait]
+pub(super) trait EvalStore: Send + Sync {
+    async fn create_eval(&self, eval: &Eval) -> Result<()>;
+    async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool>;
+    async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()>;
+    async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()>;
+    async fn broadcast_room(&self, channel_id: ChannelId, msg: MessageSync);
+}
+
+pub(super) struct GlobalsEvalStore(pub(super) Globals);
+
+#[async_trait]
+impl EvalStore for GlobalsEvalStore {
+    async fn create_eval(&self, eval: &Eval) -> Result<()> {
+        let mut txn = self.0.begin().await?;
+        txn.script_run_create(eval).await?;
+        txn.commit().await?;
+        Ok(())
+    }
+
+    async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
+        let mut txn = self.0.begin().await?;
+        let updated = txn.script_run_update_status(eval_id, status).await?;
+        txn.commit().await?;
+        Ok(updated)
+    }
+
+    async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()> {
+        let mut txn = self.0.begin().await?;
+        txn.script_run_update_input(eval_id, input).await?;
+        txn.commit().await?;
+        Ok(())
+    }
+
+    async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()> {
+        let mut txn = self.0.begin().await?;
+        txn.script_log_insert_batch(eval_id, entries).await?;
+        txn.commit().await?;
+        Ok(())
+    }
+
+    async fn broadcast_room(&self, channel_id: ChannelId, msg: MessageSync) {
+        self.0
+            .services()
+            .redexes
+            .broadcast_room(channel_id, msg)
+            .await;
+    }
+}
+
+fn send_redex_stream(
+    redex_txs: &DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>,
+    redex_id: RedexId,
+    event: RedexStreamEvent,
+) {
+    if let Some(tx) = redex_txs.get(&redex_id) {
+        let _ = tx.send(event);
+    }
+}
+
+/// wraps an execution handle so the caller receives events forwarded from the single
+/// pre-spawn receiver instead of calling `resubscribe()` after execution has started
+struct ForwardedExecutionHandle {
+    inner: AnyExecutionHandle,
+    events: broadcast::Receiver<Arc<ExecutionEvent>>,
+}
+
+#[async_trait]
+impl ExecutionHandle for ForwardedExecutionHandle {
+    fn eval(&self) -> &Eval {
+        self.inner.eval()
+    }
+
+    fn stop(&self) {
+        self.inner.stop();
+    }
+
+    async fn poll(&mut self) -> ScriptResult<Arc<ExecutionEvent>> {
+        self.events.recv().await.map_err(|e| match e {
+            RecvError::Lagged(skipped) => ScriptError::BroadcastLagged(skipped),
+            RecvError::Closed => ScriptError::BroadcastRecv(e.to_string()),
+        })
+    }
+
+    async fn done(&self) -> ScriptResult<ScriptExtracted> {
+        self.inner.done().await
+    }
+
+    fn clone_box(&self) -> Box<dyn ExecutionHandle> {
+        Box::new(Self {
+            inner: self.inner.clone(),
+            events: self.events.resubscribe(),
+        })
+    }
+}
 
 impl ServiceRedexes {
     /// spawn an eval against a specific immutable deploy
@@ -73,11 +176,10 @@ impl ServiceRedexes {
 
         active.handle.stop();
 
-        let mut data = self.globals.begin().await?;
-        let transitioned = data
-            .script_run_update_status(eval_id, EvalStatus::Stopped)
+        let transitioned = self
+            .store
+            .update_status(eval_id, EvalStatus::Stopped)
             .await?;
-        data.commit().await?;
 
         if transitioned {
             let mut eval = active.handle.eval().to_owned();
@@ -90,14 +192,15 @@ impl ServiceRedexes {
                     eval: Box::new(eval.clone()),
                 },
             );
-            self.broadcast_room(
-                active.channel_id,
-                MessageSync::ScriptRunUpdate {
-                    channel_id: active.channel_id,
-                    run: eval,
-                },
-            )
-            .await;
+            self.store
+                .broadcast_room(
+                    active.channel_id,
+                    MessageSync::ScriptRunUpdate {
+                        channel_id: active.channel_id,
+                        run: eval,
+                    },
+                )
+                .await;
         }
 
         Ok(())
@@ -207,9 +310,7 @@ impl ServiceRedexes {
             input: input.clone().into(),
         };
 
-        let mut txn = self.globals.begin().await?;
-        txn.script_run_create(&eval).await?;
-        txn.commit().await?;
+        self.store.create_eval(&eval).await?;
 
         self.broadcast_redex_stream(
             redex_id,
@@ -217,14 +318,15 @@ impl ServiceRedexes {
                 eval: Box::new(eval.clone()),
             },
         );
-        self.broadcast_room(
-            channel_id,
-            MessageSync::ScriptRunCreate {
+        self.store
+            .broadcast_room(
                 channel_id,
-                run: eval,
-            },
-        )
-        .await;
+                MessageSync::ScriptRunCreate {
+                    channel_id,
+                    run: eval,
+                },
+            )
+            .await;
 
         let handle = loaded.spawn(input, eval_id).await?;
         let stopped = Arc::new(AtomicBool::new(false));
@@ -238,9 +340,15 @@ impl ServiceRedexes {
                 stopped: Arc::clone(&stopped),
             },
         );
-        let caller_handle = handle.clone();
+        let (caller_tx, caller_rx) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
+        let caller_handle: AnyExecutionHandle = Box::new(ForwardedExecutionHandle {
+            inner: handle.clone(),
+            events: caller_rx,
+        });
         let mut event_handle = handle;
-        let globals = self.globals.clone();
+        let handles = Arc::clone(&self.handles);
+        let redex_txs = Arc::clone(&self.redex_txs);
+        let store = Arc::clone(&self.store);
 
         tokio::spawn(async move {
             let mut current_input = event_handle.eval().input.clone();
@@ -254,7 +362,7 @@ impl ServiceRedexes {
                     tokio::select! {
                         ev = event_handle.poll() => ev,
                         _ = tokio::time::sleep(LOG_FLUSH_INTERVAL) => {
-                            flush_eval_logs(&globals, eval_id, &mut pending_logs).await;
+                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
                             continue;
                         }
                     }
@@ -262,7 +370,7 @@ impl ServiceRedexes {
 
                 let event = match next_event {
                     Ok(ev) => ev,
-                    Err(lamprey_script::Error::BroadcastLagged(skipped)) => {
+                    Err(ScriptError::BroadcastLagged(skipped)) => {
                         warn!("eval {eval_id} event stream lagged by {skipped} events");
                         continue;
                     }
@@ -275,7 +383,10 @@ impl ServiceRedexes {
                         entry.id = next_log_id;
                         next_log_id += 1;
 
-                        globals.services().redexes.broadcast_redex_stream(
+                        let _ = caller_tx.send(Arc::new(ExecutionEvent::Log(entry.clone())));
+
+                        send_redex_stream(
+                            &redex_txs,
                             redex_id,
                             RedexStreamEvent::LogCreate {
                                 eval_id,
@@ -285,34 +396,31 @@ impl ServiceRedexes {
 
                         pending_logs.push(entry);
                         if pending_logs.len() >= LOG_BATCH_SIZE {
-                            flush_eval_logs(&globals, eval_id, &mut pending_logs).await;
+                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
                         }
                     }
                     ExecutionEvent::Status(status) => {
                         let is_terminal = status.is_terminal();
 
                         if is_terminal {
-                            flush_eval_logs(&globals, eval_id, &mut pending_logs).await;
+                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
                         }
 
                         if stopped.load(Ordering::Acquire) {
+                            let _ = caller_tx.send(Arc::clone(&event));
                             if is_terminal {
                                 break;
                             }
                             continue;
                         }
 
-                        let transitioned = match globals.begin().await {
-                            Ok(mut data) => {
-                                match data.script_run_update_status(eval_id, status.clone()).await {
-                                    Ok(updated) => data.commit().await.is_ok() && updated,
-                                    Err(_) => false,
-                                }
-                            }
-                            Err(_) => false,
-                        };
+                        let transitioned = store
+                            .update_status(eval_id, status.clone())
+                            .await
+                            .unwrap_or(false);
 
                         if !transitioned {
+                            let _ = caller_tx.send(Arc::clone(&event));
                             if is_terminal {
                                 break;
                             }
@@ -332,15 +440,14 @@ impl ServiceRedexes {
                             input: current_input.clone(),
                         };
 
-                        globals.services().redexes.broadcast_redex_stream(
+                        send_redex_stream(
+                            &redex_txs,
                             redex_id,
                             RedexStreamEvent::EvalUpdate {
                                 eval: Box::new(updated_eval.clone()),
                             },
                         );
-                        globals
-                            .services()
-                            .redexes
+                        store
                             .broadcast_room(
                                 channel_id,
                                 MessageSync::ScriptRunUpdate {
@@ -350,12 +457,18 @@ impl ServiceRedexes {
                             )
                             .await;
 
+                        let _ = caller_tx.send(Arc::clone(&event));
+
                         if is_terminal {
                             break;
                         }
                     }
-                    ExecutionEvent::Extracted(_) => {}
+                    ExecutionEvent::Extracted(_) => {
+                        let _ = caller_tx.send(Arc::clone(&event));
+                    }
                     ExecutionEvent::HttpResponse(response) => {
+                        let _ = caller_tx.send(Arc::clone(&event));
+
                         if let EvalInputSummary::Http { request } = &mut current_input {
                             request.response_status = response.status().as_u16();
                             request.response_headers = response
@@ -369,39 +482,33 @@ impl ServiceRedexes {
                                 })
                                 .collect();
 
-                            if let Ok(mut data) = globals.begin().await {
-                                let _ = data.script_run_update_input(eval_id, &current_input).await;
-                                let _ = data.commit().await;
-                            }
+                            let _ = store.update_input(eval_id, &current_input).await;
                         }
                     }
                 }
             }
 
-            flush_eval_logs(&globals, eval_id, &mut pending_logs).await;
-            globals.services().redexes.handles.remove(&eval_id);
+            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
+            handles.remove(&eval_id);
         });
 
         Ok(caller_handle)
     }
 }
 
-async fn flush_eval_logs(globals: &Globals, eval_id: EvalId, pending_logs: &mut Vec<EvalLogEntry>) {
+async fn flush_eval_logs(
+    store: &dyn EvalStore,
+    eval_id: EvalId,
+    pending_logs: &mut Vec<EvalLogEntry>,
+) {
     if pending_logs.is_empty() {
         return;
     }
     let batch = std::mem::take(pending_logs);
-    if let Ok(mut data) = globals.begin().await {
-        if let Err(err) = data.script_log_insert_batch(eval_id, &batch).await {
-            warn!(
-                "failed to insert {} log entries for eval {eval_id}: {err}",
-                batch.len()
-            );
-        } else if let Err(err) = data.commit().await {
-            warn!(
-                "failed to commit {} log entries for eval {eval_id}: {err}",
-                batch.len()
-            );
-        }
+    if let Err(err) = store.insert_logs(eval_id, &batch).await {
+        warn!(
+            "failed to insert {} log entries for eval {eval_id}: {err}",
+            batch.len()
+        );
     }
 }
