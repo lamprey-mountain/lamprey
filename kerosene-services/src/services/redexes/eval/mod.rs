@@ -1,21 +1,19 @@
+mod persistence;
+
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use dashmap::DashMap;
-use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{broadcast, mpsc, watch};
-
 use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
-    Deploy, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus,
+    Deploy, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, Redex,
     RedexFormat, RedexStatus,
 };
 use common::v1::types::util::Time;
 use common::v1::types::{
     ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
 };
+use dashmap::DashMap;
 use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_backend_data_postgres::DbChangeFileContent;
 use lamprey_script::engine::{AnyExecutionHandle, ExecutionEvent, ScriptExtracted};
@@ -23,36 +21,101 @@ use lamprey_script::{
     Error as ScriptError, ExecutionHandle, Executor, RedexSnapshot, RedexSnapshotFile,
     Result as ScriptResult,
 };
+use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{broadcast, mpsc, oneshot, watch};
+use tokio::time::timeout;
 use tracing::warn;
 
 use crate::prelude::*;
 use crate::services::documents::util::content_from_snapshot;
 
-use super::eval_persist::{
-    PersistEvent, PersistenceContext, TerminalPersistOutcome, persist_terminal_status,
-    spawn_persistence_worker,
+use self::persistence::{
+    BoundedLogQueue, LifecycleEvent, PersistenceWorker, TerminalPersistOutcome,
+    load_or_build_terminal_eval, persist_terminal_status,
 };
-use super::{ActiveEval, EvalWatchState, RedexStreamEvent, ServiceRedexes};
+#[cfg(test)]
+pub(super) use self::persistence::{MAX_PENDING_LOG_BYTES, MAX_PENDING_LOG_ENTRIES};
+use super::{RedexStreamEvent, ServiceRedexes};
+
+type StopWaiter = oneshot::Sender<Result<()>>;
+
+#[derive(Clone, Debug)]
+enum EvalWatchState {
+    Snapshot(Eval),
+    Failed(String),
+}
+
+pub(super) struct ActiveEval {
+    redex_id: RedexId,
+    deploy_id: DeployId,
+    handle: AnyExecutionHandle,
+    stop_tx: mpsc::UnboundedSender<StopWaiter>,
+}
+
+pub(super) struct StopTarget {
+    eval_id: EvalId,
+    handle: AnyExecutionHandle,
+    stop_tx: mpsc::UnboundedSender<StopWaiter>,
+}
+
+impl ActiveEval {
+    fn to_stop_target(&self, eval_id: EvalId) -> StopTarget {
+        StopTarget {
+            eval_id,
+            handle: self.handle.clone(),
+            stop_tx: self.stop_tx.clone(),
+        }
+    }
+}
 
 #[async_trait]
 pub(super) trait EvalStore: Send + Sync {
+    async fn get_redex(&self, redex_id: RedexId) -> Result<Option<Redex>>;
+    async fn delete_redex(&self, redex_id: RedexId) -> Result<()>;
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>>;
+    async fn get_latest_valid_deploy(&self, redex_id: RedexId) -> Result<Option<Deploy>>;
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()>;
+    async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()>;
+    async fn load_snapshot_for_change(
+        &self,
+        srv: &ServiceRedexes,
+        repo_id: RepoId,
+        change_id: ChangeId,
+        format: RedexFormat,
+    ) -> Result<RedexSnapshot>;
     async fn create_eval(&self, eval: &Eval) -> Result<()>;
     async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>>;
     async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool>;
     async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()>;
     async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()>;
     async fn broadcast_room(&self, channel_id: ChannelId, msg: MessageSync);
+    async fn broadcast_redex_update(&self, redex_id: RedexId);
 }
 
 pub(super) struct GlobalsEvalStore(pub(super) Globals);
 
 #[async_trait]
 impl EvalStore for GlobalsEvalStore {
+    async fn get_redex(&self, redex_id: RedexId) -> Result<Option<Redex>> {
+        let mut rd = self.0.begin_read().await?;
+        rd.script_get(redex_id).await
+    }
+
+    async fn delete_redex(&self, redex_id: RedexId) -> Result<()> {
+        let mut txn = self.0.begin().await?;
+        txn.script_delete(redex_id).await?;
+        txn.commit().await?;
+        Ok(())
+    }
+
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
         let mut rd = self.0.begin_read().await?;
         rd.script_deploy_get(redex_id, deploy_id).await
+    }
+
+    async fn get_latest_valid_deploy(&self, redex_id: RedexId) -> Result<Option<Deploy>> {
+        let mut rd = self.0.begin_read().await?;
+        rd.script_deploy_get_latest_valid(redex_id).await
     }
 
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()> {
@@ -60,6 +123,23 @@ impl EvalStore for GlobalsEvalStore {
         txn.script_deploy_create(deploy).await?;
         txn.commit().await?;
         Ok(())
+    }
+
+    async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
+        let mut txn = self.0.begin().await?;
+        txn.script_deploy_delete(redex_id, deploy_id).await?;
+        txn.commit().await?;
+        Ok(())
+    }
+
+    async fn load_snapshot_for_change(
+        &self,
+        srv: &ServiceRedexes,
+        repo_id: RepoId,
+        change_id: ChangeId,
+        format: RedexFormat,
+    ) -> Result<RedexSnapshot> {
+        srv.build_snapshot(repo_id, change_id, format).await
     }
 
     async fn create_eval(&self, eval: &Eval) -> Result<()> {
@@ -102,9 +182,17 @@ impl EvalStore for GlobalsEvalStore {
             .broadcast_room(channel_id, msg)
             .await;
     }
+
+    async fn broadcast_redex_update(&self, redex_id: RedexId) {
+        self.0
+            .services()
+            .redexes
+            .broadcast_redex_update(redex_id)
+            .await;
+    }
 }
 
-pub(super) fn send_redex_stream(
+fn send_redex_stream(
     redex_txs: &DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>,
     redex_id: RedexId,
     event: RedexStreamEvent,
@@ -114,8 +202,7 @@ pub(super) fn send_redex_stream(
     }
 }
 
-/// wraps an execution handle so the caller receives events forwarded from the single
-/// pre-spawn receiver instead of calling `resubscribe()` after execution has started
+/// wraps an execution handle so callers read from the single pre-spawn event receiver
 struct ForwardedExecutionHandle {
     inner: AnyExecutionHandle,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
@@ -184,16 +271,16 @@ impl ServiceRedexes {
         deploy_id: DeployId,
         input: EvalInput,
     ) -> Result<AnyExecutionHandle> {
-        let mut rd = self.globals.begin_read().await?;
-        let redex = rd
-            .script_get(redex_id)
+        let redex = self
+            .store
+            .get_redex(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
-        let deploy = rd
-            .script_deploy_get(redex_id, deploy_id)
+        let deploy = self
+            .store
+            .get_deploy(redex_id, deploy_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownDeploy)))?;
-        drop(rd);
 
         if !matches!(input, EvalInput::Extraction) && deploy.status != RedexStatus::Valid {
             return Err(Error::ApiError(ApiError::from_code(
@@ -202,7 +289,8 @@ impl ServiceRedexes {
         }
 
         let snapshot = self
-            .build_snapshot(redex.repo_id, deploy.change_id, deploy.format)
+            .store
+            .load_snapshot_for_change(self, redex.repo_id, deploy.change_id, deploy.format)
             .await?;
         let loaded = self
             .load_snapshot(redex.id, deploy.id, deploy.format, snapshot)
@@ -221,19 +309,20 @@ impl ServiceRedexes {
         user_id: UserId,
         req: EvalCreateManual,
     ) -> Result<Eval> {
-        let mut rd = self.globals.begin_read().await?;
-        let redex = rd
-            .script_get(redex_id)
+        let redex = self
+            .store
+            .get_redex(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
-        let deploy = rd
-            .script_deploy_get_latest_valid(redex_id)
+        let deploy = self
+            .store
+            .get_latest_valid_deploy(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::RedexNotDeployed)))?;
-        drop(rd);
 
         let snapshot = self
-            .build_snapshot(redex.repo_id, deploy.change_id, deploy.format)
+            .store
+            .load_snapshot_for_change(self, redex.repo_id, deploy.change_id, deploy.format)
             .await?;
         let loaded = self
             .load_snapshot(redex.id, deploy.id, deploy.format, snapshot)
@@ -270,7 +359,7 @@ impl ServiceRedexes {
             Duration::from_millis(self.globals.config().scripts.limits.max_cpu_wall)
                 .saturating_add(Duration::from_secs(5));
 
-        let wait_result = tokio::time::timeout(outer_timeout, async {
+        let wait_result = timeout(outer_timeout, async {
             loop {
                 {
                     let current = eval_rx.borrow_and_update();
@@ -310,61 +399,114 @@ impl ServiceRedexes {
         }
     }
 
-    /// stop a running eval
+    /// request interruption of a running eval and await durable terminal confirmation
     pub async fn stop_eval(&self, redex_id: RedexId, eval_id: EvalId) -> Result<()> {
-        let (channel_id, handle, finalized, eval_tx) = {
+        let target = {
             let Some(entry) = self.handles.get(&eval_id) else {
                 return Err(Error::NotFound);
             };
             if entry.redex_id != redex_id {
                 return Err(Error::NotFound);
             }
-            (
-                entry.channel_id,
-                entry.handle.clone(),
-                Arc::clone(&entry.finalized),
-                entry.eval_tx.clone(),
-            )
+            entry.to_stop_target(eval_id)
         };
 
-        handle.stop();
-
-        let transitioned = self
-            .store
-            .update_status(eval_id, EvalStatus::Stopped)
-            .await?;
-
-        finalized.store(true, Ordering::Release);
-        self.handles.remove(&eval_id);
-
-        if transitioned {
-            let mut eval = handle.eval().to_owned();
-            eval.status = EvalStatus::Stopped;
-            eval.stopped_at = Some(Time::now_utc());
-
-            eval_tx.send_replace(EvalWatchState::Snapshot(eval.clone()));
-
-            self.broadcast_redex_stream(
-                redex_id,
-                RedexStreamEvent::EvalUpdate {
-                    eval: Box::new(eval.clone()),
-                },
-            );
-            self.store
-                .broadcast_room(
-                    channel_id,
-                    MessageSync::ScriptRunUpdate {
-                        channel_id,
-                        run: eval,
-                    },
-                )
-                .await;
-        }
-
-        Ok(())
+        self.stop_and_await_target(target).await
     }
 
-    /// build an immutable [`RedexSnapshot`] strictly from a frozen `Change` (never reads live documents)
+    pub(super) fn collect_redex_stop_targets(&self, redex_id: RedexId) -> Vec<StopTarget> {
+        self.handles
+            .iter()
+            .filter(|entry| entry.value().redex_id == redex_id)
+            .map(|entry| entry.value().to_stop_target(*entry.key()))
+            .collect()
+    }
+
+    pub(super) fn collect_deploy_stop_targets(
+        &self,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+    ) -> Vec<StopTarget> {
+        self.handles
+            .iter()
+            .filter(|entry| {
+                entry.value().redex_id == redex_id && entry.value().deploy_id == deploy_id
+            })
+            .map(|entry| entry.value().to_stop_target(*entry.key()))
+            .collect()
+    }
+
+    async fn stop_and_await_target(&self, target: StopTarget) -> Result<()> {
+        target.handle.stop();
+        let (reply_tx, reply_rx) = oneshot::channel();
+        if target.stop_tx.send(reply_tx).is_err() {
+            return self.reconcile_closed_stop(target.eval_id).await;
+        }
+        match reply_rx.await {
+            Ok(res) => res,
+            Err(_) => self.reconcile_closed_stop(target.eval_id).await,
+        }
+    }
+
+    pub(super) async fn stop_and_await_targets(&self, targets: Vec<StopTarget>) -> Result<()> {
+        if targets.is_empty() {
+            return Ok(());
+        }
+
+        for target in &targets {
+            target.handle.stop();
+        }
+
+        let mut waiters = Vec::with_capacity(targets.len());
+        let mut closed_ids = Vec::new();
+        for target in targets {
+            let (reply_tx, reply_rx) = oneshot::channel();
+            if target.stop_tx.send(reply_tx).is_ok() {
+                waiters.push((target.eval_id, reply_rx));
+            } else {
+                closed_ids.push(target.eval_id);
+            }
+        }
+
+        let mut first_err: Option<Error> = None;
+        for (eval_id, reply_rx) in waiters {
+            let outcome = match reply_rx.await {
+                Ok(res) => res,
+                Err(_) => self.reconcile_closed_stop(eval_id).await,
+            };
+            if let Err(err) = outcome
+                && first_err.is_none()
+            {
+                first_err = Some(err);
+            }
+        }
+
+        for eval_id in closed_ids {
+            if let Err(err) = self.reconcile_closed_stop(eval_id).await
+                && first_err.is_none()
+            {
+                first_err = Some(err);
+            }
+        }
+
+        match first_err {
+            Some(err) => Err(err),
+            None => Ok(()),
+        }
+    }
+
+    async fn reconcile_closed_stop(&self, eval_id: EvalId) -> Result<()> {
+        match self.store.get_eval(eval_id).await? {
+            Some(eval) if eval.status.is_terminal() => Ok(()),
+            Some(eval) => Err(Error::Internal(format!(
+                "eval {eval_id} persistence owner exited in non-terminal status {:?}",
+                eval.status
+            ))),
+            None => Err(Error::NotFound),
+        }
+    }
+
+    /// build an immutable snapshot strictly from a frozen repo change
     pub(super) async fn build_snapshot(
         &self,
         repo_id: RepoId,
@@ -505,9 +647,9 @@ impl ServiceRedexes {
                     .await;
                 match persist_terminal_status(&*self.store, eval_id, EvalStatus::Crashed).await {
                     TerminalPersistOutcome::Transitioned => {
-                        let mut failed_eval = eval;
-                        failed_eval.status = EvalStatus::Crashed;
-                        failed_eval.stopped_at = Some(Time::now_utc());
+                        let failed_eval =
+                            load_or_build_terminal_eval(&*self.store, eval, EvalStatus::Crashed)
+                                .await;
                         self.broadcast_redex_stream(
                             redex_id,
                             RedexStreamEvent::EvalUpdate {
@@ -537,20 +679,25 @@ impl ServiceRedexes {
                 return Err(err.into());
             }
         };
-        let finalized = Arc::new(AtomicBool::new(false));
+
         let created_eval = eval.clone();
         let (eval_tx, eval_rx) = watch::channel(EvalWatchState::Snapshot(eval));
+        let (stop_tx, stop_rx) = mpsc::unbounded_channel::<StopWaiter>();
+        let (lifecycle_tx, lifecycle_rx) = mpsc::unbounded_channel::<LifecycleEvent>();
+        let log_queue = Arc::new(BoundedLogQueue::new());
+
+        let _ = lifecycle_tx.send(LifecycleEvent::BroadcastCreate(created_eval));
+
         self.handles.insert(
             eval_id,
             ActiveEval {
                 redex_id,
                 deploy_id,
-                channel_id,
                 handle: handle.clone(),
-                finalized: Arc::clone(&finalized),
-                eval_tx: eval_tx.clone(),
+                stop_tx,
             },
         );
+
         let (caller_tx, caller_rx) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
         let http_response: Arc<OnceLock<Arc<ExecutionEvent>>> = Arc::new(OnceLock::new());
         let caller_handle: AnyExecutionHandle = Box::new(ForwardedExecutionHandle {
@@ -559,15 +706,13 @@ impl ServiceRedexes {
             http_response: Arc::clone(&http_response),
             delivered_http_response: false,
         });
-        let (persist_tx, persist_rx) = mpsc::unbounded_channel::<PersistEvent>();
-        let _ = persist_tx.send(PersistEvent::BroadcastCreate(created_eval));
 
         let initial_input = handle.eval().input.clone();
         let created_at = handle.eval().created_at;
         let mut event_handle = handle;
         let reader_redex_txs = Arc::clone(&self.redex_txs);
+        let reader_logs = Arc::clone(&log_queue);
 
-        // fast reader: forwards events to callers without awaiting DB or room broadcasts
         tokio::spawn(async move {
             let mut next_log_id: u64 = 0;
             let mut saw_terminal = false;
@@ -597,12 +742,12 @@ impl ServiceRedexes {
                                 entry: entry.clone(),
                             },
                         );
-                        let _ = persist_tx.send(PersistEvent::Log(entry));
+                        reader_logs.push(entry);
                     }
                     ExecutionEvent::Status(status) => {
                         let is_terminal = status.is_terminal();
                         let _ = caller_tx.send(Arc::clone(&event));
-                        let _ = persist_tx.send(PersistEvent::Status(status.clone()));
+                        let _ = lifecycle_tx.send(LifecycleEvent::Status(status.clone()));
                         if is_terminal {
                             saw_terminal = true;
                             break;
@@ -622,7 +767,7 @@ impl ServiceRedexes {
                                 Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
                             })
                             .collect();
-                        let _ = persist_tx.send(PersistEvent::HttpResponse {
+                        let _ = lifecycle_tx.send(LifecycleEvent::HttpResponse {
                             status: response.status().as_u16(),
                             headers,
                         });
@@ -630,25 +775,23 @@ impl ServiceRedexes {
                 }
             }
 
-            let _ = persist_tx.send(PersistEvent::StreamClosed { saw_terminal });
+            let _ = lifecycle_tx.send(LifecycleEvent::StreamClosed { saw_terminal });
         });
 
-        spawn_persistence_worker(
-            PersistenceContext {
-                eval_id,
-                redex_id,
-                deploy_id,
-                channel_id,
-                created_at,
-                initial_input,
-                finalized,
-                eval_tx,
-                handles: Arc::clone(&self.handles),
-                redex_txs: Arc::clone(&self.redex_txs),
-                store: Arc::clone(&self.store),
-            },
-            persist_rx,
-        );
+        PersistenceWorker::new(
+            eval_id,
+            redex_id,
+            deploy_id,
+            channel_id,
+            created_at,
+            initial_input,
+            log_queue,
+            eval_tx,
+            Arc::clone(&self.handles),
+            Arc::clone(&self.redex_txs),
+            Arc::clone(&self.store),
+        )
+        .spawn(lifecycle_rx, stop_rx);
 
         Ok((caller_handle, eval_rx))
     }

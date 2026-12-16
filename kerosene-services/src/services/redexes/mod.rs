@@ -1,15 +1,16 @@
+#[cfg(test)]
+mod barrier_tests;
 mod eval;
-mod eval_persist;
 #[cfg(test)]
 mod eval_tests;
 #[cfg(test)]
 mod tests;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::future::Future;
 
 use common::v1::types::redex::{
-    Deploy, DeployCreate, DeploySource, Eval, EvalInput, EvalLogEntry, EvalStatus, Redex,
-    RedexCreate, RedexFormat, RedexMetadata, RedexStatus, RedexUpdate,
+    Deploy, DeployCreate, DeploySource, Eval, EvalInput, EvalLogEntry, Redex, RedexCreate,
+    RedexFormat, RedexMetadata, RedexStatus, RedexUpdate,
 };
 use common::v1::types::repo::{ChangeSource, FileContentCreate, FileCreate, RepoKind, RepoOwner};
 use common::v1::types::util::Time;
@@ -20,17 +21,18 @@ use dashmap::DashMap;
 use kerosene_core::config::Config;
 use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_backend_data_postgres::DbRepoCreate;
-use lamprey_script::engine::AnyExecutionHandle;
 use lamprey_script::{Engine, Limits};
 use nanoid::nanoid;
+use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{broadcast, watch};
 use tracing::warn;
 
 use crate::prelude::*;
 use crate::services::documents::ServiceDocuments;
 
-/// live event delivered on `StreamHeader::Redex`
+use self::eval::{ActiveEval, EvalStore, GlobalsEvalStore};
+
+/// live event delivered on the redex stream
 #[derive(Clone, Debug)]
 pub enum RedexStreamEvent {
     EvalCreate {
@@ -45,7 +47,7 @@ pub enum RedexStreamEvent {
     },
 }
 
-/// RAII subscription to live eval & log events for a single redex (`StreamHeader::Redex`)
+/// subscription to live eval and log events for a single redex
 ///
 /// automatically prunes the per-redex broadcast channel entry once the last subscriber drops.
 pub struct RedexSubscription {
@@ -71,32 +73,17 @@ impl Drop for RedexSubscription {
     }
 }
 
-#[derive(Clone, Debug)]
-pub(super) enum EvalWatchState {
-    Snapshot(Eval),
-    Failed(String),
-}
-
-pub(super) struct ActiveEval {
-    pub(super) redex_id: RedexId,
-    pub(super) deploy_id: DeployId,
-    pub(super) channel_id: ChannelId,
-    pub(super) handle: AnyExecutionHandle,
-    pub(super) finalized: Arc<AtomicBool>,
-    pub(super) eval_tx: watch::Sender<EvalWatchState>,
-}
-
-/// the service that manages redexes, immutable deploys, and eval executions
+/// service that manages redexes, immutable deploys, and eval executions
 pub struct ServiceRedexes {
     pub(super) globals: Globals,
     pub(super) engine: Option<Engine>,
     pub(super) handles: Arc<DashMap<EvalId, ActiveEval>>,
     pub(super) redex_txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>>,
-    store: Arc<dyn eval::EvalStore>,
+    pub(super) store: Arc<dyn EvalStore>,
 }
 
 impl ServiceRedexes {
-    /// initialize the script engine during server startup, propagating Wasmtime/QuickJS init errors
+    /// initialize the script engine during server startup, propagating runtime init errors
     pub fn init_engine(config: &Config) -> Result<Option<Engine>> {
         if !config.scripts.enabled {
             return Ok(None);
@@ -107,7 +94,7 @@ impl ServiceRedexes {
     }
 
     pub fn new(globals: Globals, engine: Option<Engine>) -> Self {
-        let store = Arc::new(eval::GlobalsEvalStore(globals.clone()));
+        let store = Arc::new(GlobalsEvalStore(globals.clone()));
         Self {
             globals,
             engine,
@@ -118,11 +105,7 @@ impl ServiceRedexes {
     }
 
     #[cfg(test)]
-    fn new_with_store(
-        globals: Globals,
-        engine: Option<Engine>,
-        store: Arc<dyn eval::EvalStore>,
-    ) -> Self {
+    fn new_with_store(globals: Globals, engine: Option<Engine>, store: Arc<dyn EvalStore>) -> Self {
         Self {
             globals,
             engine,
@@ -138,7 +121,7 @@ impl ServiceRedexes {
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::Unimplemented)))
     }
 
-    /// subscribe to live eval & log events for a single redex (`StreamHeader::Redex`)
+    /// subscribe to live eval and log events for a single redex
     pub fn subscribe_redex(&self, redex_id: RedexId) -> RedexSubscription {
         let rx = self
             .redex_txs
@@ -172,7 +155,7 @@ impl ServiceRedexes {
         }
     }
 
-    async fn broadcast_redex_update(&self, redex_id: RedexId) {
+    pub(super) async fn broadcast_redex_update(&self, redex_id: RedexId) {
         let mut rd = match self.globals.begin_read().await {
             Ok(rd) => rd,
             Err(err) => {
@@ -194,7 +177,7 @@ impl ServiceRedexes {
         }
     }
 
-    /// create a new redex with its owning `Files` repo and `"production"` default bookmark
+    /// create a new redex with its owning files repo and default production bookmark
     ///
     /// commits redex, repo, and any initial files atomically in one transaction. if `req.files`
     /// is non-empty, triggers an initial deploy before broadcasting `ScriptCreate`.
@@ -301,7 +284,7 @@ impl ServiceRedexes {
         Ok(redex)
     }
 
-    /// update redex settings (such as format)
+    /// update redex settings such as runtime format
     pub async fn update_redex(&self, redex_id: RedexId, update: RedexUpdate) -> Result<Redex> {
         let existing = self
             .globals
@@ -339,35 +322,15 @@ impl ServiceRedexes {
     /// soft-delete a redex, stop active evals, close live stream subscribers, and evict caches
     pub async fn delete_redex(&self, redex_id: RedexId) -> Result<Redex> {
         let redex = self
-            .globals
-            .begin_read()
-            .await?
-            .script_get(redex_id)
+            .store
+            .get_redex(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
-        let mut txn = self.globals.begin().await?;
-        txn.script_delete(redex_id).await?;
-        txn.commit().await?;
+        self.store.delete_redex(redex_id).await?;
 
-        let eval_ids: Vec<EvalId> = self
-            .handles
-            .iter()
-            .filter(|entry| entry.value().redex_id == redex_id)
-            .map(|entry| *entry.key())
-            .collect();
-        for eval_id in eval_ids {
-            if let Some((_, active)) = self.handles.remove(&eval_id) {
-                active.finalized.store(true, Ordering::Release);
-                active.handle.stop();
-                active.eval_tx.send_modify(|state| {
-                    if let EvalWatchState::Snapshot(eval) = state {
-                        eval.status = EvalStatus::Stopped;
-                        eval.stopped_at = Some(Time::now_utc());
-                    }
-                });
-            }
-        }
+        let targets = self.collect_redex_stop_targets(redex_id);
+        self.stop_and_await_targets(targets).await?;
 
         // Drop the broadcast sender so active StreamHeader::Redex subscribers observe Closed
         self.redex_txs.remove(&redex_id);
@@ -376,19 +339,20 @@ impl ServiceRedexes {
             engine.unload_redex(redex_id);
         }
 
-        self.broadcast_room(
-            redex.channel_id,
-            MessageSync::ScriptDelete {
-                channel_id: redex.channel_id,
-                redex_id,
-            },
-        )
-        .await;
+        self.store
+            .broadcast_room(
+                redex.channel_id,
+                MessageSync::ScriptDelete {
+                    channel_id: redex.channel_id,
+                    redex_id,
+                },
+            )
+            .await;
 
         Ok(redex)
     }
 
-    /// flush a bookmark into a frozen `Change` (or pin an existing `ChangeId`), extract, and activate a `Deploy`
+    /// flush a bookmark or pin a change, extract handlers, and activate a deploy
     pub async fn deploy(
         &self,
         user_id: UserId,
@@ -454,8 +418,9 @@ impl ServiceRedexes {
         }
     }
 
-    /// resolve `(change_id, format)` for a deploy source, copying the target deploy's frozen
-    /// format when rolling back via `DeploySource::Deploy`
+    /// resolve target change and frozen format for a deploy source
+    ///
+    /// copies the target deploy's frozen format when rolling back via `DeploySource::Deploy`.
     pub(super) async fn resolve_deploy_target<F, Fut>(
         &self,
         user_id: UserId,
@@ -465,7 +430,7 @@ impl ServiceRedexes {
     ) -> Result<(ChangeId, RedexFormat)>
     where
         F: FnOnce(ChangeId) -> Fut,
-        Fut: std::future::Future<Output = Result<()>>,
+        Fut: Future<Output = Result<()>>,
     {
         match source {
             DeploySource::Bookmark { bookmark_id } => {
@@ -539,44 +504,23 @@ impl ServiceRedexes {
 
     /// soft-delete a deploy, stop active evals using it, evict caches, and broadcast updated redex
     pub async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
-        let mut rd = self.globals.begin_read().await?;
-        let exists = rd.script_deploy_get(redex_id, deploy_id).await?.is_some();
-        drop(rd);
-
+        let exists = self.store.get_deploy(redex_id, deploy_id).await?.is_some();
         if !exists {
             return Err(Error::ApiError(ApiError::from_code(
                 ErrorCode::UnknownDeploy,
             )));
         }
 
-        let mut txn = self.globals.begin().await?;
-        txn.script_deploy_delete(redex_id, deploy_id).await?;
-        txn.commit().await?;
+        self.store.delete_deploy(redex_id, deploy_id).await?;
 
-        let eval_ids: Vec<EvalId> = self
-            .handles
-            .iter()
-            .filter(|entry| entry.value().deploy_id == deploy_id)
-            .map(|entry| *entry.key())
-            .collect();
-        for eval_id in eval_ids {
-            if let Some((_, active)) = self.handles.remove(&eval_id) {
-                active.finalized.store(true, Ordering::Release);
-                active.handle.stop();
-                active.eval_tx.send_modify(|state| {
-                    if let EvalWatchState::Snapshot(eval) = state {
-                        eval.status = EvalStatus::Stopped;
-                        eval.stopped_at = Some(Time::now_utc());
-                    }
-                });
-            }
-        }
+        let targets = self.collect_deploy_stop_targets(redex_id, deploy_id);
+        self.stop_and_await_targets(targets).await?;
 
         if let Some(engine) = &self.engine {
             engine.unload_deploy(deploy_id);
         }
 
-        self.broadcast_redex_update(redex_id).await;
+        self.store.broadcast_redex_update(redex_id).await;
         Ok(())
     }
 
