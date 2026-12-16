@@ -1,4 +1,5 @@
 mod eval;
+mod eval_persist;
 #[cfg(test)]
 mod eval_tests;
 #[cfg(test)]
@@ -70,13 +71,19 @@ impl Drop for RedexSubscription {
     }
 }
 
+#[derive(Clone, Debug)]
+pub(super) enum EvalWatchState {
+    Snapshot(Eval),
+    Failed(String),
+}
+
 pub(super) struct ActiveEval {
     pub(super) redex_id: RedexId,
     pub(super) deploy_id: DeployId,
     pub(super) channel_id: ChannelId,
     pub(super) handle: AnyExecutionHandle,
     pub(super) finalized: Arc<AtomicBool>,
-    pub(super) eval_tx: watch::Sender<Eval>,
+    pub(super) eval_tx: watch::Sender<EvalWatchState>,
 }
 
 /// the service that manages redexes, immutable deploys, and eval executions
@@ -353,9 +360,11 @@ impl ServiceRedexes {
             if let Some((_, active)) = self.handles.remove(&eval_id) {
                 active.finalized.store(true, Ordering::Release);
                 active.handle.stop();
-                active.eval_tx.send_modify(|eval| {
-                    eval.status = EvalStatus::Stopped;
-                    eval.stopped_at = Some(Time::now_utc());
+                active.eval_tx.send_modify(|state| {
+                    if let EvalWatchState::Snapshot(eval) = state {
+                        eval.status = EvalStatus::Stopped;
+                        eval.stopped_at = Some(Time::now_utc());
+                    }
                 });
             }
         }
@@ -554,9 +563,11 @@ impl ServiceRedexes {
             if let Some((_, active)) = self.handles.remove(&eval_id) {
                 active.finalized.store(true, Ordering::Release);
                 active.handle.stop();
-                active.eval_tx.send_modify(|eval| {
-                    eval.status = EvalStatus::Stopped;
-                    eval.stopped_at = Some(Time::now_utc());
+                active.eval_tx.send_modify(|state| {
+                    if let EvalWatchState::Snapshot(eval) = state {
+                        eval.status = EvalStatus::Stopped;
+                        eval.stopped_at = Some(Time::now_utc());
+                    }
                 });
             }
         }

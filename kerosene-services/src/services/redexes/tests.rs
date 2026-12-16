@@ -56,6 +56,8 @@ pub(super) struct MockEvalStore {
     pub(super) evals: Mutex<HashMap<EvalId, Eval>>,
     logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
     pub(super) fail_next_stop_updates: Mutex<usize>,
+    pub(super) fail_next_exited_updates: Mutex<usize>,
+    pub(super) fail_next_crashed_updates: Mutex<usize>,
     pub(super) active_broadcast_gate: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
 }
 
@@ -89,12 +91,24 @@ impl EvalStore for MockEvalStore {
         Ok(())
     }
 
+    async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>> {
+        Ok(self.evals.lock().unwrap().get(&eval_id).cloned())
+    }
+
     async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
-        if matches!(status, EvalStatus::Stopped) {
-            let mut remaining = self.fail_next_stop_updates.lock().unwrap();
+        let fail_counter = match status {
+            EvalStatus::Stopped => Some(&self.fail_next_stop_updates),
+            EvalStatus::Exited => Some(&self.fail_next_exited_updates),
+            EvalStatus::Crashed => Some(&self.fail_next_crashed_updates),
+            _ => None,
+        };
+        if let Some(counter) = fail_counter {
+            let mut remaining = counter.lock().unwrap();
             if *remaining > 0 {
-                *remaining -= 1;
-                return Err(Error::Internal("injected persistence failure".to_string()));
+                *remaining = remaining.saturating_sub(1);
+                return Err(Error::Internal(format!(
+                    "injected {status:?} persistence failure"
+                )));
             }
         }
         let mut evals = self.evals.lock().unwrap();
