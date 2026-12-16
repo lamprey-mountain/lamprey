@@ -11,8 +11,8 @@ use crate::{
         ConnectionId,
         sync::dispatch::{
             channel::DispatchChannel, client::DispatchClient, global::DispatchGlobal,
-            media::DispatchMedia, repo::DispatchRepo, room::DispatchRoom, user::DispatchUser,
-            webhook::DispatchWebhook,
+            media::DispatchMedia, redex::DispatchRedex, repo::DispatchRepo, room::DispatchRoom,
+            user::DispatchUser, webhook::DispatchWebhook,
         },
     },
 };
@@ -22,6 +22,7 @@ pub mod client;
 pub mod global;
 pub mod invite;
 pub mod media;
+pub mod redex;
 pub mod repo;
 pub mod room;
 pub mod user;
@@ -39,6 +40,7 @@ pub enum Dispatch {
     User(DispatchUser),
     Client(DispatchClient),
     Media(DispatchMedia),
+    Redex(DispatchRedex),
     Repo(DispatchRepo),
     Webhook(DispatchWebhook),
     // TODO: other dispatches, e2ee dispatch, voice state
@@ -124,6 +126,12 @@ impl From<DispatchClient> for Dispatch {
 impl From<DispatchMedia> for Dispatch {
     fn from(d: DispatchMedia) -> Self {
         Self::Media(d)
+    }
+}
+
+impl From<DispatchRedex> for Dispatch {
+    fn from(d: DispatchRedex) -> Self {
+        Self::Redex(d)
     }
 }
 
