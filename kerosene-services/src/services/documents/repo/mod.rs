@@ -1,3 +1,5 @@
+#[cfg(test)]
+mod flush_tests;
 mod history;
 mod merge;
 
@@ -64,6 +66,27 @@ impl RepoOwnerExt for RepoOwner {
         match *self {
             RepoOwner::Channel { channel_id } => channel_id,
             RepoOwner::Redex { channel_id, .. } => channel_id,
+        }
+    }
+}
+
+/// outcome of flushing a bookmark under its per-bookmark flush lock
+#[derive(Debug, Clone)]
+pub enum FlushBookmarkResult {
+    /// new immutable change committed from dirty live state
+    Flushed(Change),
+    /// bookmark had no dirty changes; returns the head change observed under the lock
+    Clean(Change),
+    /// bookmark no longer exists
+    Missing,
+}
+
+impl FlushBookmarkResult {
+    /// return the head change id observed or created under the flush lock
+    pub fn head_id(&self) -> Option<ChangeId> {
+        match self {
+            Self::Flushed(change) | Self::Clean(change) => Some(change.id),
+            Self::Missing => None,
         }
     }
 }
@@ -667,7 +690,7 @@ impl ServiceDocuments {
             )));
         }
 
-        if let Some(change) = self
+        match self
             .flush_bookmark(
                 bookmark_id,
                 ChangeSource::Manual,
@@ -677,17 +700,29 @@ impl ServiceDocuments {
             )
             .await?
         {
-            return Ok(change);
+            FlushBookmarkResult::Flushed(change) | FlushBookmarkResult::Clean(change) => Ok(change),
+            FlushBookmarkResult::Missing => Err(Error::NotFound),
         }
+    }
 
-        let mut rd = self.globals.begin_read().await?;
-        let fresh_bm = rd.bookmark_get(repo_id, bookmark_id).await?;
-        rd.change_get(repo_id, fresh_bm.head_id).await
+    /// execute a flush operation while holding the per-bookmark flush lock
+    pub(crate) async fn run_under_flush_lock<F, Fut>(
+        &self,
+        bookmark_id: BookmarkId,
+        op: F,
+    ) -> Result<FlushBookmarkResult>
+    where
+        F: FnOnce() -> Fut,
+        Fut: std::future::Future<Output = Result<FlushBookmarkResult>>,
+    {
+        let flush_lock = self.flush_lock_for(bookmark_id);
+        let _guard = flush_lock.lock().await;
+        op().await
     }
 
     /// flush dirty live CRDT documents and tree changes for a bookmark into an immutable `Change`
     ///
-    /// returns `Ok(None)` when there is nothing to flush.
+    /// returns the head change observed under the flush lock even when the bookmark is clean.
     pub async fn flush_bookmark(
         &self,
         bookmark_id: BookmarkId,
@@ -695,118 +730,125 @@ impl ServiceDocuments {
         trigger_user_id: Option<UserId>,
         summary: Option<String>,
         description: Option<String>,
-    ) -> Result<Option<Change>> {
-        let flush_lock = self.flush_lock_for(bookmark_id);
-        let _guard = flush_lock.lock().await;
+    ) -> Result<FlushBookmarkResult> {
+        self.run_under_flush_lock(bookmark_id, || async move {
+            let mut rd = self.globals.begin_read().await?;
+            let bookmark = match rd.bookmark_get_by_id(bookmark_id).await {
+                Ok(bm) => bm,
+                Err(_) => return Ok(FlushBookmarkResult::Missing),
+            };
+            if bookmark.state.is_immutable() {
+                let head_change = rd.change_get(bookmark.repo_id, bookmark.head_id).await?;
+                return Ok(FlushBookmarkResult::Clean(head_change));
+            }
 
-        let mut rd = self.globals.begin_read().await?;
-        let bookmark = match rd.bookmark_get_by_id(bookmark_id).await {
-            Ok(bm) => bm,
-            Err(_) => return Ok(None),
-        };
-        if bookmark.state.is_immutable() {
-            return Ok(None);
-        }
+            let repo = rd.repo_get(bookmark.repo_id).await?;
+            let head_change = rd.change_get(repo.id, bookmark.head_id).await?;
+            let live_files = rd.file_list(bookmark_id).await?;
+            let prev_files = rd.change_files(repo.id, bookmark.head_id).await?;
+            drop(rd);
 
-        let repo = rd.repo_get(bookmark.repo_id).await?;
-        let head_change = rd.change_get(repo.id, bookmark.head_id).await?;
-        let live_files = rd.file_list(bookmark_id).await?;
-        let prev_files = rd.change_files(repo.id, bookmark.head_id).await?;
-        drop(rd);
+            let taken_dirty = self.take_dirty_for_files(&live_files).await;
 
-        let taken_dirty = self.take_dirty_for_files(&live_files).await;
+            let has_tree_diff = files_structurally_differ(&live_files, &prev_files)
+                || (repo.kind == RepoKind::Files
+                    && head_change.entrypoint_id != bookmark.entrypoint_id);
+            let explicit_metadata =
+                source == ChangeSource::Manual && (summary.is_some() || description.is_some());
 
-        let has_tree_diff = files_structurally_differ(&live_files, &prev_files)
-            || (repo.kind == RepoKind::Files
-                && head_change.entrypoint_id != bookmark.entrypoint_id);
-        let explicit_metadata =
-            source == ChangeSource::Manual && (summary.is_some() || description.is_some());
+            if taken_dirty.is_empty() && !has_tree_diff && !explicit_metadata {
+                return Ok(FlushBookmarkResult::Clean(head_change));
+            }
 
-        if taken_dirty.is_empty() && !has_tree_diff && !explicit_metadata {
-            return Ok(None);
-        }
+            let doc_kind = match repo.kind {
+                RepoKind::Prose => DocumentKind::Prose,
+                RepoKind::Files => DocumentKind::Plain,
+            };
+            let prev_map: HashMap<FileId, DbChangeFile> =
+                prev_files.into_iter().map(|f| (f.id, f)).collect();
 
-        let doc_kind = match repo.kind {
-            RepoKind::Prose => DocumentKind::Prose,
-            RepoKind::Files => DocumentKind::Plain,
-        };
-        let prev_map: HashMap<FileId, DbChangeFile> =
-            prev_files.into_iter().map(|f| (f.id, f)).collect();
-
-        let commit_res: Result<(Change, Bookmark)> = async {
-            let mut txn = self.globals.begin().await?;
-            let (change_files, mut authors, stat_added, stat_removed) =
-                build_change_files_in_tx(&mut *txn, doc_kind, &live_files, &prev_map, &taken_dirty)
+            let commit_res: Result<(Change, Bookmark)> = async {
+                let mut txn = self.globals.begin().await?;
+                let (change_files, mut authors, stat_added, stat_removed) =
+                    build_change_files_in_tx(
+                        &mut *txn,
+                        doc_kind,
+                        &live_files,
+                        &prev_map,
+                        &taken_dirty,
+                    )
                     .await?;
 
-            if authors.is_empty() {
-                if let Some(uid) = trigger_user_id {
-                    authors.push(uid);
+                if authors.is_empty() {
+                    if let Some(uid) = trigger_user_id {
+                        authors.push(uid);
+                    }
+                }
+
+                let creator_id = if source == ChangeSource::Auto {
+                    None
+                } else {
+                    trigger_user_id
+                };
+
+                let change = txn
+                    .change_create(DbChangeCreate {
+                        id: ChangeId::new(),
+                        repo_id: repo.id,
+                        parents: vec![bookmark.head_id],
+                        source,
+                        authors,
+                        creator_id,
+                        summary,
+                        auto_summary: None,
+                        description,
+                        auto_description: None,
+                        stat_added,
+                        stat_removed,
+                        entrypoint_id: if repo.kind == RepoKind::Files {
+                            bookmark.entrypoint_id
+                        } else {
+                            None
+                        },
+                        files: change_files,
+                    })
+                    .await?;
+
+                let updated_bm = txn
+                    .bookmark_advance_head(repo.id, bookmark.id, change.id)
+                    .await?;
+
+                txn.commit().await?;
+                Ok((change, updated_bm))
+            }
+            .await;
+
+            match commit_res {
+                Ok((change, updated_bm)) => {
+                    let private_owner = updated_bm.private.then_some(updated_bm.creator_id);
+                    self.broadcast_repo(
+                        repo.id,
+                        private_owner,
+                        DispatchRepo::ChangeCreate(DispatchChangeCreate {
+                            change: Box::new(change.clone()),
+                        }),
+                    );
+                    self.broadcast_repo(
+                        repo.id,
+                        private_owner,
+                        DispatchRepo::BookmarkUpdate(DispatchBookmarkUpdate {
+                            bookmark: Box::new(updated_bm),
+                        }),
+                    );
+                    Ok(FlushBookmarkResult::Flushed(change))
+                }
+                Err(err) => {
+                    self.restore_dirty_snapshots(taken_dirty).await;
+                    Err(err)
                 }
             }
-
-            let creator_id = if source == ChangeSource::Auto {
-                None
-            } else {
-                trigger_user_id
-            };
-
-            let change = txn
-                .change_create(DbChangeCreate {
-                    id: ChangeId::new(),
-                    repo_id: repo.id,
-                    parents: vec![bookmark.head_id],
-                    source,
-                    authors,
-                    creator_id,
-                    summary,
-                    auto_summary: None,
-                    description,
-                    auto_description: None,
-                    stat_added,
-                    stat_removed,
-                    entrypoint_id: if repo.kind == RepoKind::Files {
-                        bookmark.entrypoint_id
-                    } else {
-                        None
-                    },
-                    files: change_files,
-                })
-                .await?;
-
-            let updated_bm = txn
-                .bookmark_advance_head(repo.id, bookmark.id, change.id)
-                .await?;
-
-            txn.commit().await?;
-            Ok((change, updated_bm))
-        }
-        .await;
-
-        match commit_res {
-            Ok((change, updated_bm)) => {
-                let private_owner = updated_bm.private.then_some(updated_bm.creator_id);
-                self.broadcast_repo(
-                    repo.id,
-                    private_owner,
-                    DispatchRepo::ChangeCreate(DispatchChangeCreate {
-                        change: Box::new(change.clone()),
-                    }),
-                );
-                self.broadcast_repo(
-                    repo.id,
-                    private_owner,
-                    DispatchRepo::BookmarkUpdate(DispatchBookmarkUpdate {
-                        bookmark: Box::new(updated_bm),
-                    }),
-                );
-                Ok(Some(change))
-            }
-            Err(err) => {
-                self.restore_dirty_snapshots(taken_dirty).await;
-                Err(err)
-            }
-        }
+        })
+        .await
     }
 
     /// list all file inodes in an `Active` `Files` bookmark

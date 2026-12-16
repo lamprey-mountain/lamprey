@@ -468,8 +468,7 @@ impl ServiceRedexes {
                         .authorize_bookmark_edit(user_id, redex.repo_id, bookmark_id, true)
                         .await?;
 
-                    if let Some(flushed) = srv
-                        .documents
+                    srv.documents
                         .flush_bookmark(
                             bookmark_id,
                             ChangeSource::Deploy,
@@ -478,12 +477,8 @@ impl ServiceRedexes {
                             None,
                         )
                         .await?
-                    {
-                        flushed.id
-                    } else {
-                        let mut rd = self.globals.begin_read().await?;
-                        rd.bookmark_get(redex.repo_id, bookmark_id).await?.head_id
-                    }
+                        .head_id()
+                        .ok_or(Error::NotFound)?
                 } else {
                     bookmark.head_id
                 };
