@@ -76,6 +76,12 @@ pub(super) trait EvalStore: Send + Sync {
     async fn get_latest_valid_deploy(&self, redex_id: RedexId) -> Result<Option<Deploy>>;
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()>;
     async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()>;
+    async fn ensure_deploy_live(
+        &self,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        manual_trigger: bool,
+    ) -> Result<()>;
     async fn load_snapshot_for_change(
         &self,
         srv: &ServiceRedexes,
@@ -129,6 +135,29 @@ impl EvalStore for GlobalsEvalStore {
         let mut txn = self.0.begin().await?;
         txn.script_deploy_delete(redex_id, deploy_id).await?;
         txn.commit().await?;
+        Ok(())
+    }
+
+    async fn ensure_deploy_live(
+        &self,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        manual_trigger: bool,
+    ) -> Result<()> {
+        let mut rd = self.0.begin_read().await?;
+        if rd.script_get(redex_id).await?.is_none() {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::UnknownRedex,
+            )));
+        }
+        if rd.script_deploy_get(redex_id, deploy_id).await?.is_none() {
+            let code = if manual_trigger {
+                ErrorCode::RedexNotDeployed
+            } else {
+                ErrorCode::UnknownDeploy
+            };
+            return Err(Error::ApiError(ApiError::from_code(code)));
+        }
         Ok(())
     }
 
@@ -612,6 +641,14 @@ impl ServiceRedexes {
         loaded: Box<dyn Executor>,
         input: EvalInput,
     ) -> Result<(AnyExecutionHandle, watch::Receiver<EvalWatchState>)> {
+        let lock = self.acquire_redex_lock(redex_id);
+        let _guard = lock.read().await;
+
+        let manual_trigger = matches!(input, EvalInput::Manual { .. });
+        self.store
+            .ensure_deploy_live(redex_id, deploy_id, manual_trigger)
+            .await?;
+
         let eval_id = EvalId::new();
 
         let eval = Eval {

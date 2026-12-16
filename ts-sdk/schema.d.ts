@@ -12350,6 +12350,11 @@ export interface components {
             process_async?: boolean;
             source?: components["schemas"]["DeploySource"] | null;
         };
+        /** @description query parameters for deleting a deploy */
+        DeployDeleteQuery: {
+            /** @description forcibly stop running evals belonging to this deploy */
+            force?: boolean;
+        };
         /** @description source for creating a deploy */
         DeploySource: {
             bookmark_id: components["schemas"]["Id"];
@@ -19571,7 +19576,10 @@ export interface operations {
     };
     redex_deploy_delete: {
         parameters: {
-            query?: never;
+            query?: {
+                /** @description forcibly stop running evals belonging to this deploy */
+                force?: boolean;
+            };
             header?: never;
             path: {
                 redex_id: string;

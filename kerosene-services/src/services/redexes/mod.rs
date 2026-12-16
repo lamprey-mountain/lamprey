@@ -1,5 +1,7 @@
 #[cfg(test)]
 mod barrier_tests;
+#[cfg(test)]
+mod deploy_delete_tests;
 mod eval;
 #[cfg(test)]
 mod eval_tests;
@@ -23,8 +25,8 @@ use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_backend_data_postgres::DbRepoCreate;
 use lamprey_script::{Engine, Limits};
 use nanoid::nanoid;
-use tokio::sync::broadcast;
 use tokio::sync::broadcast::error::RecvError;
+use tokio::sync::{RwLock, broadcast};
 use tracing::warn;
 
 use crate::prelude::*;
@@ -78,6 +80,7 @@ pub struct ServiceRedexes {
     pub(super) globals: Globals,
     pub(super) engine: Option<Engine>,
     pub(super) handles: Arc<DashMap<EvalId, ActiveEval>>,
+    pub(super) redex_locks: Arc<DashMap<RedexId, Arc<RwLock<()>>>>,
     pub(super) redex_txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>>,
     pub(super) store: Arc<dyn EvalStore>,
 }
@@ -99,6 +102,7 @@ impl ServiceRedexes {
             globals,
             engine,
             handles: Arc::new(DashMap::new()),
+            redex_locks: Arc::new(DashMap::new()),
             redex_txs: Arc::new(DashMap::new()),
             store,
         }
@@ -110,9 +114,19 @@ impl ServiceRedexes {
             globals,
             engine,
             handles: Arc::new(DashMap::new()),
+            redex_locks: Arc::new(DashMap::new()),
             redex_txs: Arc::new(DashMap::new()),
             store,
         }
+    }
+
+    pub(super) fn acquire_redex_lock(&self, redex_id: RedexId) -> Arc<RwLock<()>> {
+        Arc::clone(
+            self.redex_locks
+                .entry(redex_id)
+                .or_insert_with(|| Arc::new(RwLock::new(())))
+                .value(),
+        )
     }
 
     pub(super) fn engine(&self) -> Result<&Engine> {
@@ -321,19 +335,26 @@ impl ServiceRedexes {
 
     /// soft-delete a redex, stop active evals, close live stream subscribers, and evict caches
     pub async fn delete_redex(&self, redex_id: RedexId) -> Result<Redex> {
-        let redex = self
-            .store
-            .get_redex(redex_id)
-            .await?
-            .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
+        let (redex, targets) = {
+            let lock = self.acquire_redex_lock(redex_id);
+            let _guard = lock.write().await;
 
-        self.store.delete_redex(redex_id).await?;
+            let redex = self
+                .store
+                .get_redex(redex_id)
+                .await?
+                .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
-        let targets = self.collect_redex_stop_targets(redex_id);
+            self.store.delete_redex(redex_id).await?;
+            let targets = self.collect_redex_stop_targets(redex_id);
+            (redex, targets)
+        };
+
         self.stop_and_await_targets(targets).await?;
 
         // Drop the broadcast sender so active StreamHeader::Redex subscribers observe Closed
         self.redex_txs.remove(&redex_id);
+        self.redex_locks.remove(&redex_id);
 
         if let Some(engine) = &self.engine {
             engine.unload_redex(redex_id);
@@ -502,19 +523,36 @@ impl ServiceRedexes {
         Ok(deploy)
     }
 
-    /// soft-delete a deploy, stop active evals using it, evict caches, and broadcast updated redex
-    pub async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
-        let exists = self.store.get_deploy(redex_id, deploy_id).await?.is_some();
-        if !exists {
-            return Err(Error::ApiError(ApiError::from_code(
-                ErrorCode::UnknownDeploy,
-            )));
+    /// soft-delete a deploy, optionally force-stop its running evals, and broadcast updated redex
+    pub async fn delete_deploy(
+        &self,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        force: bool,
+    ) -> Result<()> {
+        let targets = {
+            let lock = self.acquire_redex_lock(redex_id);
+            let _guard = lock.write().await;
+
+            let exists = self.store.get_deploy(redex_id, deploy_id).await?.is_some();
+            if !exists {
+                return Err(Error::ApiError(ApiError::from_code(
+                    ErrorCode::UnknownDeploy,
+                )));
+            }
+
+            self.store.delete_deploy(redex_id, deploy_id).await?;
+
+            if force {
+                self.collect_deploy_stop_targets(redex_id, deploy_id)
+            } else {
+                Vec::new()
+            }
+        };
+
+        if force {
+            self.stop_and_await_targets(targets).await?;
         }
-
-        self.store.delete_deploy(redex_id, deploy_id).await?;
-
-        let targets = self.collect_deploy_stop_targets(redex_id, deploy_id);
-        self.stop_and_await_targets(targets).await?;
 
         if let Some(engine) = &self.engine {
             engine.unload_deploy(deploy_id);

@@ -44,4 +44,13 @@ pub struct DeployCreate {
     pub process_async: bool,
 }
 
-export_models!(Deploy, DeployCreate, DeploySource);
+/// query parameters for deleting a deploy
+#[record(params)]
+#[derive(Copy, Default, PartialEq, Eq)]
+pub struct DeployDeleteQuery {
+    /// forcibly stop running evals belonging to this deploy
+    #[serde(default)]
+    pub force: bool,
+}
+
+export_models!(Deploy, DeployCreate, DeployDeleteQuery, DeploySource);
