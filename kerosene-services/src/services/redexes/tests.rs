@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use common::v1::types::redex::{
     Deploy, DeploySource, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry,
-    EvalStatus, Redex, RedexFormat, RedexMetadata,
+    EvalStatus, Redex, RedexFormat, RedexMetadata, RedexStatus,
 };
 use common::v1::types::util::Time;
 use common::v1::types::{
@@ -24,11 +24,14 @@ use lamprey_script::{
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{Notify, broadcast};
+use tokio::time::timeout;
 
 use super::eval::EvalStore;
 use super::{RedexStreamEvent, RedexSubscription, ServiceRedexes};
 use crate::globals::Globals;
 use crate::prelude::*;
+
+type BarrierGate = Option<(Arc<Notify>, Arc<Notify>)>;
 
 pub(super) fn test_config() -> Config {
     serde_json::from_value(serde_json::json!({
@@ -52,30 +55,91 @@ pub(super) fn test_config() -> Config {
 
 #[derive(Default)]
 pub(super) struct MockEvalStore {
-    deploys: Mutex<HashMap<(RedexId, DeployId), Deploy>>,
+    pub(super) redexes: Mutex<HashMap<RedexId, Redex>>,
+    pub(super) deploys: Mutex<HashMap<(RedexId, DeployId), Deploy>>,
+    pub(super) snapshots: Mutex<HashMap<(RepoId, ChangeId), RedexSnapshot>>,
     pub(super) evals: Mutex<HashMap<EvalId, Eval>>,
-    logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
+    pub(super) logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
+    pub(super) room_messages: Mutex<Vec<(ChannelId, MessageSync)>>,
     pub(super) fail_next_stop_updates: Mutex<usize>,
     pub(super) fail_next_exited_updates: Mutex<usize>,
     pub(super) fail_next_crashed_updates: Mutex<usize>,
-    pub(super) active_broadcast_gate: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
+    pub(super) create_broadcast_gate: Mutex<BarrierGate>,
+    pub(super) active_broadcast_gate: Mutex<BarrierGate>,
+    pub(super) active_post_commit_gate: Mutex<BarrierGate>,
+    pub(super) post_deploy_load_gate: Mutex<BarrierGate>,
+    pub(super) log_insert_gate: Mutex<BarrierGate>,
 }
 
 impl MockEvalStore {
     pub(super) fn get(&self, eval_id: EvalId) -> Option<Eval> {
         self.evals.lock().unwrap().get(&eval_id).cloned()
     }
+
+    pub(super) fn list_evals(&self, redex_id: RedexId) -> Vec<Eval> {
+        let mut items: Vec<Eval> = self
+            .evals
+            .lock()
+            .unwrap()
+            .values()
+            .filter(|e| e.redex_id == redex_id)
+            .cloned()
+            .collect();
+        items.sort_by(|a, b| b.id.cmp(&a.id));
+        items
+    }
+
+    pub(super) fn get_logs(&self, eval_id: EvalId) -> Vec<EvalLogEntry> {
+        self.logs
+            .lock()
+            .unwrap()
+            .get(&eval_id)
+            .cloned()
+            .unwrap_or_default()
+    }
 }
 
 #[async_trait]
 impl EvalStore for MockEvalStore {
+    async fn get_redex(&self, redex_id: RedexId) -> Result<Option<Redex>> {
+        Ok(self
+            .redexes
+            .lock()
+            .unwrap()
+            .get(&redex_id)
+            .filter(|r| r.deleted_at.is_none())
+            .cloned())
+    }
+
+    async fn delete_redex(&self, redex_id: RedexId) -> Result<()> {
+        if let Some(redex) = self.redexes.lock().unwrap().get_mut(&redex_id)
+            && redex.deleted_at.is_none()
+        {
+            redex.deleted_at = Some(Time::now_utc());
+        }
+        Ok(())
+    }
+
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
         Ok(self
             .deploys
             .lock()
             .unwrap()
             .get(&(redex_id, deploy_id))
+            .filter(|d| d.deleted_at.is_none())
             .cloned())
+    }
+
+    async fn get_latest_valid_deploy(&self, redex_id: RedexId) -> Result<Option<Deploy>> {
+        let deploys = self.deploys.lock().unwrap();
+        let latest = deploys
+            .values()
+            .filter(|d| {
+                d.redex_id == redex_id && d.deleted_at.is_none() && d.status == RedexStatus::Valid
+            })
+            .max_by(|a, b| (a.created_at, a.id).cmp(&(b.created_at, b.id)))
+            .cloned();
+        Ok(latest)
     }
 
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()> {
@@ -84,6 +148,39 @@ impl EvalStore for MockEvalStore {
             .unwrap()
             .insert((deploy.redex_id, deploy.id), deploy.clone());
         Ok(())
+    }
+
+    async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
+        if let Some(deploy) = self.deploys.lock().unwrap().get_mut(&(redex_id, deploy_id))
+            && deploy.deleted_at.is_none()
+        {
+            deploy.deleted_at = Some(Time::now_utc());
+        }
+        Ok(())
+    }
+
+    async fn load_snapshot_for_change(
+        &self,
+        srv: &ServiceRedexes,
+        repo_id: RepoId,
+        change_id: ChangeId,
+        format: RedexFormat,
+    ) -> Result<RedexSnapshot> {
+        let gate = self.post_deploy_load_gate.lock().unwrap().clone();
+        if let Some((entered, release)) = gate {
+            entered.notify_one();
+            release.notified().await;
+        }
+        if let Some(snapshot) = self
+            .snapshots
+            .lock()
+            .unwrap()
+            .get(&(repo_id, change_id))
+            .cloned()
+        {
+            return Ok(snapshot);
+        }
+        srv.build_snapshot(repo_id, change_id, format).await
     }
 
     async fn create_eval(&self, eval: &Eval) -> Result<()> {
@@ -111,16 +208,25 @@ impl EvalStore for MockEvalStore {
                 )));
             }
         }
-        let mut evals = self.evals.lock().unwrap();
-        let Some(eval) = evals.get_mut(&eval_id) else {
-            return Ok(false);
-        };
-        if eval.stopped_at.is_some() {
-            return Ok(false);
+        {
+            let mut evals = self.evals.lock().unwrap();
+            let Some(eval) = evals.get_mut(&eval_id) else {
+                return Ok(false);
+            };
+            if eval.stopped_at.is_some() {
+                return Ok(false);
+            }
+            eval.status = status.clone();
+            if status.is_terminal() {
+                eval.stopped_at = Some(Time::now_utc());
+            }
         }
-        eval.status = status.clone();
-        if status.is_terminal() {
-            eval.stopped_at = Some(Time::now_utc());
+        if matches!(status, EvalStatus::Active) {
+            let gate = self.active_post_commit_gate.lock().unwrap().clone();
+            if let Some((entered, release)) = gate {
+                entered.notify_one();
+                release.notified().await;
+            }
         }
         Ok(true)
     }
@@ -133,6 +239,11 @@ impl EvalStore for MockEvalStore {
     }
 
     async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()> {
+        let gate = self.log_insert_gate.lock().unwrap().clone();
+        if let Some((entered, release)) = gate {
+            entered.notify_one();
+            release.notified().await;
+        }
         self.logs
             .lock()
             .unwrap()
@@ -142,7 +253,14 @@ impl EvalStore for MockEvalStore {
         Ok(())
     }
 
-    async fn broadcast_room(&self, _channel_id: ChannelId, msg: MessageSync) {
+    async fn broadcast_room(&self, channel_id: ChannelId, msg: MessageSync) {
+        if matches!(msg, MessageSync::ScriptRunCreate { .. }) {
+            let gate = self.create_broadcast_gate.lock().unwrap().clone();
+            if let Some((entered, release)) = gate {
+                entered.notify_one();
+                release.notified().await;
+            }
+        }
         if let MessageSync::ScriptRunUpdate { ref run, .. } = msg
             && matches!(run.status, EvalStatus::Active)
         {
@@ -152,7 +270,10 @@ impl EvalStore for MockEvalStore {
                 release.notified().await;
             }
         }
+        self.room_messages.lock().unwrap().push((channel_id, msg));
     }
+
+    async fn broadcast_redex_update(&self, _redex_id: RedexId) {}
 }
 
 pub(super) struct MockHandle {
@@ -190,7 +311,7 @@ impl ExecutionHandle for MockHandle {
     }
 }
 
-/// executor that emits HttpResponse and exits BEFORE returning the handle from spawn
+/// executor that emits an http response and exits before returning the handle from spawn
 pub(super) struct ImmediateHttpExecutor {
     pub(super) redex_id: RedexId,
     pub(super) deploy_id: DeployId,
@@ -327,13 +448,13 @@ async fn fast_http_handler_delivers_response_to_caller_and_persists_completion()
         "caller must receive HttpResponse even when executor emits and exits before spawn returns"
     );
 
-    // Wait for persistence to emit terminal EvalUpdate
-    tokio::time::timeout(Duration::from_secs(2), async {
+    timeout(Duration::from_secs(2), async {
         loop {
-            if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await {
-                if eval.id == eval_id && eval.status.is_terminal() {
-                    break;
-                }
+            if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await
+                && eval.id == eval_id
+                && eval.status.is_terminal()
+            {
+                break;
             }
         }
     })
@@ -420,12 +541,13 @@ async fn fast_js_http_handler_delivers_response_and_persists_completion() {
         Some((200, Bytes::from_static(b"hello-from-js")))
     );
 
-    tokio::time::timeout(Duration::from_secs(2), async {
+    timeout(Duration::from_secs(2), async {
         loop {
-            if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await {
-                if eval.id == eval_id && eval.status.is_terminal() {
-                    break;
-                }
+            if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await
+                && eval.id == eval_id
+                && eval.status.is_terminal()
+            {
+                break;
             }
         }
     })
@@ -447,11 +569,11 @@ async fn fast_js_http_handler_delivers_response_and_persists_completion() {
     }
 }
 
-struct ControlledHandle {
-    eval: Arc<Eval>,
-    stopped: Arc<AtomicBool>,
-    stop_notify: Arc<Notify>,
-    events: broadcast::Receiver<Arc<ExecutionEvent>>,
+pub(super) struct ControlledHandle {
+    pub(super) eval: Arc<Eval>,
+    pub(super) stopped: Arc<AtomicBool>,
+    pub(super) stop_notify: Arc<Notify>,
+    pub(super) events: broadcast::Receiver<Arc<ExecutionEvent>>,
 }
 
 #[async_trait]
@@ -489,7 +611,7 @@ impl ExecutionHandle for ControlledHandle {
     }
 }
 
-/// executor that stays Active until either stopped or released via notify
+/// executor that stays active until either stopped or released via notify
 pub(super) struct BlockingTriggerExecutor {
     pub(super) redex_id: RedexId,
     pub(super) deploy_id: DeployId,
@@ -640,7 +762,6 @@ async fn async_trigger_returns_creating_without_waiting_for_completion() {
     assert!(matches!(eval.status, EvalStatus::Creating));
     assert!(eval.stopped_at.is_none());
 
-    // Release so background task exits cleanly
     release.notify_one();
 }
 
@@ -707,7 +828,7 @@ async fn rollback_preserves_target_deploy_frozen_runtime_format() {
     assert_eq!(deploy_b.change_id, change_b);
     assert_eq!(deploy_b.format, RedexFormat::Webassembly);
 
-    // 3. Rollback to deploy A: must keep A change_id AND A frozen JS format (not WASM)
+    // 3. Rollback to deploy A: must keep A change_id AND A frozen JS format
     let (cid_rb, fmt_rb) = srv
         .resolve_deploy_target(
             user_id,
