@@ -940,6 +940,15 @@ pub trait DataRepo {
     /// fetch an immutable change scoped to a repo
     async fn change_get(&mut self, repo_id: RepoId, change_id: ChangeId) -> Result<Change>;
 
+    /// check whether `change_id` is visible to `user_id` (reachable from a non-deleted
+    /// public or user-owned bookmark, or referenced by an active redex deploy)
+    async fn change_is_visible_to_user(
+        &mut self,
+        repo_id: RepoId,
+        change_id: ChangeId,
+        user_id: UserId,
+    ) -> Result<bool>;
+
     /// list all frozen file entries in a change
     async fn change_files(
         &mut self,

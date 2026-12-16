@@ -1216,6 +1216,47 @@ impl DataRepo for Postgres {
         Ok(row.into())
     }
 
+    async fn change_is_visible_to_user(
+        &mut self,
+        repo_id: RepoId,
+        change_id: ChangeId,
+        user_id: UserId,
+    ) -> Result<bool> {
+        let mut conn = self.acquire().await?;
+        let visible = sqlx::query_scalar::<_, bool>(
+            r#"
+            WITH RECURSIVE descendants AS (
+                SELECT id FROM repo_change WHERE id = $2 AND repo_id = $1
+                UNION
+                SELECT rcp.change_id
+                FROM repo_change_parent rcp
+                JOIN descendants d ON rcp.parent_change_id = d.id
+            )
+            SELECT EXISTS (
+                SELECT 1
+                FROM repo_bookmark rb
+                JOIN descendants d ON d.id = rb.head_id
+                WHERE rb.repo_id = $1
+                  AND rb.deleted_at IS NULL
+                  AND (rb.private = false OR rb.creator_id = $3)
+            ) OR EXISTS (
+                SELECT 1
+                FROM redex_deploy rd
+                WHERE rd.repo_id = $1
+                  AND rd.change_id = $2
+                  AND rd.deleted_at IS NULL
+            )
+            "#,
+        )
+        .bind(*repo_id)
+        .bind(*change_id)
+        .bind(*user_id)
+        .fetch_one(conn.ext())
+        .await?;
+
+        Ok(visible)
+    }
+
     async fn change_files(
         &mut self,
         repo_id: RepoId,
