@@ -1,17 +1,12 @@
-import type { Redex } from "sdk";
 import { createResource, Show } from "solid-js";
+import type { CodeEditorProps } from "./Editor";
 
 // wrapper to lazy load the actual code editor
-export const LazyCodeEditor = (props: {
-	script: Redex;
-	onChange?: (val: string) => void;
-}) => {
+export const LazyCodeEditor = (props: CodeEditorProps) => {
 	const [real] = createResource(async () => {
 		const { CodeEditor } = await import("./Editor");
 		return CodeEditor;
 	});
-
-	// TODO: use Suspense
 
 	return <Show when={real()}>{(component) => component()(props)}</Show>;
 };
