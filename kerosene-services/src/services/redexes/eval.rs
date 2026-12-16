@@ -1,10 +1,12 @@
+use std::collections::HashMap;
+use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use dashmap::DashMap;
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{broadcast, watch};
+use tokio::sync::{broadcast, mpsc, watch};
 
 use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
@@ -106,11 +108,23 @@ fn send_redex_stream(
     }
 }
 
+enum PersistEvent {
+    BroadcastCreate(Eval),
+    Log(EvalLogEntry),
+    Status(EvalStatus),
+    HttpResponse {
+        status: u16,
+        headers: HashMap<String, String>,
+    },
+}
+
 /// wraps an execution handle so the caller receives events forwarded from the single
 /// pre-spawn receiver instead of calling `resubscribe()` after execution has started
 struct ForwardedExecutionHandle {
     inner: AnyExecutionHandle,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
+    http_response: Arc<OnceLock<Arc<ExecutionEvent>>>,
+    delivered_http_response: bool,
 }
 
 #[async_trait]
@@ -124,10 +138,32 @@ impl ExecutionHandle for ForwardedExecutionHandle {
     }
 
     async fn poll(&mut self) -> ScriptResult<Arc<ExecutionEvent>> {
-        self.events.recv().await.map_err(|e| match e {
-            RecvError::Lagged(skipped) => ScriptError::BroadcastLagged(skipped),
-            RecvError::Closed => ScriptError::BroadcastRecv(e.to_string()),
-        })
+        match self.events.recv().await {
+            Ok(ev) => {
+                if matches!(&*ev, ExecutionEvent::HttpResponse(_)) {
+                    self.delivered_http_response = true;
+                }
+                Ok(ev)
+            }
+            Err(RecvError::Lagged(skipped)) => {
+                if !self.delivered_http_response
+                    && let Some(resp) = self.http_response.get()
+                {
+                    self.delivered_http_response = true;
+                    return Ok(Arc::clone(resp));
+                }
+                Err(ScriptError::BroadcastLagged(skipped))
+            }
+            Err(RecvError::Closed) => {
+                if !self.delivered_http_response
+                    && let Some(resp) = self.http_response.get()
+                {
+                    self.delivered_http_response = true;
+                    return Ok(Arc::clone(resp));
+                }
+                Err(ScriptError::BroadcastRecv(RecvError::Closed.to_string()))
+            }
+        }
     }
 
     async fn done(&self) -> ScriptResult<ScriptExtracted> {
@@ -138,6 +174,8 @@ impl ExecutionHandle for ForwardedExecutionHandle {
         Box::new(Self {
             inner: self.inner.clone(),
             events: self.events.resubscribe(),
+            http_response: Arc::clone(&self.http_response),
+            delivered_http_response: self.delivered_http_response,
         })
     }
 }
@@ -443,19 +481,19 @@ impl ServiceRedexes {
                 eval: Box::new(eval.clone()),
             },
         );
-        self.store
-            .broadcast_room(
-                channel_id,
-                MessageSync::ScriptRunCreate {
-                    channel_id,
-                    run: eval.clone(),
-                },
-            )
-            .await;
 
         let handle = match loaded.spawn(input, eval_id).await {
             Ok(handle) => handle,
             Err(err) => {
+                self.store
+                    .broadcast_room(
+                        channel_id,
+                        MessageSync::ScriptRunCreate {
+                            channel_id,
+                            run: eval.clone(),
+                        },
+                    )
+                    .await;
                 let transitioned = self
                     .store
                     .update_status(eval_id, EvalStatus::Crashed)
@@ -485,6 +523,7 @@ impl ServiceRedexes {
             }
         };
         let finalized = Arc::new(AtomicBool::new(false));
+        let created_eval = eval.clone();
         let (eval_tx, eval_rx) = watch::channel(eval);
         self.handles.insert(
             eval_id,
@@ -498,34 +537,27 @@ impl ServiceRedexes {
             },
         );
         let (caller_tx, caller_rx) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
+        let http_response: Arc<OnceLock<Arc<ExecutionEvent>>> = Arc::new(OnceLock::new());
         let caller_handle: AnyExecutionHandle = Box::new(ForwardedExecutionHandle {
             inner: handle.clone(),
             events: caller_rx,
+            http_response: Arc::clone(&http_response),
+            delivered_http_response: false,
         });
-        let mut event_handle = handle;
-        let handles = Arc::clone(&self.handles);
-        let redex_txs = Arc::clone(&self.redex_txs);
-        let store = Arc::clone(&self.store);
+        let (persist_tx, mut persist_rx) = mpsc::unbounded_channel::<PersistEvent>();
+        let _ = persist_tx.send(PersistEvent::BroadcastCreate(created_eval));
 
+        let initial_input = handle.eval().input.clone();
+        let created_at = handle.eval().created_at;
+        let mut event_handle = handle;
+        let reader_redex_txs = Arc::clone(&self.redex_txs);
+
+        // fast reader: forwards events to callers without awaiting DB or room broadcasts
         tokio::spawn(async move {
-            let mut current_input = event_handle.eval().input.clone();
-            let mut pending_logs: Vec<EvalLogEntry> = Vec::new();
             let mut next_log_id: u64 = 0;
 
             loop {
-                let next_event = if pending_logs.is_empty() {
-                    event_handle.poll().await
-                } else {
-                    tokio::select! {
-                        ev = event_handle.poll() => ev,
-                        _ = tokio::time::sleep(LOG_FLUSH_INTERVAL) => {
-                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
-                            continue;
-                        }
-                    }
-                };
-
-                let event = match next_event {
+                let event = match event_handle.poll().await {
                     Ok(ev) => ev,
                     Err(ScriptError::BroadcastLagged(skipped)) => {
                         warn!("eval {eval_id} event stream lagged by {skipped} events");
@@ -541,22 +573,92 @@ impl ServiceRedexes {
                         next_log_id += 1;
 
                         let _ = caller_tx.send(Arc::new(ExecutionEvent::Log(entry.clone())));
-
                         send_redex_stream(
-                            &redex_txs,
+                            &reader_redex_txs,
                             redex_id,
                             RedexStreamEvent::LogCreate {
                                 eval_id,
                                 entry: entry.clone(),
                             },
                         );
+                        let _ = persist_tx.send(PersistEvent::Log(entry));
+                    }
+                    ExecutionEvent::Status(status) => {
+                        let is_terminal = status.is_terminal();
+                        let _ = caller_tx.send(Arc::clone(&event));
+                        let _ = persist_tx.send(PersistEvent::Status(status.clone()));
+                        if is_terminal {
+                            break;
+                        }
+                    }
+                    ExecutionEvent::Extracted(_) => {
+                        let _ = caller_tx.send(Arc::clone(&event));
+                    }
+                    ExecutionEvent::HttpResponse(response) => {
+                        let _ = http_response.set(Arc::clone(&event));
+                        let _ = caller_tx.send(Arc::clone(&event));
 
+                        let headers = response
+                            .headers()
+                            .iter()
+                            .filter_map(|(name, value)| {
+                                Some((name.as_str().to_owned(), value.to_str().ok()?.to_owned()))
+                            })
+                            .collect();
+                        let _ = persist_tx.send(PersistEvent::HttpResponse {
+                            status: response.status().as_u16(),
+                            headers,
+                        });
+                    }
+                }
+            }
+        });
+
+        let handles = Arc::clone(&self.handles);
+        let redex_txs = Arc::clone(&self.redex_txs);
+        let store = Arc::clone(&self.store);
+
+        // ordered persistence worker: persists logs, statuses, metadata, and room broadcasts
+        tokio::spawn(async move {
+            let mut current_input = initial_input;
+            let mut pending_logs: Vec<EvalLogEntry> = Vec::new();
+
+            loop {
+                let next_msg = if pending_logs.is_empty() {
+                    persist_rx.recv().await
+                } else {
+                    tokio::select! {
+                        msg = persist_rx.recv() => msg,
+                        _ = tokio::time::sleep(LOG_FLUSH_INTERVAL) => {
+                            flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
+                            continue;
+                        }
+                    }
+                };
+
+                let Some(msg) = next_msg else {
+                    break;
+                };
+
+                match msg {
+                    PersistEvent::BroadcastCreate(created) => {
+                        store
+                            .broadcast_room(
+                                channel_id,
+                                MessageSync::ScriptRunCreate {
+                                    channel_id,
+                                    run: created,
+                                },
+                            )
+                            .await;
+                    }
+                    PersistEvent::Log(entry) => {
                         pending_logs.push(entry);
                         if pending_logs.len() >= LOG_BATCH_SIZE {
                             flush_eval_logs(&*store, eval_id, &mut pending_logs).await;
                         }
                     }
-                    ExecutionEvent::Status(status) => {
+                    PersistEvent::Status(status) => {
                         let is_terminal = status.is_terminal();
 
                         if is_terminal {
@@ -564,7 +666,6 @@ impl ServiceRedexes {
                         }
 
                         if finalized.load(Ordering::Acquire) {
-                            let _ = caller_tx.send(Arc::clone(&event));
                             if is_terminal {
                                 break;
                             }
@@ -581,23 +682,20 @@ impl ServiceRedexes {
                         }
 
                         if !transitioned {
-                            let _ = caller_tx.send(Arc::clone(&event));
                             if is_terminal {
                                 break;
                             }
                             continue;
                         }
 
-                        let run_info = event_handle.eval();
                         let stopped_at = is_terminal.then(Time::now_utc);
-
                         let updated_eval = Eval {
                             id: eval_id,
                             redex_id,
                             deploy_id,
-                            created_at: run_info.created_at,
+                            created_at,
                             stopped_at,
-                            status: status.clone(),
+                            status,
                             input: current_input.clone(),
                         };
 
@@ -620,30 +718,14 @@ impl ServiceRedexes {
                             )
                             .await;
 
-                        let _ = caller_tx.send(Arc::clone(&event));
-
                         if is_terminal {
                             break;
                         }
                     }
-                    ExecutionEvent::Extracted(_) => {
-                        let _ = caller_tx.send(Arc::clone(&event));
-                    }
-                    ExecutionEvent::HttpResponse(response) => {
-                        let _ = caller_tx.send(Arc::clone(&event));
-
+                    PersistEvent::HttpResponse { status, headers } => {
                         if let EvalInputSummary::Http { request } = &mut current_input {
-                            request.response_status = response.status().as_u16();
-                            request.response_headers = response
-                                .headers()
-                                .iter()
-                                .filter_map(|(name, value)| {
-                                    Some((
-                                        name.as_str().to_owned(),
-                                        value.to_str().ok()?.to_owned(),
-                                    ))
-                                })
-                                .collect();
+                            request.response_status = status;
+                            request.response_headers = headers;
 
                             let _ = store.update_input(eval_id, &current_input).await;
                         }
