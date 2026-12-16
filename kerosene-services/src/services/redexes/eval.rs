@@ -3,14 +3,17 @@ use std::time::Duration;
 
 use async_trait::async_trait;
 use dashmap::DashMap;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 
 use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
-    Eval, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, RedexFormat, RedexStatus,
+    Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, RedexFormat,
+    RedexStatus,
 };
 use common::v1::types::util::Time;
-use common::v1::types::{ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId};
+use common::v1::types::{
+    ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
+};
 use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_backend_data_postgres::DbChangeFileContent;
 use lamprey_script::engine::{AnyExecutionHandle, ExecutionEvent, ScriptExtracted};
@@ -160,6 +163,91 @@ impl ServiceRedexes {
             .await
     }
 
+    /// trigger a manual run against the latest valid deploy
+    ///
+    /// honors `run_async` to either return immediately or wait for terminal completion.
+    pub async fn trigger(
+        &self,
+        redex_id: RedexId,
+        user_id: UserId,
+        req: EvalCreateManual,
+    ) -> Result<Eval> {
+        let mut rd = self.globals.begin_read().await?;
+        let redex = rd
+            .script_get(redex_id)
+            .await?
+            .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
+        let deploy = rd
+            .script_deploy_get_latest_valid(redex_id)
+            .await?
+            .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::RedexNotDeployed)))?;
+        drop(rd);
+
+        let snapshot = self
+            .build_snapshot(redex.repo_id, deploy.change_id, deploy.format)
+            .await?;
+        let loaded = self
+            .load_snapshot(redex.id, deploy.id, deploy.format, snapshot)
+            .await?;
+
+        self.trigger_loaded(redex.channel_id, redex.id, deploy.id, loaded, user_id, req)
+            .await
+    }
+
+    pub(super) async fn trigger_loaded(
+        &self,
+        channel_id: ChannelId,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        loaded: Box<dyn Executor>,
+        user_id: UserId,
+        req: EvalCreateManual,
+    ) -> Result<Eval> {
+        let input = EvalInput::Manual {
+            id: req.trigger_id,
+            user_id,
+        };
+
+        let (handle, mut eval_rx) = self
+            .spawn_loaded_watched(channel_id, redex_id, deploy_id, loaded, input)
+            .await?;
+
+        if req.run_async {
+            return Ok(handle.eval().to_owned());
+        }
+
+        let eval_id = handle.eval().id;
+        let outer_timeout =
+            Duration::from_millis(self.globals.config().scripts.limits.max_cpu_wall)
+                .saturating_add(Duration::from_secs(5));
+
+        let wait_result = tokio::time::timeout(outer_timeout, async {
+            loop {
+                {
+                    let current = eval_rx.borrow_and_update();
+                    if current.status.is_terminal() {
+                        return current.clone();
+                    }
+                }
+                if eval_rx.changed().await.is_err() {
+                    return eval_rx.borrow().clone();
+                }
+            }
+        })
+        .await;
+
+        match wait_result {
+            Ok(eval) => Ok(eval),
+            Err(_) => {
+                let _ = self.stop_eval(redex_id, eval_id).await;
+                Err(Error::ApiError(ApiError::with_message(
+                    ErrorCode::ScriptError,
+                    "redex trigger timed out".to_string(),
+                )))
+            }
+        }
+    }
+
     /// stop a running eval
     pub async fn stop_eval(&self, redex_id: RedexId, eval_id: EvalId) -> Result<()> {
         let active = match self
@@ -185,6 +273,8 @@ impl ServiceRedexes {
             let mut eval = active.handle.eval().to_owned();
             eval.status = EvalStatus::Stopped;
             eval.stopped_at = Some(Time::now_utc());
+
+            active.eval_tx.send_replace(eval.clone());
 
             self.broadcast_redex_stream(
                 redex_id,
@@ -298,6 +388,20 @@ impl ServiceRedexes {
         loaded: Box<dyn Executor>,
         input: EvalInput,
     ) -> Result<AnyExecutionHandle> {
+        let (handle, _) = self
+            .spawn_loaded_watched(channel_id, redex_id, deploy_id, loaded, input)
+            .await?;
+        Ok(handle)
+    }
+
+    async fn spawn_loaded_watched(
+        &self,
+        channel_id: ChannelId,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        loaded: Box<dyn Executor>,
+        input: EvalInput,
+    ) -> Result<(AnyExecutionHandle, watch::Receiver<Eval>)> {
         let eval_id = EvalId::new();
 
         let eval = Eval {
@@ -323,13 +427,14 @@ impl ServiceRedexes {
                 channel_id,
                 MessageSync::ScriptRunCreate {
                     channel_id,
-                    run: eval,
+                    run: eval.clone(),
                 },
             )
             .await;
 
         let handle = loaded.spawn(input, eval_id).await?;
         let stopped = Arc::new(AtomicBool::new(false));
+        let (eval_tx, eval_rx) = watch::channel(eval);
         self.handles.insert(
             eval_id,
             ActiveEval {
@@ -338,6 +443,7 @@ impl ServiceRedexes {
                 channel_id,
                 handle: handle.clone(),
                 stopped: Arc::clone(&stopped),
+                eval_tx: eval_tx.clone(),
             },
         );
         let (caller_tx, caller_rx) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
@@ -440,6 +546,8 @@ impl ServiceRedexes {
                             input: current_input.clone(),
                         };
 
+                        eval_tx.send_replace(updated_eval.clone());
+
                         send_redex_stream(
                             &redex_txs,
                             redex_id,
@@ -492,7 +600,7 @@ impl ServiceRedexes {
             handles.remove(&eval_id);
         });
 
-        Ok(caller_handle)
+        Ok((caller_handle, eval_rx))
     }
 }
 

@@ -330,7 +330,6 @@ export const ScriptInputs = (props: {
 	const trigger = async (inputId: string) => {
 		await api.scriptRuns.trigger(scriptId(), {
 			async: true,
-			exclusive: false,
 			trigger_id: inputId,
 		});
 	};

@@ -8794,12 +8794,6 @@ export interface components {
              *     returns 202 accepted instead of blocking until it can return 200 ok
              */
             async: boolean;
-            /**
-             * @description whether only one instance should be running at a time
-             *
-             *     will stop other runs of this script if true
-             */
-            exclusive: boolean;
             /** @description the id of the input that triggered this run */
             trigger_id: string;
         };
