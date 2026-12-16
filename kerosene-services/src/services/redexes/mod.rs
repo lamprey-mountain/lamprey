@@ -1,4 +1,6 @@
 mod eval;
+#[cfg(test)]
+mod tests;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -51,10 +53,10 @@ pub struct RedexSubscription {
 }
 
 impl RedexSubscription {
-    pub async fn recv(&mut self) -> CoreResult<RedexStreamEvent, broadcast::error::RecvError> {
+    pub async fn recv(&mut self) -> CoreResult<RedexStreamEvent, RecvError> {
         match self.rx.as_mut() {
             Some(rx) => rx.recv().await,
-            None => Err(broadcast::error::RecvError::Closed),
+            None => Err(RecvError::Closed),
         }
     }
 }
@@ -79,8 +81,9 @@ pub(super) struct ActiveEval {
 pub struct ServiceRedexes {
     pub(super) globals: Globals,
     pub(super) engine: Option<Engine>,
-    pub(super) handles: DashMap<EvalId, ActiveEval>,
-    redex_txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>>,
+    pub(super) handles: Arc<DashMap<EvalId, ActiveEval>>,
+    pub(super) redex_txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>>,
+    pub(super) store: Arc<dyn eval::EvalStore>,
 }
 
 impl ServiceRedexes {
@@ -95,11 +98,28 @@ impl ServiceRedexes {
     }
 
     pub fn new(globals: Globals, engine: Option<Engine>) -> Self {
+        let store = Arc::new(eval::GlobalsEvalStore(globals.clone()));
         Self {
             globals,
             engine,
-            handles: DashMap::new(),
+            handles: Arc::new(DashMap::new()),
             redex_txs: Arc::new(DashMap::new()),
+            store,
+        }
+    }
+
+    #[cfg(test)]
+    pub(super) fn new_with_store(
+        globals: Globals,
+        engine: Option<Engine>,
+        store: Arc<dyn eval::EvalStore>,
+    ) -> Self {
+        Self {
+            globals,
+            engine,
+            handles: Arc::new(DashMap::new()),
+            redex_txs: Arc::new(DashMap::new()),
+            store,
         }
     }
 
@@ -602,57 +622,5 @@ impl ServiceRedexes {
         }
 
         Ok(Deploy { status, ..deploy })
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn redex_subscription_prunes_empty_channel_and_closes_on_remove() {
-        let txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>> =
-            Arc::new(DashMap::new());
-        let redex_id = RedexId::new();
-
-        let rx1 = txs
-            .entry(redex_id)
-            .or_insert_with(|| broadcast::channel(16).0)
-            .subscribe();
-        let sub1 = RedexSubscription {
-            redex_id,
-            rx: Some(rx1),
-            redex_txs: Arc::clone(&txs),
-        };
-        let rx2 = txs
-            .entry(redex_id)
-            .or_insert_with(|| broadcast::channel(16).0)
-            .subscribe();
-        let sub2 = RedexSubscription {
-            redex_id,
-            rx: Some(rx2),
-            redex_txs: Arc::clone(&txs),
-        };
-
-        assert!(txs.contains_key(&redex_id));
-        drop(sub1);
-        assert!(txs.contains_key(&redex_id));
-        drop(sub2);
-        assert!(!txs.contains_key(&redex_id));
-
-        let rx3 = txs
-            .entry(redex_id)
-            .or_insert_with(|| broadcast::channel(16).0)
-            .subscribe();
-        let mut sub3 = RedexSubscription {
-            redex_id,
-            rx: Some(rx3),
-            redex_txs: Arc::clone(&txs),
-        };
-        txs.remove(&redex_id);
-        assert!(matches!(
-            sub3.recv().await,
-            Err(broadcast::error::RecvError::Closed)
-        ));
     }
 }
