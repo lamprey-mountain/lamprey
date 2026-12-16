@@ -8,7 +8,7 @@ pub mod javascript;
 #[cfg(feature = "wasm")]
 pub mod wasm;
 
-pub use engine::{Engine, ExecutionHandle, Executor};
+pub use engine::{Engine, ExecutionHandle, Executor, RedexSnapshot, RedexSnapshotFile};
 pub use error::{Error, Result};
 pub use limits::Limits;
 

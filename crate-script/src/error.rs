@@ -19,6 +19,9 @@ pub enum Error {
     #[error("broadcast channel send failed: {0}")]
     BroadcastSend(String),
 
+    #[error("broadcast channel lagged by {0} events")]
+    BroadcastLagged(u64),
+
     #[error("broadcast channel recv failed: {0}")]
     BroadcastRecv(String),
 
@@ -30,6 +33,12 @@ pub enum Error {
 
     #[error("runtime error: {message}")]
     RuntimeError { message: String, stack: String },
+
+    #[error("missing entrypoint: {0}")]
+    MissingEntrypoint(String),
+
+    #[error("invalid utf-8 in script source: {0}")]
+    InvalidUtf8(#[from] std::str::Utf8Error),
 
     #[error("{0}")]
     Api(RedexError),

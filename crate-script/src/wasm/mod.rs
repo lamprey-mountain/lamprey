@@ -1,12 +1,12 @@
 use std::sync::Arc;
 
 use crate::{
-    Error, ExecutionHandle, Executor, Limits, Result,
+    Error, ExecutionHandle, Executor, Limits, RedexSnapshot, Result,
     engine::{ExecutionEvent, ScriptExtracted},
 };
 use async_trait::async_trait;
 use common::v1::types::{
-    EvalId, RedexId, RedexVerId,
+    DeployId, EvalId, RedexId,
     redex::{
         Eval, EvalInput, EvalStatus,
         metadata::{License, RedexMetadata, Semver},
@@ -42,7 +42,7 @@ pub struct WasmExecutor {
     component: Component,
     linker: Arc<Linker<WasmState>>,
     redex_id: RedexId,
-    redex_version_id: RedexVerId,
+    deploy_id: DeployId,
     _limits: Limits,
     // script: Arc<JsCompiledScript>,
 }
@@ -75,14 +75,19 @@ impl WasmManager {
         Ok(Self { limits, engine })
     }
 
-    /// load a wasm script
+    /// load a wasm script from a frozen snapshot
     pub async fn load(
         &self,
         redex_id: RedexId,
-        redex_version_id: RedexVerId,
-        _module_name: &str,
-        module_bytes: &[u8],
+        deploy_id: DeployId,
+        snapshot: RedexSnapshot,
     ) -> Result<WasmExecutor> {
+        let module_bytes = snapshot.entrypoint_bytes().ok_or_else(|| {
+            Error::MissingEntrypoint(format!(
+                "entrypoint inode {} not found",
+                snapshot.entrypoint
+            ))
+        })?;
         let component = Component::new(&self.engine, module_bytes)?;
         let mut linker = Linker::new(&self.engine);
 
@@ -95,7 +100,7 @@ impl WasmManager {
             component,
             linker: Arc::new(linker),
             redex_id,
-            redex_version_id,
+            deploy_id,
             _limits: self.limits.clone(),
         })
     }
@@ -105,16 +110,16 @@ impl WasmManager {
 impl Executor for WasmExecutor {
     /// spawn this script
     async fn spawn(&self, input: EvalInput, eval_id: EvalId) -> Result<Box<dyn ExecutionHandle>> {
-        let (events_tx, events_rx) = broadcast::channel(100);
+        let (events_tx, events_rx) = broadcast::channel(1024);
         let (ext_tx, ext_rx) = oneshot::channel();
 
         let redex_id = self.redex_id;
-        let redex_version_id = self.redex_version_id;
+        let deploy_id = self.deploy_id;
         let created_at = Time::now_utc();
         let run = Arc::new(Eval {
             id: eval_id,
             redex_id,
-            redex_version_id,
+            deploy_id,
             created_at,
             stopped_at: None,
             status: EvalStatus::Creating,
@@ -228,10 +233,10 @@ impl ExecutionHandle for WasmHandle {
     }
 
     async fn poll(&mut self) -> Result<Arc<ExecutionEvent>> {
-        self.events
-            .recv()
-            .await
-            .map_err(|e| Error::BroadcastRecv(e.to_string()))
+        self.events.recv().await.map_err(|e| match e {
+            broadcast::error::RecvError::Lagged(skipped) => Error::BroadcastLagged(skipped),
+            broadcast::error::RecvError::Closed => Error::BroadcastRecv(e.to_string()),
+        })
     }
 
     async fn done(&self) -> Result<ScriptExtracted> {

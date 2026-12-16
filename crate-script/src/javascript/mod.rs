@@ -1,3 +1,4 @@
+use std::collections::HashMap;
 use std::result::Result as StdResult;
 use std::{
     sync::{
@@ -9,7 +10,7 @@ use std::{
 
 use async_trait::async_trait;
 use common::v1::types::{
-    EvalId, RedexId, RedexVerId,
+    DeployId, EvalId, RedexId,
     redex::{
         Eval, EvalInput, EvalLogEntry, EvalLogLevel, EvalLogSource, EvalStatus, RedexHandlerType,
         metadata::{License, Semver},
@@ -21,11 +22,11 @@ use dashmap::DashMap;
 use futures::{FutureExt, future::Shared};
 use rquickjs::promise::MaybePromise;
 use rquickjs::{Ctx, Exception, FromJs, Promise};
-use tokio::sync::{broadcast, oneshot};
+use tokio::sync::{Notify, broadcast, oneshot};
 use tracing::error;
 
 use crate::{
-    Error, ExecutionHandle, Executor, Result,
+    Error, ExecutionHandle, Executor, RedexSnapshot, Result,
     engine::{ExecutionEvent, ScriptExtracted},
     javascript::{
         glue::register::ScriptRegistry,
@@ -43,21 +44,22 @@ pub struct JsManager {
     /// limits per execution
     limits: Limits,
 
-    // TODO: precompiled script cache
-    scripts: DashMap<RedexId, Arc<JsCompiledScript>>,
+    /// compiled entrypoint bytecode and frozen snapshot files keyed by deploy_id
+    deploys: DashMap<DeployId, Arc<JsCompiledDeploy>>,
 }
 
-/// a single script loaded in memory
-pub struct JsCompiledScript {
+/// a single compiled deploy loaded in memory
+pub struct JsCompiledDeploy {
     redex_id: RedexId,
-    redex_version_id: RedexVerId,
+    deploy_id: DeployId,
+    files: Arc<HashMap<String, Vec<u8>>>,
     bytecode: Vec<u8>,
 }
 
 /// state for javascript execution
 pub struct JsExecutor {
     limits: Limits,
-    script: Arc<JsCompiledScript>,
+    script: Arc<JsCompiledDeploy>,
     // replay: Replay,
 }
 
@@ -65,6 +67,7 @@ pub struct JsExecutor {
 pub struct JsExecutionHandle {
     run: Arc<Eval>,
     stop_signal: Arc<AtomicBool>,
+    stop_notify: Arc<Notify>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
     ext_recv: Shared<oneshot::Receiver<StdResult<ScriptExtracted, Arc<Error>>>>,
 }
@@ -74,6 +77,7 @@ impl JsExecutionHandle {
         Self {
             run: self.run.clone(),
             stop_signal: self.stop_signal.clone(),
+            stop_notify: self.stop_notify.clone(),
             events: self.events.resubscribe(),
             ext_recv: self.ext_recv.clone(),
         }
@@ -84,25 +88,59 @@ impl JsManager {
     pub fn new(limits: Limits) -> Self {
         Self {
             limits,
-            scripts: DashMap::new(),
+            deploys: DashMap::new(),
         }
     }
 
-    /// load a js script
+    /// evict a single deploy from the bytecode cache
+    pub fn unload_deploy(&self, deploy_id: DeployId) {
+        self.deploys.remove(&deploy_id);
+    }
+
+    /// evict all deploys belonging to a redex from the bytecode cache
+    pub fn unload_redex(&self, redex_id: RedexId) {
+        self.deploys.retain(|_, v| v.redex_id != redex_id);
+    }
+
+    /// load a js redex snapshot (reusing cached bytecode if `deploy_id` is already compiled)
     pub async fn load(
         &self,
-        script_id: RedexId,
-        script_version_id: RedexVerId,
-        module_name: &str,
-        module_source: &str,
+        redex_id: RedexId,
+        deploy_id: DeployId,
+        snapshot: RedexSnapshot,
     ) -> Result<JsExecutor> {
+        if let Some(cached) = self.deploys.get(&deploy_id) {
+            return Ok(JsExecutor {
+                limits: self.limits.clone(),
+                script: Arc::clone(cached.value()),
+            });
+        }
+
+        let entrypoint_path = snapshot.entrypoint_path().ok_or_else(|| {
+            Error::MissingEntrypoint(format!(
+                "entrypoint inode {} not found",
+                snapshot.entrypoint
+            ))
+        })?;
+        let entrypoint_bytes = snapshot.entrypoint_bytes().ok_or_else(|| {
+            Error::MissingEntrypoint(format!(
+                "entrypoint {} has no file content",
+                entrypoint_path
+            ))
+        })?;
+        let entrypoint_source = std::str::from_utf8(entrypoint_bytes)?;
+        let files = Arc::new(snapshot.files_by_path());
+
         // TODO: deduplicate runtime setup code
         let rt = rquickjs::AsyncRuntime::new()?;
 
         rt.set_memory_limit(self.limits.max_memory).await;
         rt.set_max_stack_size(512 * 1024).await;
-        rt.set_loader(ModuleResolver::new(), ModuleLoader::new())
-            .await;
+        rt.set_loader(
+            ModuleResolver::new(Arc::clone(&files)),
+            ModuleLoader::new(Arc::clone(&files)),
+        )
+        .await;
 
         let start_time_wall = Instant::now();
         let start_time_process = ProcessTime::now();
@@ -122,24 +160,28 @@ impl JsManager {
         })))
         .await;
 
-        // TODO: try to reuse cache
         let context = rquickjs::AsyncContext::full(&rt).await?;
         let bytecode = context
-            .with(|ctx: Ctx<'_>| {
-                let module = rquickjs::Module::declare(ctx.clone(), module_name, module_source)?;
+            .with(|ctx: Ctx<'_>| -> Result<Vec<u8>> {
+                let module = rquickjs::Module::declare(
+                    ctx.clone(),
+                    entrypoint_path.as_str(),
+                    entrypoint_source,
+                )
+                .map_err(|err| js_error(&ctx, err))?;
                 let opts = rquickjs::WriteOptions::default();
-                let bytes = module.write(opts)?;
-                rquickjs::Result::Ok(bytes)
+                let bytes = module.write(opts).map_err(|err| js_error(&ctx, err))?;
+                Ok(bytes)
             })
             .await?;
 
-        let script = Arc::new(JsCompiledScript {
-            redex_id: script_id,
-            redex_version_id: script_version_id,
+        let script = Arc::new(JsCompiledDeploy {
+            redex_id,
+            deploy_id,
+            files,
             bytecode,
         });
-        self.scripts.insert(script_id, Arc::clone(&script));
-        // TODO: cleanup cache
+        self.deploys.insert(deploy_id, Arc::clone(&script));
 
         Ok(JsExecutor {
             limits: self.limits.clone(),
@@ -155,11 +197,17 @@ impl Executor for JsExecutor {
         let rt = rquickjs::AsyncRuntime::new()?;
         rt.set_memory_limit(self.limits.max_memory).await;
         rt.set_max_stack_size(512 * 1024).await;
-        rt.set_loader(ModuleResolver::new(), ModuleLoader::new())
-            .await;
+        rt.set_loader(
+            ModuleResolver::new(Arc::clone(&self.script.files)),
+            ModuleLoader::new(Arc::clone(&self.script.files)),
+        )
+        .await;
 
         let stop_signal = Arc::new(AtomicBool::new(false));
+        let stop_notify = Arc::new(Notify::new());
         let stop_signal_clone = stop_signal.clone();
+        let stop_signal_task = stop_signal.clone();
+        let stop_notify_task = stop_notify.clone();
 
         let start_time_wall = Instant::now();
         let start_time_process = ProcessTime::now();
@@ -175,7 +223,7 @@ impl Executor for JsExecutor {
                 return true;
             }
 
-            if stop_signal_clone.load(Ordering::Relaxed) {
+            if stop_signal_clone.load(Ordering::Acquire) {
                 return true;
             }
 
@@ -186,16 +234,16 @@ impl Executor for JsExecutor {
         let context = rquickjs::AsyncContext::full(&rt).await?;
 
         // new events channel per run too
-        let (events_sender, events_receiver) = broadcast::channel::<Arc<ExecutionEvent>>(100);
+        let (events_sender, events_receiver) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
         let (ext_send, ext_recv) = oneshot::channel();
 
         let redex_id = self.script.redex_id;
-        let redex_version_id = self.script.redex_version_id;
+        let deploy_id = self.script.deploy_id;
         let created_at = Time::now_utc();
         let run = Arc::new(Eval {
             id: eval_id,
             redex_id,
-            redex_version_id,
+            deploy_id,
             created_at,
             stopped_at: None,
             status: EvalStatus::Creating,
@@ -222,23 +270,31 @@ impl Executor for JsExecutor {
                 events_sender_clone,
                 script,
                 start_time_wall + max_cpu_wall,
+                &stop_signal_task,
+                &stop_notify_task,
             )
             .await;
 
             if let Err(err) = &extracted {
-                error!("eval runtime error: {:?}", err);
+                if stop_signal_task.load(Ordering::Acquire) {
+                    let _ =
+                        events_sender.send(Arc::new(ExecutionEvent::Status(EvalStatus::Stopped)));
+                } else {
+                    error!("eval runtime error: {:?}", err);
 
-                let log = EvalLogEntry {
-                    id: 0,
-                    created_at,
-                    level: EvalLogLevel::Error,
-                    source: EvalLogSource::Runtime,
-                    content: err.to_string(),
-                    attributes: Default::default(),
-                };
-                let _ = events_sender.send(Arc::new(ExecutionEvent::Log(log)));
+                    let log = EvalLogEntry {
+                        id: 0,
+                        created_at: Time::now_utc(),
+                        level: EvalLogLevel::Error,
+                        source: EvalLogSource::Runtime,
+                        content: err.to_string(),
+                        attributes: Default::default(),
+                    };
+                    let _ = events_sender.send(Arc::new(ExecutionEvent::Log(log)));
 
-                let _ = events_sender.send(Arc::new(ExecutionEvent::Status(EvalStatus::Crashed)));
+                    let _ =
+                        events_sender.send(Arc::new(ExecutionEvent::Status(EvalStatus::Crashed)));
+                }
             }
 
             // TODO: error handling
@@ -248,6 +304,7 @@ impl Executor for JsExecutor {
         let handle = JsExecutionHandle {
             run,
             stop_signal,
+            stop_notify,
             events: events_receiver,
             ext_recv: ext_recv.shared(),
         };
@@ -298,8 +355,10 @@ async fn exec_inner(
     script_id: RedexId,
     input: EvalInput,
     events_sender: broadcast::Sender<Arc<ExecutionEvent>>,
-    script: Arc<JsCompiledScript>,
+    script: Arc<JsCompiledDeploy>,
     deadline: Instant,
+    stop_signal: &AtomicBool,
+    stop_notify: &Notify,
 ) -> Result<ScriptExtracted> {
     let (result_tx, mut result_rx) = oneshot::channel::<Result<ScriptExtracted>>();
 
@@ -331,18 +390,29 @@ async fn exec_inner(
 
     // drive pending jobs and host futures until the run settles
     let drive = async {
+        let stop_fut = stop_notify.notified();
+        tokio::pin!(stop_fut);
+        stop_fut.as_mut().enable();
+        if stop_signal.load(Ordering::Acquire) {
+            return None;
+        }
         tokio::select! {
             result = &mut result_rx => Some(result),
             _ = rt.idle() => None,
+            _ = &mut stop_fut => None,
         }
     };
 
     match tokio::time::timeout_at(tokio::time::Instant::from(deadline), drive).await {
         Ok(Some(Ok(result))) => result,
         Ok(Some(Err(_))) => Err(Error::OneshotRecv("run task was dropped".to_string())),
-        // the runtime is idle but the run never produced a result
+        // the runtime is idle or stopped before producing a result
         Ok(None) => match result_rx.try_recv() {
             Ok(result) => result,
+            Err(_) if stop_signal.load(Ordering::Acquire) => Err(Error::RuntimeError {
+                message: "run stopped".to_string(),
+                stack: String::new(),
+            }),
             Err(_) => Err(Error::RuntimeError {
                 message: "run ended without a result".to_string(),
                 stack: String::new(),
@@ -555,14 +625,15 @@ impl ExecutionHandle for JsExecutionHandle {
     }
 
     fn stop(&self) {
-        self.stop_signal.store(true, Ordering::Relaxed);
+        self.stop_signal.store(true, Ordering::Release);
+        self.stop_notify.notify_waiters();
     }
 
     async fn poll(&mut self) -> Result<Arc<ExecutionEvent>> {
-        self.events
-            .recv()
-            .await
-            .map_err(|e| Error::BroadcastRecv(e.to_string()))
+        self.events.recv().await.map_err(|e| match e {
+            broadcast::error::RecvError::Lagged(skipped) => Error::BroadcastLagged(skipped),
+            broadcast::error::RecvError::Closed => Error::BroadcastRecv(e.to_string()),
+        })
     }
 
     async fn done(&self) -> Result<ScriptExtracted> {
