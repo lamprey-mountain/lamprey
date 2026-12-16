@@ -1,7 +1,8 @@
 use common::v1::types::oauth::Scope;
-use common::v1::types::redex::Redex;
+use common::v1::types::redex::{Eval, Redex};
 use common::v1::types::util::Changes;
 use common::v1::types::{AuditLogEntryType, ChannelId, Permission, RedexId, RoomFeature, RoomId};
+use http::StatusCode;
 use lamprey_backend_core::Error as CoreError;
 
 use crate::endpoints::api::v1::document::map_doc_err;
@@ -282,7 +283,7 @@ pub async fn trigger(
         .await
         .map_err(map_doc_err)?;
 
-    Ok(routes::redex_trigger::Response { run })
+    Ok(build_trigger_response(body.run.run_async, run))
 }
 
 #[handler(routes::redex_eval_list)]
@@ -512,3 +513,62 @@ export_routes!(
     eval_stop,
     eval_log,
 );
+
+fn build_trigger_response(run_async: bool, run: Eval) -> routes::redex_trigger::Response {
+    let status = if run_async {
+        StatusCode::ACCEPTED
+    } else {
+        StatusCode::OK
+    };
+    routes::redex_trigger::Response { status, run }
+}
+
+#[cfg(test)]
+mod tests {
+    use common::util::routes::Response as RouteResponse;
+    use common::v1::types::redex::{Eval, EvalInputSummary, EvalStatus};
+    use common::v1::types::util::Time;
+    use common::v1::types::{DeployId, EvalId, RedexId, UserId};
+    use http::StatusCode;
+
+    use super::{build_trigger_response, routes};
+
+    fn sample_eval(status: EvalStatus) -> Eval {
+        let stopped_at = status.is_terminal().then(Time::now_utc);
+        Eval {
+            id: EvalId::new(),
+            redex_id: RedexId::new(),
+            deploy_id: DeployId::new(),
+            created_at: Time::now_utc(),
+            stopped_at,
+            status,
+            input: EvalInputSummary::Manual {
+                id: "job".to_string(),
+                user_id: UserId::new(),
+            },
+        }
+    }
+
+    #[tokio::test]
+    async fn trigger_response_encodes_200_for_blocking_and_202_for_async() {
+        let blocking_eval = sample_eval(EvalStatus::Exited);
+        let blocking_encoded = build_trigger_response(false, blocking_eval.clone()).encode();
+        assert_eq!(blocking_encoded.status(), StatusCode::OK);
+        let blocking_decoded = routes::redex_trigger::Response::extract(blocking_encoded)
+            .await
+            .expect("200 OK blocking trigger response decodes cleanly");
+        assert_eq!(blocking_decoded.status, StatusCode::OK);
+        assert_eq!(blocking_decoded.run.id, blocking_eval.id);
+        assert!(matches!(blocking_decoded.run.status, EvalStatus::Exited));
+
+        let async_eval = sample_eval(EvalStatus::Creating);
+        let async_encoded = build_trigger_response(true, async_eval.clone()).encode();
+        assert_eq!(async_encoded.status(), StatusCode::ACCEPTED);
+        let async_decoded = routes::redex_trigger::Response::extract(async_encoded)
+            .await
+            .expect("202 ACCEPTED async trigger response decodes cleanly");
+        assert_eq!(async_decoded.status, StatusCode::ACCEPTED);
+        assert_eq!(async_decoded.run.id, async_eval.id);
+        assert!(matches!(async_decoded.run.status, EvalStatus::Creating));
+    }
+}
