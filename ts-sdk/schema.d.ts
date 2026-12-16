@@ -1772,7 +1772,7 @@ export interface paths {
         };
         /**
          * Redex list
-         * @description List scripts in a channel
+         * @description List redexes in a channel
          */
         get: operations["redex_list"];
         put?: never;
@@ -1787,7 +1787,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}": {
+    "/api/v1/redex/{redex_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1803,15 +1803,67 @@ export interface paths {
         post?: never;
         /**
          * Redex delete
-         * @description Delete a redex
+         * @description Soft-delete a redex and unload it from the runtime
          */
         delete: operations["redex_delete"];
         options?: never;
         head?: never;
+        /**
+         * Redex update
+         * @description Update a redex
+         */
+        patch: operations["redex_update"];
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex deploy list
+         * @description List deploys for a redex
+         */
+        get: operations["redex_deploy_list"];
+        put?: never;
+        /**
+         * Redex deploy create
+         * @description Flush a bookmark into a Change or pin an existing Change, extract metadata/handlers, and activate a Deploy
+         */
+        post: operations["redex_deploy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/content": {
+    "/api/v1/redex/{redex_id}/deploy/{deploy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex deploy get
+         * @description Get a specific deploy
+         */
+        get: operations["redex_deploy_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Redex deploy delete
+         * @description Soft-delete a specific deploy
+         */
+        delete: operations["redex_deploy_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/trigger": {
         parameters: {
             query?: never;
             header?: never;
@@ -1819,59 +1871,19 @@ export interface paths {
             cookie?: never;
         };
         get?: never;
-        /**
-         * Redex content update
-         * @description Update the content of a redex (creates a new version)
-         */
-        put: operations["redex_content_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex dependency graph
-         * @description Get the dependency graph for a redex
-         */
-        get: operations["redex_depends"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
         put?: never;
         /**
-         * Redex dependency update
-         * @description Update redex dependencies, creates a new version
+         * Redex trigger
+         * @description Run a manual trigger against the active deploy of a redex
          */
-        post: operations["redex_depends_update"];
+        post: operations["redex_trigger"];
         delete?: never;
         options?: never;
         head?: never;
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval": {
+    "/api/v1/redex/{redex_id}/eval": {
         parameters: {
             query?: never;
             header?: never;
@@ -1891,7 +1903,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}": {
+    "/api/v1/redex/{redex_id}/eval/{eval_id}": {
         parameters: {
             query?: never;
             header?: never;
@@ -1911,27 +1923,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval log
-         * @description Get logs from a redex eval
-         */
-        get: operations["redex_eval_log"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/stop": {
+    "/api/v1/redex/{redex_id}/eval/{eval_id}/stop": {
         parameters: {
             query?: never;
             header?: never;
@@ -1942,7 +1934,7 @@ export interface paths {
         put?: never;
         /**
          * Redex eval stop
-         * @description Stop a evalning redex
+         * @description Stop a running eval
          */
         post: operations["redex_eval_stop"];
         delete?: never;
@@ -1951,27 +1943,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/trigger": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex trigger
-         * @description Run a redex with a trigger input
-         */
-        post: operations["redex_trigger"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version": {
+    "/api/v1/redex/{redex_id}/eval/{eval_id}/log": {
         parameters: {
             query?: never;
             header?: never;
@@ -1979,56 +1951,12 @@ export interface paths {
             cookie?: never;
         };
         /**
-         * Redex version list
-         * @description Get version history for a redex
+         * Redex eval log
+         * @description Get paginated logs from a redex eval
          */
-        get: operations["redex_version_list"];
+        get: operations["redex_eval_log"];
         put?: never;
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex version get
-         * @description Get a specific redex version
-         */
-        get: operations["redex_version_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Redex version delete
-         * @description Delete a specific redex version
-         */
-        delete: operations["redex_version_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex version restore
-         * @description Restore a deleted redex version
-         */
-        post: operations["redex_version_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6772,19 +6700,19 @@ export interface components {
                 changes: components["schemas"]["AuditLogChange"][];
                 channel_id: components["schemas"]["Id"];
                 redex_id: components["schemas"]["Id"];
-                redex_version_id: components["schemas"]["Id"];
+                deploy_id: components["schemas"]["Id"];
             };
             /** @enum {string} */
-            type: "RedexVersionCreate";
+            type: "RedexDeployCreate";
         } | {
             metadata: {
                 changes: components["schemas"]["AuditLogChange"][];
                 channel_id: components["schemas"]["Id"];
                 redex_id: components["schemas"]["Id"];
-                redex_version_id: components["schemas"]["Id"];
+                deploy_id: components["schemas"]["Id"];
             };
             /** @enum {string} */
-            type: "RedexVersionDelete";
+            type: "RedexDeployDelete";
         };
         /** @description filter to only return certain audit log entries */
         AuditLogFilter: {
@@ -8851,10 +8779,10 @@ export interface components {
         /** @description a redex being run */
         Eval: {
             created_at: components["schemas"]["Time"];
+            deploy_id: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
             input: components["schemas"]["EvalInputSummary"];
             redex_id: components["schemas"]["Id"];
-            redex_version_id: components["schemas"]["Id"];
             status: components["schemas"]["EvalStatus"];
             stopped_at?: components["schemas"]["Time"] | null;
         };
@@ -11016,24 +10944,6 @@ export interface components {
             type: "ScriptDelete";
         } | {
             channel_id: components["schemas"]["Id"];
-            redex_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "ScriptVersionCreate";
-            version: components["schemas"]["RedexVersion"];
-        } | {
-            channel_id: components["schemas"]["Id"];
-            redex_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "ScriptVersionUpdate";
-            version: components["schemas"]["RedexVersion"];
-        } | {
-            channel_id: components["schemas"]["Id"];
-            redex_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "ScriptVersionDelete";
-            version_id: components["schemas"]["Id"];
-        } | {
-            channel_id: components["schemas"]["Id"];
             run: components["schemas"]["Eval"];
             /** @enum {string} */
             type: "ScriptRunCreate";
@@ -12428,25 +12338,45 @@ export interface components {
             /** @enum {string} */
             type: "Until";
         };
+        /** @description an immutable deployment of a redex pinned to a specific repo change */
+        Deploy: {
+            change_id: components["schemas"]["Id"];
+            created_at: components["schemas"]["Time"];
+            creator_id: components["schemas"]["Id"];
+            deleted_at?: components["schemas"]["Time"] | null;
+            format: components["schemas"]["RedexFormat"];
+            handlers: components["schemas"]["RedexHandler"][];
+            id: components["schemas"]["Id"];
+            metadata: components["schemas"]["RedexMetadata"];
+            redex_id: components["schemas"]["Id"];
+            status: components["schemas"]["RedexStatus"];
+        };
+        /** @description request body for deploying a redex */
+        DeployCreate: {
+            process_async?: boolean;
+            source?: components["schemas"]["BookmarkSource"] | null;
+        };
         /** @description some code that can run */
         Redex: {
             channel_id: components["schemas"]["Id"];
             created_at: components["schemas"]["Time"];
             creator_id: components["schemas"]["Id"];
+            default_bookmark_id: components["schemas"]["Id"];
             deleted_at?: components["schemas"]["Time"] | null;
+            format: components["schemas"]["RedexFormat"];
             /** @description detected inputs for this script */
             handlers: components["schemas"]["RedexHandler"][];
             id: components["schemas"]["Id"];
-            latest_version: components["schemas"]["RedexVersion"];
+            latest_deploy?: components["schemas"]["Deploy"] | null;
             /** @description the capabilities that were granted to this redex */
             permissions: components["schemas"]["RedexPermission"][];
+            repo_id: components["schemas"]["Id"];
             /**
              * @description a short lowercase identifier
              *
              *     used for this redex's http subdomain
              */
             shortname: string;
-            status: components["schemas"]["RedexStatus"];
         };
         /** @description a reference to a redex author */
         RedexAuthor: {
@@ -12497,37 +12427,14 @@ export interface components {
             /** @enum {string} */
             type: "Secrets";
         };
-        /** @description request body for updating redex content */
-        RedexContentUpdate: {
-            format: components["schemas"]["RedexFormat"];
-            location: components["schemas"]["RedexLocationUpdate"];
-        };
-        RedexContentUpdateQuery: {
-            /** @description Whether to process this redex asynchronously. */
-            async?: boolean;
-        };
         /** @description request body for creating a new redex */
         RedexCreate: {
+            files?: components["schemas"]["FileCreate"][];
             format: components["schemas"]["RedexFormat"];
-            location: components["schemas"]["RedexLocationUpdate"];
         };
-        /** @description request body for updating redex dependencies */
-        RedexDependenciesUpdate: Record<string, never>;
-        /** @description a single redex dependency */
-        RedexDependency: {
-            /** @description the redex that is being depended on */
-            script: components["schemas"]["Redex"];
-        };
-        /** @description response body for the dependency graph */
-        RedexDependencyGraph: {
-            /** @description all dependencies of this redex, including transitive ones */
-            dependencies: components["schemas"]["RedexDependency"][];
-            /** @description what depends on what */
-            links: components["schemas"]["RedexDependencyLink"][];
-        };
-        RedexDependencyLink: {
-            dependency_id: components["schemas"]["Id"];
-            dependent_id: components["schemas"]["Id"];
+        /** @description request body for updating a redex */
+        RedexUpdate: {
+            format?: components["schemas"]["RedexFormat"] | null;
         };
         /** @description an error that occured while running a redex */
         RedexError: {
@@ -12650,20 +12557,18 @@ export interface components {
         RedexSignature: {
             signature: string;
         };
-        /** @enum {string} */
-        RedexStatus: "Empty" | "Creating" | "Processing" | "Valid" | "Invalid";
-        /** @description information about a redex version */
-        RedexVersion: {
-            created_at: components["schemas"]["Time"];
-            deleted_at?: components["schemas"]["Time"] | null;
-            format: components["schemas"]["RedexFormat"];
-            location: components["schemas"]["RedexLocation"];
-            metadata: components["schemas"]["RedexMetadata"];
-            status: components["schemas"]["RedexVersionStatus"];
-            version_id: components["schemas"]["Id"];
+        RedexStatus: {
+            /** @enum {string} */
+            type: "Processing";
+        } | {
+            /** @enum {string} */
+            type: "Valid";
+        } | {
+            code: string;
+            message: string;
+            /** @enum {string} */
+            type: "Invalid";
         };
-        /** @enum {string} */
-        RedexVersionStatus: "Processing" | "Valid" | "Invalid";
         Registration: Record<string, never>;
         /** @description a request to reindex stuff on the server */
         Reindex: {
@@ -19491,10 +19396,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": {
-                    format: components["schemas"]["RedexFormat"];
-                    location: components["schemas"]["RedexLocationUpdate"];
-                };
+                "application/json": components["schemas"]["RedexCreate"];
             };
         };
         responses: {
@@ -19504,25 +19406,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        channel_id: components["schemas"]["Id"];
-                        created_at: components["schemas"]["Time"];
-                        creator_id: components["schemas"]["Id"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /** @description detected inputs for this script */
-                        handlers: components["schemas"]["RedexHandler"][];
-                        id: components["schemas"]["Id"];
-                        latest_version: components["schemas"]["RedexVersion"];
-                        /** @description the capabilities that were granted to this redex */
-                        permissions: components["schemas"]["RedexPermission"][];
-                        /**
-                         * @description a short lowercase identifier
-                         *
-                         *     used for this redex's http subdomain
-                         */
-                        shortname: string;
-                        status: components["schemas"]["RedexStatus"];
-                    };
+                    "application/json": components["schemas"]["Redex"];
                 };
             };
         };
@@ -19532,7 +19416,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
             };
             cookie?: never;
@@ -19545,25 +19428,33 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        channel_id: components["schemas"]["Id"];
-                        created_at: components["schemas"]["Time"];
-                        creator_id: components["schemas"]["Id"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /** @description detected inputs for this script */
-                        handlers: components["schemas"]["RedexHandler"][];
-                        id: components["schemas"]["Id"];
-                        latest_version: components["schemas"]["RedexVersion"];
-                        /** @description the capabilities that were granted to this redex */
-                        permissions: components["schemas"]["RedexPermission"][];
-                        /**
-                         * @description a short lowercase identifier
-                         *
-                         *     used for this redex's http subdomain
-                         */
-                        shortname: string;
-                        status: components["schemas"]["RedexStatus"];
-                    };
+                    "application/json": components["schemas"]["Redex"];
+                };
+            };
+        };
+    };
+    redex_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedexUpdate"];
+            };
+        };
+        responses: {
+            /** @description Update redex success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Redex"];
                 };
             };
         };
@@ -19573,7 +19464,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
             };
             cookie?: never;
@@ -19589,106 +19479,131 @@ export interface operations {
             };
         };
     };
-    redex_content_update: {
+    redex_deploy_list: {
         parameters: {
             query?: {
-                /** @description Whether to process this redex asynchronously. */
-                async?: boolean;
+                dir?: components["schemas"]["PaginationDirection"] | null;
+                from?: components["schemas"]["Id"] | null;
+                to?: components["schemas"]["Id"] | null;
+                limit?: number | null;
             };
             header?: never;
             path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    format: components["schemas"]["RedexFormat"];
-                    location: components["schemas"]["RedexLocationUpdate"];
-                };
-            };
-        };
-        responses: {
-            /** @description Update redex content success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    redex_depends: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
                 redex_id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description Get redex dependencies success */
+            /** @description List deploys success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
                     "application/json": {
-                        /** @description all dependencies of this redex, including transitive ones */
-                        dependencies: components["schemas"]["RedexDependency"][];
-                        /** @description what depends on what */
-                        links: components["schemas"]["RedexDependencyLink"][];
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Deploy"][];
+                        /** Format: int64 */
+                        total: number;
                     };
                 };
             };
         };
     };
-    redex_depends_update: {
+    redex_deploy_create: {
         parameters: {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
             };
             cookie?: never;
         };
         requestBody: {
             content: {
-                "application/json": Record<string, never>;
+                "application/json": components["schemas"]["DeployCreate"];
             };
         };
         responses: {
-            /** @description Update redex dependencies success */
+            /** @description Create deploy success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Deploy"];
+                };
+            };
+        };
+    };
+    redex_deploy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+                deploy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get deploy success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
-                    };
+                    "application/json": components["schemas"]["Deploy"];
+                };
+            };
+        };
+    };
+    redex_deploy_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+                deploy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delete deploy success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redex_trigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RedexTrigger"];
+            };
+        };
+        responses: {
+            /** @description Trigger redex success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Eval"];
                 };
             };
         };
@@ -19696,21 +19611,20 @@ export interface operations {
     redex_eval_list: {
         parameters: {
             query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
+                dir?: components["schemas"]["PaginationDirection"] | null;
+                from?: components["schemas"]["Id"] | null;
+                to?: components["schemas"]["Id"] | null;
+                limit?: number | null;
             };
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description List redex evals success */
+            /** @description List evals success */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -19732,7 +19646,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
                 eval_id: string;
             };
@@ -19740,61 +19653,13 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Get redex eval success */
+            /** @description Get eval success */
             200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        id: components["schemas"]["Id"];
-                        input: components["schemas"]["EvalInputSummary"];
-                        redex_id: components["schemas"]["Id"];
-                        redex_version_id: components["schemas"]["Id"];
-                        status: components["schemas"]["EvalStatus"];
-                        stopped_at?: components["schemas"]["Time"] | null;
-                    };
-                };
-            };
-        };
-    };
-    redex_eval_log: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                eval_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex eval logs success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description arbitrary metadata associated with this log line */
-                        attributes?: components["schemas"]["Metadata"];
-                        /** @description arbitrary content for this log line */
-                        content: string;
-                        created_at: components["schemas"]["Time"];
-                        /** Format: int64 */
-                        id: number;
-                        level: components["schemas"]["EvalLogLevel"];
-                        /** @description where this log line came from */
-                        source: components["schemas"]["EvalLogSource"];
-                    }[];
+                    "application/json": components["schemas"]["Eval"];
                 };
             };
         };
@@ -19804,7 +19669,6 @@ export interface operations {
             query?: never;
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
                 eval_id: string;
             };
@@ -19812,83 +19676,35 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description Stop redex eval success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    redex_trigger: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /**
-                     * @description start in the background
-                     *
-                     *     returns 202 accepted instead of blocking until it can return 200 ok
-                     */
-                    async: boolean;
-                    /**
-                     * @description whether only one instance should be running at a time
-                     *
-                     *     will stop other runs of this script if true
-                     */
-                    exclusive: boolean;
-                    /** @description the id of the input that triggered this run */
-                    trigger_id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Start redex run success */
-            201: {
+            /** @description Stop eval success */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        id: components["schemas"]["Id"];
-                        input: components["schemas"]["EvalInputSummary"];
-                        redex_id: components["schemas"]["Id"];
-                        redex_version_id: components["schemas"]["Id"];
-                        status: components["schemas"]["EvalStatus"];
-                        stopped_at?: components["schemas"]["Time"] | null;
-                    };
+                    "application/json": components["schemas"]["Eval"];
                 };
             };
         };
     };
-    redex_version_list: {
+    redex_eval_log: {
         parameters: {
             query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
+                dir?: components["schemas"]["PaginationDirection"] | null;
+                from?: string | null;
+                to?: string | null;
+                limit?: number | null;
             };
             header?: never;
             path: {
-                channel_id: string;
                 redex_id: string;
+                eval_id: string;
             };
             cookie?: never;
         };
         requestBody?: never;
         responses: {
-            /** @description List redex versions success */
+            /** @description Get eval logs success */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -19897,95 +19713,9 @@ export interface operations {
                     "application/json": {
                         cursor?: string | null;
                         has_more: boolean;
-                        items: components["schemas"]["RedexVersion"][];
+                        items: components["schemas"]["LogEntry"][];
                         /** Format: int64 */
                         total: number;
-                    };
-                };
-            };
-        };
-    };
-    redex_version_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex version success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    redex_version_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Delete redex version success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    redex_version_restore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Restore redex version success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
                     };
                 };
             };
