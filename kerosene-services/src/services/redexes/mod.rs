@@ -5,8 +5,8 @@ mod tests;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use common::v1::types::redex::{
-    Deploy, DeployCreate, Eval, EvalInput, EvalLogEntry, Redex, RedexCreate, RedexFormat,
-    RedexMetadata, RedexStatus, RedexUpdate,
+    Deploy, DeployCreate, Eval, EvalInput, EvalLogEntry, EvalStatus, Redex, RedexCreate,
+    RedexFormat, RedexMetadata, RedexStatus, RedexUpdate,
 };
 use common::v1::types::repo::{
     BookmarkSource, ChangeSource, FileContentCreate, FileCreate, RepoKind, RepoOwner,
@@ -22,7 +22,7 @@ use lamprey_backend_data_postgres::DbRepoCreate;
 use lamprey_script::engine::AnyExecutionHandle;
 use lamprey_script::{Engine, Limits};
 use nanoid::nanoid;
-use tokio::sync::broadcast;
+use tokio::sync::{broadcast, watch};
 use tracing::warn;
 
 use crate::prelude::*;
@@ -75,6 +75,7 @@ pub(super) struct ActiveEval {
     pub(super) channel_id: ChannelId,
     pub(super) handle: AnyExecutionHandle,
     pub(super) stopped: Arc<AtomicBool>,
+    pub(super) eval_tx: watch::Sender<Eval>,
 }
 
 /// the service that manages redexes, immutable deploys, and eval executions
@@ -351,6 +352,10 @@ impl ServiceRedexes {
             if let Some((_, active)) = self.handles.remove(&eval_id) {
                 active.stopped.store(true, Ordering::Release);
                 active.handle.stop();
+                active.eval_tx.send_modify(|eval| {
+                    eval.status = EvalStatus::Stopped;
+                    eval.stopped_at = Some(Time::now_utc());
+                });
             }
         }
 
@@ -509,6 +514,10 @@ impl ServiceRedexes {
             if let Some((_, active)) = self.handles.remove(&eval_id) {
                 active.stopped.store(true, Ordering::Release);
                 active.handle.stop();
+                active.eval_tx.send_modify(|eval| {
+                    eval.status = EvalStatus::Stopped;
+                    eval.stopped_at = Some(Time::now_utc());
+                });
             }
         }
 

@@ -29,11 +29,6 @@ pub struct EvalCreateManual {
     #[cfg_attr(feature = "serde", serde(rename = "async"))]
     pub run_async: bool,
 
-    /// whether only one instance should be running at a time
-    ///
-    /// will stop other runs of this script if true
-    pub exclusive: bool,
-
     /// the id of the input that triggered this run
     pub trigger_id: String,
 }

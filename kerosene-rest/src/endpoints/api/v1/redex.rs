@@ -1,5 +1,5 @@
 use common::v1::types::oauth::Scope;
-use common::v1::types::redex::{EvalInput, Redex};
+use common::v1::types::redex::Redex;
 use common::v1::types::util::Changes;
 use common::v1::types::{AuditLogEntryType, ChannelId, Permission, RedexId, RoomFeature, RoomId};
 use lamprey_backend_core::Error as CoreError;
@@ -275,31 +275,13 @@ pub async fn trigger(
     let body = req.inner();
     let (redex, _) = load_and_authorize_redex(&req, body.redex_id, None).await?;
 
-    let deploy = req
-        .globals()
-        .begin_read()
-        .await
-        .cast_internal()?
-        .script_deploy_get_latest_valid(redex.id)
-        .await
-        .map_err(map_doc_err)?
-        .ok_or_else(|| ApiError::from_code(ErrorCode::RedexNotDeployed))?;
-
-    let handle = req
+    let run = req
         .services()
         .redexes
-        .spawn(
-            redex.id,
-            deploy.id,
-            EvalInput::Manual {
-                id: body.run.trigger_id.clone(),
-                user_id: user.id,
-            },
-        )
+        .trigger(redex.id, user.id, body.run.clone())
         .await
         .map_err(map_doc_err)?;
 
-    let run = handle.eval().to_owned();
     Ok(routes::redex_trigger::Response { run })
 }
 
