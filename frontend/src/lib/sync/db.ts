@@ -126,9 +126,9 @@ export interface ApiDB extends DBSchema {
 		indexes: { script_id: string };
 	};
 	script_log: {
-		value: EvalLogEntry;
+		value: EvalLogEntry & { eval_id: string };
 		key: [string, number];
-		indexes: { run_id: string };
+		indexes: { eval_id: string };
 	};
 	sync_meta: {
 		value: SyncMeta;
@@ -232,7 +232,19 @@ export const migrations: Array<Migration> = [
 			const log = db.createObjectStore("script_log", {
 				keyPath: ["run_id", "seq"],
 			});
-			log.createIndex("run_id", "run_id");
+			log.createIndex("run_id" as never, "run_id");
+		},
+	},
+	{
+		description: "align script_log keyPath with eval_id and id",
+		migrate(db) {
+			if (db.objectStoreNames.contains("script_log")) {
+				db.deleteObjectStore("script_log");
+			}
+			const log = db.createObjectStore("script_log", {
+				keyPath: ["eval_id", "id"],
+			});
+			log.createIndex("eval_id", "eval_id");
 		},
 	},
 ];

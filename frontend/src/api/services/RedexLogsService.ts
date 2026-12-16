@@ -2,35 +2,50 @@ import { ReactiveMap } from "@solid-primitives/map";
 import type { EvalId, EvalLogEntry, PaginationResponse, RedexId } from "sdk";
 import { BaseService } from "../core/Service";
 
-export class RedexLogsService extends BaseService<EvalLogEntry> {
+export type StoredEvalLogEntry = EvalLogEntry & { eval_id: string };
+
+export function makeLogCacheKey(evalId: string, lineId: number): string {
+	return `${evalId}:${lineId}`;
+}
+
+export class RedexLogsService extends BaseService<StoredEvalLogEntry> {
 	protected cacheName = "script_log";
 
-	getKey(item: EvalLogEntry): string {
-		return item.id.toString();
+	getKey(item: StoredEvalLogEntry): string {
+		return makeLogCacheKey(item.eval_id, item.id);
 	}
 
-	private logsByRun = new ReactiveMap<string, string[]>();
+	protected override getDbKey(id: string): IDBValidKey {
+		const sep = id.lastIndexOf(":");
+		if (sep === -1) return id;
+		return [id.slice(0, sep), Number(id.slice(sep + 1))];
+	}
+
+	private logsByRun = new ReactiveMap<string, number[]>();
 	private _listed = new Set<string>();
 	private _listPromises = new Map<string, Promise<void>>();
 
-	// add runId to logs since backend doesnt include it
 	private processLogs(runId: string, items: EvalLogEntry[]) {
-		const keys = items.map((item) => this.getKey(item));
+		const stored: StoredEvalLogEntry[] = items.map((item) => ({
+			...item,
+			eval_id: runId,
+		}));
+		const lineIds = stored.map((item) => item.id);
 
 		const existing = this.logsByRun.get(runId) ?? [];
-		const merged = Array.from(new Set([...existing, ...keys])).sort((a, b) => {
-			return Number(a) - Number(b);
-		});
+		const merged = Array.from(new Set([...existing, ...lineIds])).sort(
+			(a, b) => a - b,
+		);
 
 		this.logsByRun.set(runId, merged);
-		this.upsertBulk(items);
+		this.upsertBulk(stored);
 	}
 
 	appendLog(eval_id: string, entry: EvalLogEntry) {
 		this.processLogs(eval_id, [entry]);
 	}
 
-	async fetch(_id: string): Promise<EvalLogEntry> {
+	async fetch(_id: string): Promise<StoredEvalLogEntry> {
 		throw new Error("Use list() to fetch logs");
 	}
 
@@ -66,11 +81,11 @@ export class RedexLogsService extends BaseService<EvalLogEntry> {
 	}
 
 	getLogsForRun(eval_id: string): EvalLogEntry[] {
-		const ids = this.logsByRun.get(eval_id);
-		if (!ids) return [];
-		return ids
-			.map((id) => this.cache.get(id))
-			.filter((l): l is EvalLogEntry => l != null);
+		const lineIds = this.logsByRun.get(eval_id);
+		if (!lineIds) return [];
+		return lineIds
+			.map((lineId) => this.cache.get(makeLogCacheKey(eval_id, lineId)))
+			.filter((l): l is StoredEvalLogEntry => l != null);
 	}
 
 	override clear() {
