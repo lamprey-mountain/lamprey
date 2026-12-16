@@ -12348,7 +12348,21 @@ export interface components {
         /** @description request body for deploying a redex */
         DeployCreate: {
             process_async?: boolean;
-            source?: components["schemas"]["BookmarkSource"] | null;
+            source?: components["schemas"]["DeploySource"] | null;
+        };
+        /** @description source for creating a deploy */
+        DeploySource: {
+            bookmark_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Bookmark";
+        } | {
+            change_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Change";
+        } | {
+            deploy_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Deploy";
         };
         /** @description some code that can run */
         Redex: {

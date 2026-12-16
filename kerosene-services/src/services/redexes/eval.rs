@@ -7,8 +7,8 @@ use tokio::sync::{broadcast, watch};
 
 use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
-    Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, RedexFormat,
-    RedexStatus,
+    Deploy, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus,
+    RedexFormat, RedexStatus,
 };
 use common::v1::types::util::Time;
 use common::v1::types::{
@@ -33,6 +33,8 @@ const LOG_FLUSH_INTERVAL: Duration = Duration::from_millis(100);
 
 #[async_trait]
 pub(super) trait EvalStore: Send + Sync {
+    async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>>;
+    async fn create_deploy(&self, deploy: &Deploy) -> Result<()>;
     async fn create_eval(&self, eval: &Eval) -> Result<()>;
     async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool>;
     async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()>;
@@ -44,6 +46,18 @@ pub(super) struct GlobalsEvalStore(pub(super) Globals);
 
 #[async_trait]
 impl EvalStore for GlobalsEvalStore {
+    async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
+        let mut rd = self.0.begin_read().await?;
+        rd.script_deploy_get(redex_id, deploy_id).await
+    }
+
+    async fn create_deploy(&self, deploy: &Deploy) -> Result<()> {
+        let mut txn = self.0.begin().await?;
+        txn.script_deploy_create(deploy).await?;
+        txn.commit().await?;
+        Ok(())
+    }
+
     async fn create_eval(&self, eval: &Eval) -> Result<()> {
         let mut txn = self.0.begin().await?;
         txn.script_run_create(eval).await?;
