@@ -5,11 +5,14 @@ use async_trait::async_trait;
 use common::v1::types::redex::{Eval, EvalInput, EvalStatus};
 use common::v1::types::util::Time;
 use common::v1::types::{ChannelId, DeployId, EvalId, RedexId};
+use http::Request;
 use lamprey_script::engine::ExecutionEvent;
 use lamprey_script::{ExecutionHandle, Executor};
 use tokio::sync::broadcast;
 
-use super::tests::{BlockingTriggerExecutor, MockEvalStore, MockHandle, test_config};
+use super::tests::{
+    BlockingTriggerExecutor, ImmediateHttpExecutor, MockEvalStore, MockHandle, test_config,
+};
 use super::{RedexStreamEvent, ServiceRedexes};
 use crate::globals::Globals;
 
@@ -225,5 +228,106 @@ async fn stop_eval_persistence_failure_does_not_lose_finalization() {
         let persisted = store.get(eval_id).expect("eval persisted");
         assert!(matches!(persisted.status, EvalStatus::Stopped));
         assert!(persisted.stopped_at.is_some());
+    }
+}
+
+#[tokio::test]
+async fn http_response_delivers_while_active_broadcast_stalls() {
+    use bytes::Bytes;
+    use common::v1::types::redex::EvalInputSummary;
+
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let active_entered = Arc::new(tokio::sync::Notify::new());
+    let active_release = Arc::new(tokio::sync::Notify::new());
+    *store.active_broadcast_gate.lock().unwrap() =
+        Some((Arc::clone(&active_entered), Arc::clone(&active_release)));
+
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let channel_id = ChannelId::new();
+    let redex_id = RedexId::new();
+    let deploy_id = DeployId::new();
+    let mut sub = srv.subscribe_redex(redex_id);
+
+    let executor = Box::new(ImmediateHttpExecutor {
+        redex_id,
+        deploy_id,
+        status: 200,
+        body: Bytes::from_static(b"delivered-despite-active-stall"),
+    });
+    let req = Request::builder()
+        .method("GET")
+        .uri("/stalled")
+        .body(Bytes::new())
+        .unwrap();
+
+    let mut caller_handle = srv
+        .spawn_loaded(
+            channel_id,
+            redex_id,
+            deploy_id,
+            executor,
+            EvalInput::Http { request: req },
+        )
+        .await
+        .expect("spawn_loaded succeeds");
+
+    let eval_id = caller_handle.eval().id;
+
+    // Wait until the Active broadcast is actively stalled behind our barrier
+    tokio::time::timeout(Duration::from_secs(2), active_entered.notified())
+        .await
+        .expect("Active room broadcast should start");
+
+    // Caller must receive HttpResponse BEFORE we release the Active broadcast barrier
+    let response = tokio::time::timeout(Duration::from_millis(300), async {
+        loop {
+            match caller_handle.poll().await {
+                Ok(ev) => {
+                    if let ExecutionEvent::HttpResponse(res) = &*ev {
+                        return (res.status().as_u16(), res.body().clone());
+                    }
+                }
+                Err(lamprey_script::Error::BroadcastLagged(_)) => continue,
+                Err(err) => panic!("poll ended before HttpResponse: {err}"),
+            }
+        }
+    })
+    .await
+    .expect("HttpResponse must deliver promptly while Active room broadcast is stalled");
+
+    assert_eq!(
+        response,
+        (200, Bytes::from_static(b"delivered-despite-active-stall"))
+    );
+
+    // Now release the Active broadcast barrier and confirm persistence still finishes cleanly
+    active_release.notify_one();
+
+    tokio::time::timeout(Duration::from_secs(2), async {
+        loop {
+            if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await {
+                if eval.id == eval_id && eval.status.is_terminal() {
+                    break;
+                }
+            }
+        }
+    })
+    .await
+    .expect("persistence worker must finish and emit terminal EvalUpdate after barrier release");
+
+    let persisted = store.get(eval_id).expect("eval persisted");
+    assert!(matches!(persisted.status, EvalStatus::Exited));
+    assert!(persisted.stopped_at.is_some());
+    match persisted.input {
+        EvalInputSummary::Http { request } => {
+            assert_eq!(request.response_status, 200);
+            assert_eq!(
+                request.response_headers.get("x-fast").map(String::as_str),
+                Some("yes")
+            );
+        }
+        other => panic!("expected Http input summary, got {other:?}"),
     }
 }

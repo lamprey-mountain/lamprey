@@ -56,6 +56,7 @@ pub(super) struct MockEvalStore {
     pub(super) evals: Mutex<HashMap<EvalId, Eval>>,
     logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
     pub(super) fail_next_stop_updates: Mutex<usize>,
+    pub(super) active_broadcast_gate: Mutex<Option<(Arc<Notify>, Arc<Notify>)>>,
 }
 
 impl MockEvalStore {
@@ -127,7 +128,17 @@ impl EvalStore for MockEvalStore {
         Ok(())
     }
 
-    async fn broadcast_room(&self, _channel_id: ChannelId, _msg: MessageSync) {}
+    async fn broadcast_room(&self, _channel_id: ChannelId, msg: MessageSync) {
+        if let MessageSync::ScriptRunUpdate { ref run, .. } = msg
+            && matches!(run.status, EvalStatus::Active)
+        {
+            let gate = self.active_broadcast_gate.lock().unwrap().clone();
+            if let Some((entered, release)) = gate {
+                entered.notify_one();
+                release.notified().await;
+            }
+        }
+    }
 }
 
 pub(super) struct MockHandle {
@@ -166,11 +177,11 @@ impl ExecutionHandle for MockHandle {
 }
 
 /// executor that emits HttpResponse and exits BEFORE returning the handle from spawn
-struct ImmediateHttpExecutor {
-    redex_id: RedexId,
-    deploy_id: DeployId,
-    status: u16,
-    body: Bytes,
+pub(super) struct ImmediateHttpExecutor {
+    pub(super) redex_id: RedexId,
+    pub(super) deploy_id: DeployId,
+    pub(super) status: u16,
+    pub(super) body: Bytes,
 }
 
 #[async_trait]
