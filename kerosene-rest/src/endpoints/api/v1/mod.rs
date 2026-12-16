@@ -13,6 +13,7 @@ pub mod notification;
 pub mod pack;
 pub mod permission_overwrite;
 pub mod reaction;
+pub mod redex;
 pub mod relationship;
 pub mod repo;
 pub mod role;
@@ -40,6 +41,7 @@ pub fn register(r: &mut Routes) {
         pack::register(r);
         permission_overwrite::register(r);
         reaction::register(r);
+        redex::register(r);
         relationship::register(r);
         channel::register(r);
         document::register(r);
