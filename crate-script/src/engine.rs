@@ -2,6 +2,7 @@ use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use common::v1::types::{
     DeployId, EvalId, FileId, RedexId,
     redex::{Eval, EvalInput, EvalLogEntry, EvalOutcome, RedexHandler, metadata::RedexMetadata},
@@ -172,14 +173,14 @@ impl RedexSnapshot {
     }
 
     /// build a map from canonical leading-slash path to raw bytes for all file inodes
-    pub fn files_by_path(&self) -> HashMap<String, Vec<u8>> {
+    pub fn files_by_path(&self) -> HashMap<String, Bytes> {
         let by_id: HashMap<FileId, &RedexSnapshotFile> =
             self.files.iter().map(|f| (f.id, f)).collect();
         let mut map = HashMap::with_capacity(self.files.len());
         for file in &self.files {
             if let Some(content) = &file.content {
                 if let Some(path) = path_of_indexed(&by_id, file.id) {
-                    map.insert(path, content.clone());
+                    map.insert(path, Bytes::copy_from_slice(content));
                 }
             }
         }

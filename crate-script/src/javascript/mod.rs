@@ -9,6 +9,7 @@ use std::{
 };
 
 use async_trait::async_trait;
+use bytes::Bytes;
 use common::v1::types::{
     DeployId, EvalId, RedexId,
     redex::{
@@ -30,7 +31,7 @@ use crate::{
     engine::{EventReceiver, EventSender, ExecutionEvent, ScriptExtracted, event_channel},
     javascript::{
         glue::register::ScriptRegistry,
-        loader::{ModuleLoader, ModuleResolver},
+        loader::{ModuleLoader, ModuleResolver, SnapshotFiles},
     },
     limits::Limits,
 };
@@ -48,12 +49,20 @@ pub struct JsManager {
     deploys: DashMap<DeployId, Arc<JsCompiledDeploy>>,
 }
 
+/// compiled representation of a deploy's entrypoint
+enum EntrypointCode {
+    Bytecode(Vec<u8>),
+    /// Fallback when the entrypoint has static import attributes, because QuickJS's
+    /// `JS_WriteModule`/`JS_ReadModule` does not serialize `JSReqModuleEntry.attributes`.
+    Source(String),
+}
+
 /// a single compiled deploy loaded in memory
 pub struct JsCompiledDeploy {
     redex_id: RedexId,
     deploy_id: DeployId,
-    files: Arc<HashMap<String, Vec<u8>>>,
-    bytecode: Vec<u8>,
+    files: Arc<HashMap<String, Bytes>>,
+    entrypoint: EntrypointCode,
 }
 
 /// state for javascript execution
@@ -132,6 +141,7 @@ impl JsManager {
         })?;
         let entrypoint_source = std::str::from_utf8(entrypoint_bytes)?;
         let files = Arc::new(snapshot.files_by_path());
+        let saw_entrypoint_attributes = Arc::new(AtomicBool::new(false));
 
         // TODO: deduplicate runtime setup code
         let rt = rquickjs::AsyncRuntime::new()?;
@@ -139,7 +149,11 @@ impl JsManager {
         rt.set_memory_limit(self.limits.max_memory).await;
         rt.set_max_stack_size(512 * 1024).await;
         rt.set_loader(
-            ModuleResolver::new(Arc::clone(&files)),
+            ModuleResolver::new_tracking(
+                Arc::clone(&files),
+                entrypoint_path.clone(),
+                Arc::clone(&saw_entrypoint_attributes),
+            ),
             ModuleLoader::new(Arc::clone(&files)),
         )
         .await;
@@ -163,17 +177,25 @@ impl JsManager {
         .await;
 
         let context = rquickjs::AsyncContext::full(&rt).await?;
-        let bytecode = context
-            .with(|ctx: Ctx<'_>| -> Result<Vec<u8>> {
+        let entrypoint = context
+            .with(|ctx: Ctx<'_>| -> Result<EntrypointCode> {
+                ctx.store_userdata(SnapshotFiles(Arc::clone(&files)))
+                    .map_err(|_| Error::Other("failed to store snapshot files".to_string()))?;
+
                 let module = rquickjs::Module::declare(
                     ctx.clone(),
                     entrypoint_path.as_str(),
                     entrypoint_source,
                 )
                 .map_err(|err| js_error(&ctx, err))?;
+
+                if saw_entrypoint_attributes.load(Ordering::Relaxed) {
+                    return Ok(EntrypointCode::Source(entrypoint_path.clone()));
+                }
+
                 let opts = rquickjs::WriteOptions::default();
                 let bytes = module.write(opts).map_err(|err| js_error(&ctx, err))?;
-                Ok(bytes)
+                Ok(EntrypointCode::Bytecode(bytes))
             })
             .await?;
 
@@ -181,7 +203,7 @@ impl JsManager {
             redex_id,
             deploy_id,
             files,
-            bytecode,
+            entrypoint,
         });
         self.deploys.insert(deploy_id, Arc::clone(&script));
 
@@ -391,13 +413,31 @@ async fn exec_inner(
 
     context
         .with(|ctx| -> Result<()> {
+            ctx.store_userdata(SnapshotFiles(Arc::clone(&script.files)))
+                .map_err(|_| Error::Other("failed to store snapshot files".to_string()))?;
             setup_environment(&ctx, events_sender.log_sender(), script_id)?;
 
             events_sender.send(Arc::new(ExecutionEvent::Started))?;
 
-            // SAFETY: the bytecode was compiled ourselves in `load`
-            let raw_module = unsafe { rquickjs::Module::load(ctx.clone(), &script.bytecode)? };
-            let (module, eval_promise) = raw_module.eval()?;
+            let raw_module = match &script.entrypoint {
+                EntrypointCode::Bytecode(bytecode) => {
+                    // SAFETY: the bytecode was compiled ourselves in `load`
+                    unsafe { rquickjs::Module::load(ctx.clone(), bytecode) }
+                        .map_err(|err| js_error(&ctx, err))?
+                }
+                EntrypointCode::Source(entrypoint_path) => {
+                    let bytes = script.files.get(entrypoint_path).ok_or_else(|| {
+                        Error::MissingEntrypoint(format!(
+                            "entrypoint {} has no file content",
+                            entrypoint_path
+                        ))
+                    })?;
+                    let source = std::str::from_utf8(bytes)?;
+                    rquickjs::Module::declare(ctx.clone(), entrypoint_path.as_str(), source)
+                        .map_err(|err| js_error(&ctx, err))?
+                }
+            };
+            let (module, eval_promise) = raw_module.eval().map_err(|err| js_error(&ctx, err))?;
 
             // the run is resumed once this closure releases the runtime lock,
             // which is what lets handlers await promises resolved by host futures

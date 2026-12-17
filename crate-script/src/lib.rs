@@ -17,3 +17,6 @@ pub use limits::Limits;
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(test, feature = "javascript"))]
+mod import_tests;

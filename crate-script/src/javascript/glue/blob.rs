@@ -149,6 +149,21 @@ impl Blob {
     }
 }
 
+impl File {
+    pub(crate) fn from_bytes(
+        data: Bytes,
+        name: impl Into<String>,
+        ty: impl Into<String>,
+        last_modified: i64,
+    ) -> Self {
+        Self {
+            blob: Blob::from_bytes(data, ty),
+            name: name.into(),
+            last_modified,
+        }
+    }
+}
+
 #[rquickjs::methods]
 #[qjs(rename_all = "camelCase")]
 impl File {
