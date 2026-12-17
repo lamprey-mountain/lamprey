@@ -21,8 +21,6 @@ const LOG_BATCH_SIZE: usize = 64;
 const LOG_FLUSH_INTERVAL: Duration = Duration::from_millis(100);
 const TERMINAL_PERSIST_RETRY_DELAY: Duration = Duration::from_millis(10);
 
-pub(in crate::services::redexes) const STOP_CONFIRM_TIMEOUT: Duration = Duration::from_secs(5);
-
 pub(in crate::services::redexes) const MAX_PENDING_LOG_ENTRIES: usize = 1024;
 pub(in crate::services::redexes) const MAX_PENDING_LOG_BYTES: usize = 512 * 1024;
 
@@ -169,15 +167,9 @@ fn estimate_log_entry_bytes(entry: &EvalLogEntry) -> usize {
         .saturating_add(64)
 }
 
-struct PendingStopWaiter {
-    reply: StopWaiter,
-    deadline: Instant,
-}
-
 enum NextWork {
     Lifecycle(Option<LifecycleEvent>),
     Stop(Option<StopWaiter>),
-    StopDeadline,
     LogWake,
 }
 
@@ -193,7 +185,7 @@ pub(super) struct PersistenceWorker {
     created_at: Time,
     current_input: EvalInputSummary,
     terminal_published: bool,
-    stop_waiters: Vec<PendingStopWaiter>,
+    stop_waiters: Vec<StopWaiter>,
     log_queue: Arc<BoundedLogQueue>,
     eval_tx: watch::Sender<EvalWatchState>,
     handles: Arc<DashMap<EvalId, ActiveEval>>,
@@ -252,7 +244,7 @@ impl PersistenceWorker {
         loop {
             while !stop_rx_closed {
                 match stop_rx.try_recv() {
-                    Ok(waiter) => self.accept_stop_waiter(waiter),
+                    Ok(waiter) => self.push_stop_waiter(waiter),
                     Err(mpsc::error::TryRecvError::Empty) => break,
                     Err(mpsc::error::TryRecvError::Disconnected) => {
                         stop_rx_closed = true;
@@ -266,18 +258,12 @@ impl PersistenceWorker {
             }
 
             let log_deadline = self.log_queue.flush_deadline();
-            let stop_deadline = self.next_stop_deadline();
 
             let work = tokio::select! {
                 biased;
 
                 msg = lifecycle_rx.recv() => NextWork::Lifecycle(msg),
                 waiter = stop_rx.recv(), if !stop_rx_closed => NextWork::Stop(waiter),
-                _ = async {
-                    if let Some(deadline) = stop_deadline {
-                        sleep_until(deadline).await;
-                    }
-                }, if stop_deadline.is_some() => NextWork::StopDeadline,
                 _ = async {
                     if let Some(deadline) = log_deadline {
                         sleep_until(deadline).await;
@@ -301,13 +287,10 @@ impl PersistenceWorker {
                     break;
                 }
                 NextWork::Stop(Some(waiter)) => {
-                    self.accept_stop_waiter(waiter);
+                    self.push_stop_waiter(waiter);
                 }
                 NextWork::Stop(None) => {
                     stop_rx_closed = true;
-                }
-                NextWork::StopDeadline => {
-                    self.expire_timed_out_stop_waiters(Instant::now());
                 }
                 NextWork::LogWake => {
                     if self.log_queue.is_flush_due(Instant::now()) {
@@ -321,30 +304,11 @@ impl PersistenceWorker {
         self.finish(final_result, stop_rx);
     }
 
-    fn accept_stop_waiter(&mut self, reply: StopWaiter) {
-        self.stop_waiters.push(PendingStopWaiter {
-            reply,
-            deadline: Instant::now() + STOP_CONFIRM_TIMEOUT,
-        });
-    }
-
-    fn next_stop_deadline(&self) -> Option<Instant> {
-        self.stop_waiters.iter().map(|w| w.deadline).min()
-    }
-
-    fn expire_timed_out_stop_waiters(&mut self, now: Instant) {
-        let mut remaining = Vec::with_capacity(self.stop_waiters.len());
-        for waiter in self.stop_waiters.drain(..) {
-            if waiter.deadline <= now {
-                let _ = waiter.reply.send(Err(Error::Internal(format!(
-                    "timed out waiting for eval {} to confirm stop",
-                    self.eval_id
-                ))));
-            } else {
-                remaining.push(waiter);
-            }
+    fn push_stop_waiter(&mut self, reply: StopWaiter) {
+        self.stop_waiters.retain(|w| !w.is_closed());
+        if !reply.is_closed() {
+            self.stop_waiters.push(reply);
         }
-        self.stop_waiters = remaining;
     }
 
     async fn handle_lifecycle_event(
@@ -449,6 +413,7 @@ impl PersistenceWorker {
         stop_rx: &mut mpsc::UnboundedReceiver<StopWaiter>,
         stop_rx_closed: &mut bool,
     ) -> Result<()> {
+        self.stop_waiters.retain(|w| !w.is_closed());
         if !self.stop_waiters.is_empty() {
             match self
                 .store
@@ -479,7 +444,7 @@ impl PersistenceWorker {
                     if !*stop_rx_closed {
                         tokio::select! {
                             waiter = stop_rx.recv() => match waiter {
-                                Some(w) => self.accept_stop_waiter(w),
+                                Some(w) => self.push_stop_waiter(w),
                                 None => *stop_rx_closed = true,
                             },
                             _ = sleep(TERMINAL_PERSIST_RETRY_DELAY) => {}
@@ -682,12 +647,12 @@ impl PersistenceWorker {
         self.handles.remove(&self.eval_id);
         stop_rx.close();
         while let Ok(reply) = stop_rx.try_recv() {
-            self.accept_stop_waiter(reply);
+            self.push_stop_waiter(reply);
         }
         match result {
             Ok(()) => {
-                for waiter in self.stop_waiters.drain(..) {
-                    let _ = waiter.reply.send(Ok(()));
+                for reply in self.stop_waiters.drain(..) {
+                    let _ = reply.send(Ok(()));
                 }
             }
             Err(err) => {
@@ -697,13 +662,13 @@ impl PersistenceWorker {
     }
 }
 
-fn reply_stop_error(waiters: &mut Vec<PendingStopWaiter>, err: Error) {
+fn reply_stop_error(waiters: &mut Vec<StopWaiter>, err: Error) {
     let mut drained = mem::take(waiters).into_iter();
     if let Some(first) = drained.next() {
         let msg = err.to_string();
-        let _ = first.reply.send(Err(err));
+        let _ = first.send(Err(err));
         for rest in drained {
-            let _ = rest.reply.send(Err(Error::Internal(msg.clone())));
+            let _ = rest.send(Err(Error::Internal(msg.clone())));
         }
     }
 }

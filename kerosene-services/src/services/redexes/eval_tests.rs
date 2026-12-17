@@ -1,22 +1,25 @@
 use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use bytes::Bytes;
 use common::v1::types::redex::{Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalStatus};
 use common::v1::types::util::Time;
-use common::v1::types::{ChannelId, DeployId, EvalId, RedexId, UserId};
+use common::v1::types::{ChannelId, DeployId, EvalId, MessageSync, RedexId, UserId};
+use futures::FutureExt;
 use http::Request;
 use lamprey_script::engine::ExecutionEvent;
 use lamprey_script::{Error as ScriptError, ExecutionHandle, Executor, Result as ScriptResult};
 use tokio::sync::{Notify, broadcast, oneshot};
 use tokio::task::yield_now;
-use tokio::time::{advance, pause, timeout};
+use tokio::time::{advance, pause, sleep, timeout};
 
-use super::eval::STOP_CONFIRM_TIMEOUT;
+use super::deploy_delete_tests::seed_redex_and_valid_deploy;
+use super::eval::{EvalWatchState, STOP_CONFIRM_TIMEOUT};
 use super::tests::{
-    BlockingTriggerExecutor, ImmediateHttpExecutor, MockEvalStore, MockHandle, test_config,
+    BlockingTriggerExecutor, ControlledHandle, ImmediateHttpExecutor, MockEvalStore, MockHandle,
+    test_config,
 };
 use super::{RedexStreamEvent, ServiceRedexes};
 use crate::globals::Globals;
@@ -584,4 +587,322 @@ async fn failed_spawn_propagates_crashed_persistence_error() {
         msg.contains("persist Crashed"),
         "spawn error followed by failed Crashed write must not suppress persistence error, got: {msg}"
     );
+}
+
+struct DelayedStopExecutor {
+    redex_id: RedexId,
+    deploy_id: DeployId,
+    started: Arc<Notify>,
+    stopped: Arc<AtomicBool>,
+    stop_delay: Option<Duration>,
+    release: Arc<Notify>,
+}
+
+#[async_trait]
+impl Executor for DelayedStopExecutor {
+    async fn spawn(
+        &self,
+        input: EvalInput,
+        eval_id: EvalId,
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
+        let (tx, rx) = broadcast::channel(16);
+        let (term_tx, term_rx) = oneshot::channel();
+        let eval = Arc::new(Eval {
+            id: eval_id,
+            redex_id: self.redex_id,
+            deploy_id: self.deploy_id,
+            created_at: Time::now_utc(),
+            stopped_at: None,
+            status: EvalStatus::Creating,
+            input: input.into(),
+        });
+        let started = Arc::clone(&self.started);
+        let stop_notify = Arc::new(Notify::new());
+        let stop_notify_task = Arc::clone(&stop_notify);
+        let release = Arc::clone(&self.release);
+        let stop_delay = self.stop_delay;
+
+        tokio::spawn(async move {
+            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            started.notify_one();
+            let final_status = match stop_delay {
+                Some(delay) => {
+                    stop_notify_task.notified().await;
+                    if !delay.is_zero() {
+                        sleep(delay).await;
+                    }
+                    EvalStatus::Stopped
+                }
+                None => {
+                    release.notified().await;
+                    EvalStatus::Exited
+                }
+            };
+            let _ = tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
+            let _ = term_tx.send(final_status);
+        });
+
+        Ok(Box::new(ControlledHandle {
+            eval,
+            stopped: Arc::clone(&self.stopped),
+            stop_notify,
+            events: rx,
+            term_recv: term_rx.shared(),
+        }))
+    }
+}
+
+#[tokio::test]
+async fn stop_times_out_on_caller_side_while_owner_blocked_in_active_barrier() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let active_entered = Arc::new(Notify::new());
+    let active_release = Arc::new(Notify::new());
+    *store.active_post_commit_gate.lock().unwrap() =
+        Some((Arc::clone(&active_entered), Arc::clone(&active_release)));
+
+    let srv = Arc::new(ServiceRedexes::new_with_store(
+        owned.handle(),
+        None,
+        store.clone(),
+    ));
+    let (channel_id, redex_id, deploy_id) = (ChannelId::new(), RedexId::new(), DeployId::new());
+    let mut sub = srv.subscribe_redex(redex_id);
+
+    let stopped = Arc::new(AtomicBool::new(false));
+    let exec = Box::new(BlockingTriggerExecutor {
+        redex_id,
+        deploy_id,
+        started: Arc::new(Notify::new()),
+        release: Arc::new(Notify::new()),
+        stopped: Arc::clone(&stopped),
+        terminal_on_release: EvalStatus::Exited,
+    });
+
+    let (handle, mut eval_rx) = srv
+        .spawn_loaded_watched(channel_id, redex_id, deploy_id, exec, EvalInput::Extraction)
+        .await
+        .expect("spawn_loaded_watched succeeds");
+    let eval_id = handle.eval().id;
+
+    timeout(Duration::from_secs(2), active_entered.notified())
+        .await
+        .expect("owner paused inside Active post-commit barrier");
+
+    pause();
+
+    let srv_stop = Arc::clone(&srv);
+    let stop_task = tokio::spawn(async move { srv_stop.stop_eval(redex_id, eval_id).await });
+    for _ in 0..8 {
+        yield_now().await;
+    }
+    assert!(stopped.load(Ordering::SeqCst), "executor stop signaled");
+
+    // Executor already acked termination, but persistence owner is blocked in Active update.
+    // Caller-side deadline must fire before Active gate opens.
+    advance(STOP_CONFIRM_TIMEOUT + Duration::from_secs(1)).await;
+    for _ in 0..8 {
+        yield_now().await;
+    }
+    assert!(
+        stop_task.is_finished(),
+        "stop_eval must time out on caller side before Active gate opens"
+    );
+
+    let stop_err = stop_task
+        .await
+        .expect("stop_task join")
+        .expect_err("stop_eval must return unconfirmed timeout error");
+    assert!(stop_err.to_string().contains("timed out"), "got {stop_err}");
+    assert!(srv.handles.contains_key(&eval_id));
+    assert!(matches!(
+        store.get(eval_id).map(|e| e.status),
+        Some(EvalStatus::Active)
+    ));
+
+    // Release Active gate -> owner completes independently with one terminal publication.
+    active_release.notify_one();
+
+    let watch_eval = loop {
+        {
+            let cur = eval_rx.borrow_and_update();
+            if let EvalWatchState::Snapshot(eval) = &*cur
+                && eval.status.is_terminal()
+            {
+                break eval.clone();
+            }
+        }
+        eval_rx.changed().await.expect("watch observes Stopped");
+    };
+    assert!(matches!(watch_eval.status, EvalStatus::Stopped));
+    assert!(watch_eval.stopped_at.is_some());
+
+    for _ in 0..16 {
+        if !srv.handles.contains_key(&eval_id) {
+            break;
+        }
+        yield_now().await;
+    }
+    assert!(!srv.handles.contains_key(&eval_id));
+
+    let persisted = store.get(eval_id).expect("persisted eval");
+    assert!(matches!(persisted.status, EvalStatus::Stopped));
+    assert_eq!(persisted.stopped_at, watch_eval.stopped_at);
+
+    let mut stream_terminals = Vec::new();
+    while let Ok(Ok(ev)) = timeout(Duration::from_millis(20), sub.recv()).await {
+        if let RedexStreamEvent::EvalUpdate { eval } = ev
+            && eval.id == eval_id
+            && eval.status.is_terminal()
+        {
+            stream_terminals.push(eval.status);
+        }
+    }
+    assert_eq!(stream_terminals.len(), 1, "stream: {stream_terminals:?}");
+    assert!(matches!(stream_terminals[0], EvalStatus::Stopped));
+
+    let room_terminals: Vec<_> = store
+        .room_messages
+        .lock()
+        .unwrap()
+        .iter()
+        .filter_map(|(_, msg)| match msg {
+            MessageSync::ScriptRunUpdate { run, .. }
+                if run.id == eval_id && run.status.is_terminal() =>
+            {
+                Some(run.status.clone())
+            }
+            _ => None,
+        })
+        .collect();
+    assert_eq!(room_terminals.len(), 1, "room: {room_terminals:?}");
+    assert!(matches!(room_terminals[0], EvalStatus::Stopped));
+}
+
+#[tokio::test]
+async fn batch_stop_signals_all_targets_and_shares_single_deadline() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let srv = Arc::new(ServiceRedexes::new_with_store(
+        owned.handle(),
+        None,
+        store.clone(),
+    ));
+    let (redex, deploy) = seed_redex_and_valid_deploy(&store, UserId::new());
+
+    let mut ids = Vec::new();
+    let mut started_signals = Vec::new();
+    let mut stopped_flags = Vec::new();
+    let release_stuck = Arc::new(Notify::new());
+
+    for stop_delay in [Some(Duration::ZERO), Some(Duration::from_secs(3)), None] {
+        let started = Arc::new(Notify::new());
+        let stopped = Arc::new(AtomicBool::new(false));
+        let h = srv
+            .spawn_loaded(
+                redex.channel_id,
+                redex.id,
+                deploy.id,
+                Box::new(DelayedStopExecutor {
+                    redex_id: redex.id,
+                    deploy_id: deploy.id,
+                    started: Arc::clone(&started),
+                    stopped: Arc::clone(&stopped),
+                    stop_delay,
+                    release: Arc::clone(&release_stuck),
+                }),
+                EvalInput::Extraction,
+            )
+            .await
+            .expect("spawn_loaded");
+        ids.push(h.eval().id);
+        started_signals.push(started);
+        stopped_flags.push(stopped);
+    }
+    let [fast_id, slow_id, stuck_id] = [ids[0], ids[1], ids[2]];
+
+    timeout(Duration::from_secs(2), async {
+        for s in &started_signals {
+            s.notified().await;
+        }
+        loop {
+            if ids.iter().all(|id| {
+                store
+                    .get(*id)
+                    .is_some_and(|e| matches!(e.status, EvalStatus::Active))
+            }) {
+                break;
+            }
+            yield_now().await;
+        }
+    })
+    .await
+    .expect("all three evals reached Active");
+
+    pause();
+
+    let srv_del = Arc::clone(&srv);
+    let del_task =
+        tokio::spawn(async move { srv_del.delete_deploy(redex.id, deploy.id, true).await });
+    for _ in 0..16 {
+        if stopped_flags.iter().all(|s| s.load(Ordering::SeqCst))
+            && !srv.handles.contains_key(&fast_id)
+        {
+            break;
+        }
+        yield_now().await;
+    }
+
+    assert!(
+        stopped_flags.iter().all(|s| s.load(Ordering::SeqCst)),
+        "batch stop must signal all targets before waiting"
+    );
+    assert!(matches!(
+        store.get(fast_id).map(|e| e.status),
+        Some(EvalStatus::Stopped)
+    ));
+
+    // 3.05s: slow target finishes, stuck target still running -> batch still waiting.
+    advance(Duration::from_millis(3050)).await;
+    for _ in 0..16 {
+        if !srv.handles.contains_key(&slow_id) {
+            break;
+        }
+        yield_now().await;
+    }
+    assert!(matches!(
+        store.get(slow_id).map(|e| e.status),
+        Some(EvalStatus::Stopped)
+    ));
+    assert!(!del_task.is_finished());
+
+    // +2s (5.05s total): single shared 5s deadline expires instead of granting 5s per target.
+    advance(Duration::from_secs(2)).await;
+    for _ in 0..16 {
+        yield_now().await;
+    }
+    assert!(
+        del_task.is_finished(),
+        "batch stop must expire at the single shared 5s deadline"
+    );
+
+    let del_err = del_task
+        .await
+        .expect("delete_deploy join")
+        .expect_err("stuck target must fail force-delete with timeout");
+    assert!(del_err.to_string().contains("timed out"), "got {del_err}");
+    assert!(srv.handles.contains_key(&stuck_id));
+
+    release_stuck.notify_one();
+    for _ in 0..32 {
+        if !srv.handles.contains_key(&stuck_id) {
+            break;
+        }
+        yield_now().await;
+    }
+    assert!(!srv.handles.contains_key(&stuck_id));
+    assert!(matches!(
+        store.get(stuck_id).map(|e| e.status),
+        Some(EvalStatus::Exited)
+    ));
 }

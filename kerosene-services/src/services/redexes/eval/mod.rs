@@ -23,7 +23,7 @@ use lamprey_script::{
 };
 use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
-use tokio::time::timeout;
+use tokio::time::{Instant, timeout, timeout_at};
 use tracing::warn;
 
 use crate::prelude::*;
@@ -34,10 +34,10 @@ use self::persistence::{
     load_or_build_terminal_eval, persist_terminal_status, publish_terminal_notifications,
 };
 #[cfg(test)]
-pub(super) use self::persistence::{
-    MAX_PENDING_LOG_BYTES, MAX_PENDING_LOG_ENTRIES, STOP_CONFIRM_TIMEOUT,
-};
+pub(super) use self::persistence::{MAX_PENDING_LOG_BYTES, MAX_PENDING_LOG_ENTRIES};
 use super::{RedexStreamEvent, ServiceRedexes};
+
+pub(in crate::services::redexes) const STOP_CONFIRM_TIMEOUT: Duration = Duration::from_secs(5);
 
 type StopWaiter = oneshot::Sender<Result<()>>;
 
@@ -223,36 +223,56 @@ impl EvalStore for GlobalsEvalStore {
     }
 }
 
-pub(super) async fn stop_and_await_targets(
+fn stop_timeout_error(eval_id: EvalId) -> Error {
+    Error::Internal(format!(
+        "timed out waiting for eval {eval_id} to confirm stop"
+    ))
+}
+
+async fn confirm_stop(
     store: &dyn EvalStore,
-    targets: Vec<StopTarget>,
+    eval_id: EvalId,
+    confirm_rx: oneshot::Receiver<Result<()>>,
+    deadline: Instant,
 ) -> Result<()> {
+    match timeout_at(deadline, async {
+        match confirm_rx.await {
+            Ok(res) => res,
+            Err(_) => reconcile_closed_stop(store, eval_id).await,
+        }
+    })
+    .await
+    {
+        Ok(res) => res,
+        Err(_) => Err(stop_timeout_error(eval_id)),
+    }
+}
+
+pub(super) async fn stop_targets(store: &dyn EvalStore, targets: Vec<StopTarget>) -> Result<()> {
     if targets.is_empty() {
         return Ok(());
     }
 
+    // Signal all targets before waiting and share one absolute deadline across the batch.
+    let deadline = Instant::now() + STOP_CONFIRM_TIMEOUT;
     for target in &targets {
         target.handle.stop();
     }
 
-    let mut waiters = Vec::with_capacity(targets.len());
+    let mut pending = Vec::with_capacity(targets.len());
     let mut closed_ids = Vec::new();
     for target in targets {
-        let (reply_tx, reply_rx) = oneshot::channel();
-        if target.stop_tx.send(reply_tx).is_ok() {
-            waiters.push((target.eval_id, reply_rx));
+        let (confirm_tx, confirm_rx) = oneshot::channel();
+        if target.stop_tx.send(confirm_tx).is_ok() {
+            pending.push((target.eval_id, confirm_rx));
         } else {
             closed_ids.push(target.eval_id);
         }
     }
 
     let mut first_err: Option<Error> = None;
-    for (eval_id, reply_rx) in waiters {
-        let outcome = match reply_rx.await {
-            Ok(res) => res,
-            Err(_) => reconcile_closed_stop(store, eval_id).await,
-        };
-        if let Err(err) = outcome
+    for (eval_id, confirm_rx) in pending {
+        if let Err(err) = confirm_stop(store, eval_id, confirm_rx, deadline).await
             && first_err.is_none()
         {
             first_err = Some(err);
@@ -260,7 +280,11 @@ pub(super) async fn stop_and_await_targets(
     }
 
     for eval_id in closed_ids {
-        if let Err(err) = reconcile_closed_stop(store, eval_id).await
+        let outcome = match timeout_at(deadline, reconcile_closed_stop(store, eval_id)).await {
+            Ok(res) => res,
+            Err(_) => Err(stop_timeout_error(eval_id)),
+        };
+        if let Err(err) = outcome
             && first_err.is_none()
         {
             first_err = Some(err);
@@ -507,7 +531,7 @@ impl ServiceRedexes {
             entry.to_stop_target(eval_id)
         };
 
-        self.stop_and_await_target(target).await
+        stop_targets(&*self.store, vec![target]).await
     }
 
     pub(super) fn collect_redex_stop_targets(&self, redex_id: RedexId) -> Vec<StopTarget> {
@@ -530,18 +554,6 @@ impl ServiceRedexes {
             })
             .map(|entry| entry.value().to_stop_target(*entry.key()))
             .collect()
-    }
-
-    async fn stop_and_await_target(&self, target: StopTarget) -> Result<()> {
-        target.handle.stop();
-        let (reply_tx, reply_rx) = oneshot::channel();
-        if target.stop_tx.send(reply_tx).is_err() {
-            return reconcile_closed_stop(&*self.store, target.eval_id).await;
-        }
-        match reply_rx.await {
-            Ok(res) => res,
-            Err(_) => reconcile_closed_stop(&*self.store, target.eval_id).await,
-        }
     }
 
     /// build an immutable snapshot strictly from a frozen repo change

@@ -36,7 +36,7 @@ use tracing::warn;
 use crate::prelude::*;
 use crate::services::documents::ServiceDocuments;
 
-use self::eval::{ActiveEval, EvalStore, GlobalsEvalStore, stop_and_await_targets};
+use self::eval::{ActiveEval, EvalStore, GlobalsEvalStore, stop_targets};
 
 /// live event delivered on the redex stream
 #[derive(Clone, Debug)]
@@ -360,7 +360,7 @@ impl ServiceRedexes {
         let engine = self.engine.clone();
         let channel_id = redex.channel_id;
         let cleanup = tokio::spawn(async move {
-            let stop_result = stop_and_await_targets(&*store, targets).await;
+            let stop_result = stop_targets(&*store, targets).await;
 
             // Drop the broadcast sender so active StreamHeader::Redex subscribers observe Closed
             redex_txs.remove(&redex_id);
@@ -570,7 +570,7 @@ impl ServiceRedexes {
         let engine = self.engine.clone();
         let cleanup = tokio::spawn(async move {
             let stop_result = if force {
-                stop_and_await_targets(&*store, targets).await
+                stop_targets(&*store, targets).await
             } else {
                 Ok(())
             };
