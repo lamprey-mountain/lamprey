@@ -123,7 +123,7 @@ export interface ApiDB extends DBSchema {
 	script_run: {
 		value: Eval;
 		key: string;
-		indexes: { script_id: string };
+		indexes: { redex_id: string };
 	};
 	script_log: {
 		value: EvalLogEntry & { eval_id: string };
@@ -227,7 +227,7 @@ export const migrations: Array<Migration> = [
 			script.createIndex("channel_id", "channel_id");
 
 			const run = db.createObjectStore("script_run", { keyPath: "id" });
-			run.createIndex("script_id", "script_id");
+			run.createIndex("script_id" as never, "script_id");
 
 			const log = db.createObjectStore("script_log", {
 				keyPath: ["run_id", "seq"],
@@ -245,6 +245,16 @@ export const migrations: Array<Migration> = [
 				keyPath: ["eval_id", "id"],
 			});
 			log.createIndex("eval_id", "eval_id");
+		},
+	},
+	{
+		description: "clear stale script_run rows and align index with redex_id",
+		migrate(db) {
+			if (db.objectStoreNames.contains("script_run")) {
+				db.deleteObjectStore("script_run");
+			}
+			const run = db.createObjectStore("script_run", { keyPath: "id" });
+			run.createIndex("redex_id", "redex_id");
 		},
 	},
 ];
