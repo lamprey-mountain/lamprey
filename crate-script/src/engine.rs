@@ -4,7 +4,7 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use common::v1::types::{
     DeployId, EvalId, FileId, RedexId,
-    redex::{Eval, EvalInput, EvalLogEntry, EvalStatus, RedexHandler, metadata::RedexMetadata},
+    redex::{Eval, EvalInput, EvalLogEntry, EvalOutcome, RedexHandler, metadata::RedexMetadata},
 };
 
 #[cfg(feature = "wasm")]
@@ -57,8 +57,11 @@ pub enum ExecutionEvent {
     /// a log event was received
     Log(EvalLogEntry),
 
-    /// run status changed
-    Status(EvalStatus),
+    /// eval started executing
+    Started,
+
+    /// eval terminated with an outcome
+    Finished(EvalOutcome),
 
     /// script info has been extracted
     Extracted(ScriptExtracted),
@@ -98,8 +101,8 @@ pub trait ExecutionHandle: Send + Sync {
     /// wait for this execution to finish, returning the extraction data if extraction was successful
     async fn done(&self) -> Result<ScriptExtracted>;
 
-    /// wait for the executor to terminate and return its final status
-    async fn terminated(&self) -> Result<EvalStatus>;
+    /// wait for the executor to terminate and return its final outcome
+    async fn terminated(&self) -> Result<EvalOutcome>;
 
     // /// wait for this execution to finish, returning the returned http response if this used an http input
     // async fn done_http_response(&mut self) -> Result<()>;
