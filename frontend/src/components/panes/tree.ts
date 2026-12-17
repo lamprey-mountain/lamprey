@@ -1,4 +1,5 @@
 import type { PaneNode } from "./context";
+import type { PaneDropZone } from "./PaneDragMove";
 
 export const MIN_PANE_WIDTH_PX = 160;
 export const MIN_PANE_HEIGHT_PX = 110;
@@ -227,4 +228,101 @@ export const findNode = <P>(
 		if (found) return found;
 	}
 	return undefined;
+};
+
+export const swapLeafNodes = <P>(
+	root: PaneNode<P>,
+	sourceId: number,
+	targetId: number,
+	getRatio: RatioLookup<P>,
+): PaneNode<P> | undefined => {
+	if (sourceId === targetId) return undefined;
+	const source = findNode(root, (n) => n.id === sourceId);
+	const target = findNode(root, (n) => n.id === targetId);
+	if (!source || !target || source.type !== "leaf" || target.type !== "leaf") {
+		return undefined;
+	}
+	const walk = (node: PaneNode<P>): PaneNode<P> => {
+		if (node.id === sourceId) {
+			const ratio = getRatio(node);
+			return {
+				id: target.id,
+				type: "leaf",
+				data: target.data,
+				...(node.size !== undefined ? { size: node.size } : {}),
+				...(ratio !== undefined ? { ratio } : {}),
+			} as PaneNode<P>;
+		}
+		if (node.id === targetId) {
+			const ratio = getRatio(node);
+			return {
+				id: source.id,
+				type: "leaf",
+				data: source.data,
+				...(node.size !== undefined ? { size: node.size } : {}),
+				...(ratio !== undefined ? { ratio } : {}),
+			} as PaneNode<P>;
+		}
+		if (isSplitNode(node)) {
+			const nextChildren = mapChildrenShared(node.children, walk);
+			if (nextChildren === node.children) return node;
+			const ratio = getRatio(node);
+			return {
+				...node,
+				...(ratio !== undefined ? { ratio } : {}),
+				children: nextChildren,
+			};
+		}
+		return node;
+	};
+	return walk(root);
+};
+
+export const moveLeafNode = <P>(
+	root: PaneNode<P>,
+	sourceId: number,
+	targetId: number,
+	zone: Exclude<PaneDropZone, "center">,
+	splitId: number,
+	getRatio: RatioLookup<P>,
+): PaneNode<P> | undefined => {
+	if (sourceId === targetId) return undefined;
+	const source = findNode(root, (n) => n.id === sourceId);
+	if (!source || source.type !== "leaf") return undefined;
+
+	const withoutSource = removePane(root, sourceId, getRatio);
+	if (!withoutSource) return undefined;
+
+	const { size: _s, ratio: _r, ...cleanSource } = source;
+	const splitType =
+		zone === "left" || zone === "right" ? "split_horizontal" : "split_vertical";
+	const insertBefore = zone === "left" || zone === "top";
+
+	let inserted = false;
+	const insert = (node: PaneNode<P>): PaneNode<P> => {
+		if (node.id === targetId) {
+			inserted = true;
+			const { size: parentSize, ratio: parentRatio, ...cleanTarget } = node;
+			const children: PaneNode<P>[] = insertBefore
+				? [cleanSource as PaneNode<P>, cleanTarget as PaneNode<P>]
+				: [cleanTarget as PaneNode<P>, cleanSource as PaneNode<P>];
+			return {
+				id: splitId,
+				...(parentSize !== undefined ? { size: parentSize } : {}),
+				...(parentRatio !== undefined ? { ratio: parentRatio } : {}),
+				type: splitType,
+				children,
+			} as PaneNode<P>;
+		}
+		if (isSplitNode(node)) {
+			const nextChildren = mapChildrenShared(node.children, insert);
+			return nextChildren === node.children
+				? node
+				: { ...node, children: nextChildren };
+		}
+		return node;
+	};
+
+	const moved = insert(withoutSource);
+	return inserted ? moved : undefined;
 };

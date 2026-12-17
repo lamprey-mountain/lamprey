@@ -1,11 +1,19 @@
 @use "./util.scss" as *;
 
 // Keep the drag active when the pointer leaves the pane or crosses an iframe.
-body:has(.pane-resize-handle.dragging) {
+body:has(.pane-container[data-pane-cursor], .pane-resize-handle.dragging) {
 	user-select: none;
 
 	iframe {
 		pointer-events: none;
+	}
+}
+
+@each $cursor in crosshair, col-resize, row-resize, grabbing, nwse-resize,
+	nesw-resize
+{
+	body:has(.pane-container[data-pane-cursor="#{$cursor}"]) {
+		cursor: $cursor;
 	}
 }
 
@@ -25,6 +33,59 @@ body:has(.pane-resize-handle.dragging) {
 
 		&.ratio:not(.sized) {
 			flex: var(--ratio-weight) 1 0%;
+		}
+	}
+}
+
+.pane-container {
+	.pane-item {
+		&.drag-source {
+			opacity: 0.6;
+		}
+
+		& > .pane-header.draggable {
+			cursor: grab;
+		}
+	}
+
+	.pane-drop-indicator {
+		position: absolute;
+		z-index: 25;
+		pointer-events: none;
+		background-color: oklch(from $link-500 l c h / 0.16);
+		border: 2px solid $link-500;
+		border-radius: 2px;
+
+		&[data-zone="center"] {
+			inset: 4px;
+		}
+
+		&[data-zone="left"] {
+			top: 0;
+			bottom: 0;
+			left: 0;
+			width: 50%;
+		}
+
+		&[data-zone="right"] {
+			top: 0;
+			bottom: 0;
+			right: 0;
+			width: 50%;
+		}
+
+		&[data-zone="top"] {
+			left: 0;
+			right: 0;
+			top: 0;
+			height: 50%;
+		}
+
+		&[data-zone="bottom"] {
+			left: 0;
+			right: 0;
+			bottom: 0;
+			height: 50%;
 		}
 	}
 }

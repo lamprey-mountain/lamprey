@@ -2,6 +2,7 @@ import {
 	type Accessor,
 	batch,
 	createContext,
+	createEffect,
 	createMemo,
 	createSignal,
 	For,
@@ -20,8 +21,10 @@ import { PaneResizeHandle } from "@/atoms/Resizable";
 import { createTooltip } from "@/atoms/Tooltip";
 import { createKeybinds } from "@/lib/keybinds";
 import { icX } from "@/utils/icons";
+import { createPaneDragController } from "./PaneDragMove";
 import {
 	addChildToParent,
+	canSplitAxis,
 	clampRatio,
 	collectRatios,
 	collectSizes,
@@ -30,10 +33,12 @@ import {
 	findParentSplit,
 	isSplitNode,
 	minPaneSize,
+	moveLeafNode,
 	normalizeTree,
 	removePane,
 	type SplitPaneNode,
 	snapshotNodeMetrics,
+	swapLeafNodes,
 } from "./tree";
 
 export type PanePlacement = "top" | "bottom" | "left" | "right";
@@ -137,6 +142,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		null,
 	);
 	const [activePaneId, setActivePaneId] = createSignal<number | null>(null);
+	const paneElements = new Map<number, HTMLDivElement>();
 	let containerRef: HTMLDivElement | undefined;
 	let nextPaneId = 1;
 
@@ -310,6 +316,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		},
 
 		closeAll() {
+			paneDrag.cancel();
 			setMaximizedPaneId(null);
 			commitRoot(undefined);
 		},
@@ -379,7 +386,48 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		commitRoot(doSplit(prev));
 	};
 
+	const paneDrag = createPaneDragController({
+		getContainerEl: () => containerRef,
+		onDrop: (sourceId, targetId, zone) => {
+			const rawPrev = unwrap(treeState.root);
+			if (!rawPrev) return;
+			const prev = snapshotNodeMetrics(rawPrev, getNodeSize, getNodeRatio);
+			if (zone === "center") {
+				const swapped = swapLeafNodes(prev, sourceId, targetId, getNodeRatio);
+				if (swapped) commitRoot(swapped);
+				return;
+			}
+			const targetEl = paneElements.get(targetId);
+			if (!targetEl) return;
+			const rect = targetEl.getBoundingClientRect();
+			const axis =
+				zone === "left" || zone === "right" ? "horizontal" : "vertical";
+			if (!canSplitAxis(axis, axis === "horizontal" ? rect.width : rect.height))
+				return;
+			const moved = moveLeafNode(
+				prev,
+				sourceId,
+				targetId,
+				zone,
+				assignPaneId(),
+				getNodeRatio,
+			);
+			if (moved) {
+				setMaximizedPaneId(null);
+				commitRoot(moved);
+			}
+		},
+	});
+
 	const NodeView = (nodeProps: { node: PaneNode<P> }): JSX.Element => {
+		let paneEl!: HTMLDivElement;
+		createEffect(() => {
+			const id = nodeProps.node.id;
+			paneElements.set(id, paneEl);
+			onCleanup(() => {
+				if (paneElements.get(id) === paneEl) paneElements.delete(id);
+			});
+		});
 		const paneType = () => {
 			if (nodeProps.node.type === "leaf") return nodeProps.node.data.type;
 			return nodeProps.node.type;
@@ -395,8 +443,17 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 			return r !== undefined ? (r * 100).toFixed(3) : undefined;
 		};
 
+		const isDragSource = () =>
+			isLeaf() && paneDrag.draggingId() === nodeProps.node.id;
+		const dropZone = () => {
+			if (!isLeaf()) return undefined;
+			const h = paneDrag.hover();
+			return h?.targetId === nodeProps.node.id ? h.zone : undefined;
+		};
+
 		return (
 			<div
+				ref={paneEl}
 				class="pane-item"
 				classList={{
 					sized: effectiveSize() !== undefined,
@@ -404,6 +461,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 						effectiveSize() === undefined && effectiveRatio() !== undefined,
 					leaf: isLeaf(),
 					maximized: isMaximized(),
+					"drag-source": isDragSource(),
 				}}
 				data-pane-id={nodeProps.node.id}
 				data-pane-leaf={isLeaf() ? "true" : undefined}
@@ -503,7 +561,14 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 
 							return (
 								<>
-									<header class="pane-header">
+									<header
+										class="pane-header"
+										classList={{ draggable: !isMaximized() && leafCount() > 1 }}
+										onPointerDown={(e) => {
+											if (isMaximized() || leafCount() <= 1) return;
+											paneDrag.start(nodeProps.node.id, e);
+										}}
+									>
 										<div
 											ref={setPickerEl}
 											class="pane-type-picker"
@@ -545,6 +610,15 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 									<div class="pane-content">
 										{template()({ pane, setHeaderExtra })}
 									</div>
+									<Show when={dropZone()}>
+										{(zone) => (
+											<div
+												class="pane-drop-indicator"
+												data-zone={zone()}
+												aria-hidden="true"
+											/>
+										)}
+									</Show>
 								</>
 							);
 						}}
@@ -558,7 +632,15 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 	const RootView = (rootProps: { placeholder?: JSX.Element }) => {
 		let pointerInside = false;
 
+		onCleanup(() => {
+			paneDrag.cancel();
+		});
+
 		onMount(() => {
+			const listeners = new AbortController();
+			const { signal } = listeners;
+			onCleanup(() => listeners.abort());
+			paneDrag.mount(signal);
 			const keybinds = createKeybinds({
 				"Ctrl-Space": (e) => {
 					const currentMax = maximizedPaneId();
@@ -602,6 +684,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 				<div
 					ref={containerRef}
 					class="pane-container"
+					data-pane-cursor={paneDrag.cursor()}
 					classList={{ "has-maximized": maximizedPaneId() !== null }}
 					onMouseEnter={() => {
 						pointerInside = true;
