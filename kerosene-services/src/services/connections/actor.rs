@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::ops::ControlFlow;
 
 use common::{
     v1::types::{
@@ -15,9 +16,11 @@ use kerosene_sync::{
     permissions::AuthCheck,
     queue::ConnectionQueue,
     transport::{Transport, TransportEvent, TransportSink, TransportStream},
-    util::{HEARTBEAT_TIME, MAX_QUEUE_LEN, Timeout},
+    util::{CLOSE_TIME, HEARTBEAT_TIME, MAX_QUEUE_LEN, Timeout},
 };
 use tokio::sync::mpsc;
+use tokio::time::timeout;
+use tokio_util::sync::CancellationToken;
 use tracing::{Instrument, error, trace};
 
 use crate::{
@@ -41,7 +44,8 @@ pub struct Connection {
     subscriptions: Box<ConnectionSubscriptions>,
     streams: HashMap<StreamSubscription, ConnectionStream>,
     globals: Globals,
-    rx: mpsc::Receiver<Command>, // TODO: rename field?
+    rx: mpsc::Receiver<Command>,
+    shutdown: CancellationToken,
 }
 
 pub struct ConnectionStream {
@@ -58,6 +62,7 @@ pub struct ConnectionTransport {
 #[derive(Clone)]
 pub struct ConnectionHandle {
     tx: mpsc::Sender<Command>,
+    shutdown: CancellationToken,
     id: ConnectionId,
 }
 
@@ -123,9 +128,6 @@ pub enum Command {
         seq: u64,
         attach: StreamAttach,
     },
-
-    /// shutdown this connection
-    Shutdown,
 }
 
 /// what stream to attach to
@@ -164,6 +166,10 @@ pub enum StreamAttach {
 
 impl Connection {
     pub fn create(globals: Globals, session: Session) -> ConnectionHandle {
+        globals.services().connections.start(session, None)
+    }
+
+    pub(super) fn new(globals: Globals, session: Session) -> (Self, ConnectionHandle) {
         let id = ConnectionId::new();
         let queue = ConnectionQueue::new(MAX_QUEUE_LEN);
         let subscriptions = Box::new(ConnectionSubscriptions::new(globals.clone(), id));
@@ -178,36 +184,43 @@ impl Connection {
             },
         );
 
-        let mut me = Self {
+        let shutdown = CancellationToken::new();
+        let connection = Self {
             id,
             session,
             subscriptions,
             streams,
             globals,
             rx,
+            shutdown: shutdown.clone(),
         };
 
-        let handle = ConnectionHandle { tx, id };
-
-        tokio::spawn(
-            async move {
-                me.spawn().await;
-            }
-            .instrument(tracing::debug_span!("sync.connection", id = %id)),
-        );
-
-        handle
+        (connection, ConnectionHandle { tx, id, shutdown })
     }
 
-    // TODO: supervise connections in ServiceConnections, warn on unclean exit
-    async fn spawn(&mut self) {
-        let mut sushi = self.globals.messaging().subscribe().await.unwrap();
+    pub(super) fn spawn(mut self) {
+        let span = tracing::debug_span!("sync.connection", id = %self.id);
+        tokio::spawn(
+            async move {
+                let shutdown = self.shutdown.clone();
+                tokio::select! {
+                    biased;
+                    _ = shutdown.cancelled() => {}
+                    result = self.run() => {
+                        if let Err(err) = result {
+                            error!("connection failed: {err}");
+                        }
+                    }
+                }
+                self.teardown().await;
+            }
+            .instrument(span),
+        );
+    }
 
-        // init sync
-        if let Err(err) = self.send_ready_state().await {
-            error!("failed to init sync: {err}");
-            return;
-        }
+    async fn run(&mut self) -> Result<()> {
+        let mut sushi = self.globals.messaging().subscribe().await?;
+        self.send_ready_state().await?;
 
         loop {
             // transport_futures event
@@ -253,26 +266,15 @@ impl Connection {
             tokio::select! {
                 // poll transports
                 event = transport_futures => {
-                    match event {
-                        Tfe::Recv(stream, Some(Ok(event))) => {
-                            if let Err(err) = self.handle_client(stream, event).await {
-                                error!("handle_client error: {err}");
-                                break;
-                            }
-                        }
-                        Tfe::Recv(_stream, Some(Err(_err))) => {
-                            // TODO: handle Err
-                        }
-                        Tfe::Recv(stream, None) => {
-                            // unexpected disconnect, disconnect transport
-                            self.handle_disconnect(stream, false).await;
-                        }
-                        Tfe::Timeout(stream) => {
-                            if let Err(err) = self.handle_timeout(stream).await {
-                                error!("handle_timeout error: {err}");
-                                break;
-                            }
-                        }
+                    let flow = match event {
+                        Tfe::Recv(stream, Some(Ok(event))) => self.handle_client(stream, event).await?,
+                        // A decode error doesn't necessarily end the transport.
+                        Tfe::Recv(_, Some(Err(_))) => ControlFlow::Continue(()),
+                        Tfe::Recv(stream, None) => self.handle_disconnect(stream, false).await,
+                        Tfe::Timeout(stream) => self.handle_timeout(stream).await?,
+                    };
+                    if flow.is_break() {
+                        return Ok(());
                     }
                 }
 
@@ -292,26 +294,15 @@ impl Connection {
 
                 // poll subscriptions
                 sub_res = self.subscriptions.poll() => {
-                    match sub_res {
-                        Ok(msg) => {
-                            if let Err(err) = self.queue_message(Box::new(msg), None).await {
-                                error!("failed to queue subscription message: {err}");
-                            }
-                        }
-                        Err(err) => {
-                            error!("subscription poll error: {err}");
-                             // TODO: don't break on any error
-                            break;
-                        }
+                    if let Err(err) = self.queue_message(Box::new(sub_res?), None).await {
+                        error!("failed to queue subscription message: {err}");
                     }
                 }
 
                 // handle commands
-                Some(cmd) = self.rx.recv() => {
-                    if let Err(err) = self.handle_command(cmd).await {
-                        error!("handle_command error: {err}");
-                        break;
-                    }
+                cmd = self.rx.recv() => {
+                    let Some(cmd) = cmd else { return Ok(()) };
+                    self.handle_command(cmd).await?;
                 }
             }
 
@@ -646,21 +637,16 @@ impl Connection {
                     }
                 }
             }
-            Command::Shutdown => {
-                for (_, stream) in self.streams.drain() {
-                    if let Some(mut t) = stream.transport {
-                        let _ = t.send.close().await;
-                    }
-                }
-
-                self.teardown().await;
-            }
         }
 
         Ok(())
     }
 
-    async fn handle_client(&mut self, s: StreamSubscription, event: TransportEvent) -> Result<()> {
+    async fn handle_client(
+        &mut self,
+        s: StreamSubscription,
+        event: TransportEvent,
+    ) -> Result<ControlFlow<()>> {
         match event {
             TransportEvent::Message(msg) => {
                 // FIXME: handle document streams. currently this assumes all client messages are sent to the main sync stream.
@@ -697,10 +683,10 @@ impl Connection {
                     }
                 }
             }
-            TransportEvent::Closed(clean) => self.handle_disconnect(s, clean).await,
+            TransportEvent::Closed(clean) => return Ok(self.handle_disconnect(s, clean).await),
         }
 
-        Ok(())
+        Ok(ControlFlow::Continue(()))
     }
 
     #[tracing::instrument(
@@ -1163,7 +1149,7 @@ impl Connection {
     }
 
     /// handle a timeout
-    async fn handle_timeout(&mut self, s: StreamSubscription) -> Result<()> {
+    async fn handle_timeout(&mut self, s: StreamSubscription) -> Result<ControlFlow<()>> {
         let stream = self.streams.get_mut(&s);
         let Some(stream) = stream else {
             // transport had to exist in order to timeout and cause handle_timeout to be called
@@ -1182,95 +1168,44 @@ impl Connection {
                 t.timeout = Timeout::for_close();
             }
             Timeout::Close(_) => {
-                let _ = t.send.close().await;
-
-                match s {
-                    // if the main sync stream dies, shut down EVERYTHING
-                    StreamSubscription::Sync => self.teardown().await,
-
-                    // if a document times out, unsubscribe from it
-                    StreamSubscription::Document(ctx_id) => {
-                        self.streams.remove(&StreamSubscription::Document(ctx_id));
-                        if let Some(user_id) = self.session.user_id() {
-                            self.subscriptions
-                                .remove_document_subscription(ctx_id, user_id)
-                                .await;
-                        }
-                    }
-                    StreamSubscription::Voice(channel_id) => {
-                        self.streams.remove(&StreamSubscription::Voice(channel_id));
-                        let _ = self
-                            .handle_voice_dispatch(channel_id, None, SignallingCommand::Disconnect)
-                            .await;
-                    }
-                    StreamSubscription::MemberList {
-                        room_id,
-                        channel_id,
-                    } => {
-                        self.streams.remove(&StreamSubscription::MemberList {
-                            room_id,
-                            channel_id,
-                        });
-                        self.subscriptions
-                            .remove_member_list_subscription(room_id, channel_id);
-                    }
-                    StreamSubscription::Redex(channel_id) => {
-                        self.streams.remove(&StreamSubscription::Redex(channel_id));
-                        self.subscriptions.remove_redex_subscription(channel_id);
-                    }
-                    StreamSubscription::Room(room_id) => {
-                        self.streams.remove(&StreamSubscription::Room(room_id));
-                    }
-                    StreamSubscription::Channel(channel_id) => {
-                        self.streams
-                            .remove(&StreamSubscription::Channel(channel_id));
-                    }
+                if s != StreamSubscription::Sync {
+                    let _ = t.send.close().await;
                 }
+                return Ok(self.handle_disconnect(s, true).await);
             }
         };
 
-        Ok(())
+        Ok(ControlFlow::Continue(()))
     }
 
-    /// this connection has been cleanly shutdown
-    ///
-    /// mark the user as offline, disconnect from subscriptions, etc
     async fn teardown(&mut self) {
-        // remove this connection
-        self.globals
-            .services()
-            .connections
-            .connections
-            .remove(&self.id);
-
-        // set presence to offline
+        let srv = self.globals.services();
+        srv.connections.unregister(self.id);
         if let Some(user_id) = self.session.user_id() {
-            let srv = self.globals.services();
             srv.presence.disconnect(self.id, user_id);
-        }
-
-        // clean up subscriptions
-        if let Some(user_id) = self.session.user_id() {
             self.subscriptions.disconnect(user_id).await;
+
+            // Voice can use the sync transport or a dedicated stream. Only
+            // disconnect states that still belong to this connection.
+            for state in srv.voice.state_list_by_user(user_id) {
+                if state.inner().connection_id == Some(self.id) {
+                    let _ = srv
+                        .voice
+                        .state_destroy(state.inner().channel_id, user_id)
+                        .await;
+                }
+            }
         }
 
-        // disconnect from any voice channels
-        let voice_channels: Vec<_> = self
-            .streams
-            .keys()
-            .filter_map(|s| match s {
-                StreamSubscription::Voice(channel_id) => Some(*channel_id),
-                _ => None,
-            })
-            .collect();
-        for channel_id in voice_channels {
-            let _ = self
-                .handle_voice_dispatch(channel_id, None, SignallingCommand::Disconnect)
-                .await;
-        }
-
-        // just to be safe
-        self.streams.clear();
+        // Don't retain the actor indefinitely waiting for a stalled peer to close.
+        let _ = timeout(CLOSE_TIME, async {
+            for (_, stream) in self.streams.drain() {
+                if let Some(mut transport) = stream.transport {
+                    let _ = transport.send.close().await;
+                }
+            }
+        })
+        .await;
     }
 
     /// get the transport that will expire next
@@ -1282,7 +1217,7 @@ impl Connection {
     }
 
     /// handle a transport being disconnected
-    async fn handle_disconnect(&mut self, s: StreamSubscription, clean: bool) {
+    async fn handle_disconnect(&mut self, s: StreamSubscription, clean: bool) -> ControlFlow<()> {
         // an unclean close doesn't mean the client is gone: it may resume within
         // the connection resume period. keep streams and their resources around
         // until the connection expires or is torn down.
@@ -1298,11 +1233,11 @@ impl Connection {
                 stream.transport = None;
             }
 
-            return;
+            return ControlFlow::Continue(());
         }
 
         match s {
-            StreamSubscription::Sync => self.teardown().await,
+            StreamSubscription::Sync => return ControlFlow::Break(()),
 
             // TODO: check if below is correct
             StreamSubscription::Document(ctx_id) => {
@@ -1342,6 +1277,7 @@ impl Connection {
                     .remove(&StreamSubscription::Channel(channel_id));
             }
         };
+        ControlFlow::Continue(())
     }
 }
 
@@ -1436,7 +1372,8 @@ impl ConnectionHandle {
 
     /// shutdown this connection
     pub fn shutdown(&self) {
-        let _ = self.tx.try_send(Command::Shutdown);
+        // Shutdown must not compete with attaches for bounded queue space.
+        self.shutdown.cancel();
     }
 }
 
@@ -1480,3 +1417,6 @@ fn get_stream_for_sync(sync: &MessageSync) -> StreamSubscription {
         _ => StreamSubscription::Sync,
     }
 }
+
+#[cfg(test)]
+mod tests;

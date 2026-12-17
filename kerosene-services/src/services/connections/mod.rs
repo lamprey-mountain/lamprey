@@ -1,5 +1,5 @@
 use common::v1::types::{
-    ConnectionId, MessageHello,
+    ConnectionId, MessageHello, Session, UserId,
     presence::{Presence, Status},
 };
 use dashmap::DashMap;
@@ -28,7 +28,6 @@ enum ConnectionEvent {
 
 struct ConnectionExpiryActor {
     connections: Arc<DashMap<ConnectionId, ConnectionHandle>>,
-    stats: Arc<Stats>,
     queue: DelayQueue<ConnectionId>,
     keys: HashMap<ConnectionId, delay_queue::Key>,
 }
@@ -54,10 +53,9 @@ impl ConnectionExpiryActor {
                 Some(expired) = self.queue.next(), if !self.queue.is_empty() => {
                     let id = expired.into_inner();
                     self.keys.remove(&id);
-                    if let Some((_, handle)) = self.connections.remove(&id) {
+                    if let Some(handle) = self.connections.get(&id) {
                         // the connection never resumed, tear down its resources
                         handle.shutdown();
-                        self.stats.connections.fetch_sub(1, Ordering::Relaxed);
                     }
                 }
             }
@@ -104,7 +102,6 @@ impl ServiceConnections {
         tokio::spawn(
             ConnectionExpiryActor {
                 connections: connections.clone(),
-                stats: stats.clone(),
                 queue: DelayQueue::new(),
                 keys: HashMap::new(),
             }
@@ -130,23 +127,42 @@ impl ServiceConnections {
             return Err(Error::UnauthSession);
         }
 
-        let handle = Connection::create(self.globals.clone(), (*session).clone());
-        self.connections.insert(handle.id(), handle.clone());
-        self.stats.connections.fetch_add(1, Ordering::Relaxed);
-        self.stats.connections_total.fetch_add(1, Ordering::Relaxed);
-
-        if let (presence, Some(user_id)) = (hello.presence, session.user_id()) {
+        let presence = if let Some(user_id) = session.user_id() {
             let user = srv.users.get(user_id, Some(user_id)).await?;
-            if !user.is_suspended() {
-                let presence = presence.unwrap_or(Presence {
+            (!user.is_suspended()).then(|| {
+                let presence = hello.presence.unwrap_or(Presence {
                     status: Status::Online,
                     activities: vec![],
                 });
-                srv.presence.set(handle.id(), user_id, presence);
-            }
-        }
+                (user_id, presence)
+            })
+        } else {
+            None
+        };
 
-        Ok(handle)
+        Ok(self.start((*session).clone(), presence))
+    }
+
+    fn start(&self, session: Session, presence: Option<(UserId, Presence)>) -> ConnectionHandle {
+        let (connection, handle) = Connection::new(self.globals.clone(), session);
+        self.connections.insert(handle.id(), handle.clone());
+        self.stats.connections.fetch_add(1, Ordering::Relaxed);
+        self.stats.connections_total.fetch_add(1, Ordering::Relaxed);
+        if let Some((user_id, presence)) = presence {
+            self.globals
+                .services()
+                .presence
+                .set(handle.id(), user_id, presence);
+        }
+        connection.spawn();
+        handle
+    }
+
+    fn unregister(&self, id: ConnectionId) {
+        if self.connections.remove(&id).is_some() {
+            self.stats.connections.fetch_sub(1, Ordering::Relaxed);
+            self.cancel_cleanup(id);
+        }
     }
 
     /// get a snapshot of the connection statistics
