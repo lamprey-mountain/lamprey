@@ -9,7 +9,7 @@ use common::v1::types::redex::{
 };
 use common::v1::types::util::Time;
 use common::v1::types::{
-    BookmarkId, ChangeId, ChannelId, DeployId, MessageSync, RedexId, RepoId, UserId,
+    BookmarkId, ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
 };
 use http::Request;
 use kerosene_core::error::ErrorCode;
@@ -19,10 +19,10 @@ use tokio::sync::broadcast::error::RecvError;
 use tokio::task::yield_now;
 use tokio::time::timeout;
 
-use super::ServiceRedexes;
 use super::eval::EvalStore;
-use super::tests::{BlockingTriggerExecutor, MockEvalStore, test_config};
-use crate::globals::Globals;
+use super::tests::{BlockingTriggerExecutor, DeleteHook, MockEvalStore, test_config};
+use super::{RedexSubscription, ServiceRedexes};
+use crate::globals::{Globals, GlobalsOwned};
 use crate::prelude::*;
 
 pub(super) fn seed_redex_and_valid_deploy(
@@ -725,190 +725,147 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
     .expect("persistence retry must finalize Stopped and clear handle");
 }
 
+async fn setup_cached_active_eval() -> (
+    GlobalsOwned,
+    Arc<ServiceRedexes>,
+    Arc<MockEvalStore>,
+    Redex,
+    Deploy,
+    EvalId,
+) {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let engine = Engine::new(Limits::strict()).unwrap();
+    let srv = Arc::new(ServiceRedexes::new_with_store(
+        owned.handle(),
+        Some(engine),
+        store.clone(),
+    ));
+    let (redex, deploy) = seed_redex_and_valid_deploy(&store, UserId::new());
+    let snapshot = store
+        .snapshots
+        .lock()
+        .unwrap()
+        .get(&(redex.repo_id, deploy.change_id))
+        .unwrap()
+        .clone();
+    srv.load_snapshot(redex.id, deploy.id, deploy.format, snapshot)
+        .await
+        .expect("cache deploy bytecode");
+
+    let started = Arc::new(Notify::new());
+    let exec = Box::new(BlockingTriggerExecutor {
+        redex_id: redex.id,
+        deploy_id: deploy.id,
+        started: Arc::clone(&started),
+        release: Arc::new(Notify::new()),
+        stopped: Arc::new(AtomicBool::new(false)),
+        terminal_on_release: EvalStatus::Exited,
+    });
+    let handle = srv
+        .spawn_loaded(
+            redex.channel_id,
+            redex.id,
+            deploy.id,
+            exec,
+            EvalInput::Extraction,
+        )
+        .await
+        .expect("spawn_loaded succeeds");
+    let eval_id = handle.eval().id;
+
+    timeout(Duration::from_secs(2), async {
+        started.notified().await;
+        while !store
+            .get(eval_id)
+            .is_some_and(|e| matches!(e.status, EvalStatus::Active))
+        {
+            yield_now().await;
+        }
+    })
+    .await
+    .expect("eval reached Active");
+    (owned, srv, store, redex, deploy, eval_id)
+}
+
+async fn wait_stream_closed(sub: &mut RedexSubscription) {
+    timeout(Duration::from_secs(2), async {
+        while !matches!(sub.recv().await, Err(RecvError::Closed)) {}
+    })
+    .await
+    .expect("stream subscriber closes after redex cleanup");
+}
+
 #[tokio::test]
-async fn committed_delete_cleanup_completes_when_caller_future_is_cancelled() {
-    // Case A: delete_deploy(force=true) future dropped while stop awaits Active gate release.
+async fn committed_delete_cleanup_completes_when_caller_aborts_mid_commit() {
+    // Case A: delete_deploy(force=true) caller aborted while paused inside delete_deploy after tombstone.
     {
-        let owned = Globals::new_for_test(test_config());
-        let store = Arc::new(MockEvalStore::default());
-        let active_entered = Arc::new(Notify::new());
-        let active_release = Arc::new(Notify::new());
-        *store.active_post_commit_gate.lock().unwrap() =
-            Some((Arc::clone(&active_entered), Arc::clone(&active_release)));
-
-        let engine = Engine::new(Limits::strict()).unwrap();
-        let srv = Arc::new(ServiceRedexes::new_with_store(
-            owned.handle(),
-            Some(engine),
-            store.clone(),
+        let (_owned, srv, store, redex, deploy, eval_id) = setup_cached_active_eval().await;
+        let (delete_entered, delete_release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        *store.delete_deploy_hook.lock().unwrap() = Some(DeleteHook::Gate(
+            Arc::clone(&delete_entered),
+            Arc::clone(&delete_release),
         ));
-
-        let user_id = UserId::new();
-        let (redex, deploy) = seed_redex_and_valid_deploy(&store, user_id);
-        let snapshot = store
-            .snapshots
-            .lock()
-            .unwrap()
-            .get(&(redex.repo_id, deploy.change_id))
-            .unwrap()
-            .clone();
-        srv.load_snapshot(redex.id, deploy.id, deploy.format, snapshot)
-            .await
-            .expect("cache deploy bytecode");
-
-        let exec = Box::new(BlockingTriggerExecutor {
-            redex_id: redex.id,
-            deploy_id: deploy.id,
-            started: Arc::new(Notify::new()),
-            release: Arc::new(Notify::new()),
-            stopped: Arc::new(AtomicBool::new(false)),
-            terminal_on_release: EvalStatus::Exited,
-        });
-        let handle = srv
-            .spawn_loaded(
-                redex.channel_id,
-                redex.id,
-                deploy.id,
-                exec,
-                EvalInput::Extraction,
-            )
-            .await
-            .expect("spawn_loaded succeeds");
-        let eval_id = handle.eval().id;
-
-        timeout(Duration::from_secs(2), active_entered.notified())
-            .await
-            .expect("Active committed and paused before returning to persistence worker");
 
         let srv_del = Arc::clone(&srv);
         let del_task =
             tokio::spawn(async move { srv_del.delete_deploy(redex.id, deploy.id, true).await });
 
-        // Wait until deploy tombstone has committed, then abort the caller task to simulate HTTP cancellation.
-        timeout(Duration::from_secs(2), async {
-            loop {
-                if store
-                    .get_deploy(redex.id, deploy.id)
-                    .await
-                    .expect("get_deploy")
-                    .is_none()
-                {
-                    break;
-                }
-                yield_now().await;
-            }
-        })
-        .await
-        .expect("deploy tombstone committed");
-        for _ in 0..4 {
-            yield_now().await;
-        }
+        timeout(Duration::from_secs(2), delete_entered.notified())
+            .await
+            .expect("delete_deploy tombstoned row and paused before returning");
+        assert!(
+            store
+                .get_deploy(redex.id, deploy.id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+
         del_task.abort();
         let _ = del_task.await;
-
-        // Release Active gate so the detached post-commit continuation finishes stop + cleanup.
-        active_release.notify_one();
+        delete_release.notify_one();
 
         timeout(Duration::from_secs(2), async {
-            loop {
-                let notified = store
-                    .redex_update_broadcasts
-                    .lock()
-                    .unwrap()
-                    .contains(&redex.id);
-                let stopped = store
+            while !(store
+                .redex_update_broadcasts
+                .lock()
+                .unwrap()
+                .contains(&redex.id)
+                && store
                     .get(eval_id)
-                    .is_some_and(|e| matches!(e.status, EvalStatus::Stopped));
-                if notified && stopped {
-                    break;
-                }
+                    .is_some_and(|e| matches!(e.status, EvalStatus::Stopped))
+                && !srv.handles.contains_key(&eval_id))
+            {
                 yield_now().await;
             }
         })
         .await
-        .expect("detached deploy cleanup must complete even after caller cancellation");
+        .expect("detached deploy delete must finish cleanup after mid-commit caller abort");
         assert_deploy_evicted_from_engine_cache(&srv, redex.id, deploy.id).await;
     }
 
-    // Case B: delete_redex future dropped while stop awaits Active gate release.
+    // Case B: delete_redex caller aborted while paused inside delete_redex after tombstone.
     {
-        let owned = Globals::new_for_test(test_config());
-        let store = Arc::new(MockEvalStore::default());
-        let active_entered = Arc::new(Notify::new());
-        let active_release = Arc::new(Notify::new());
-        *store.active_post_commit_gate.lock().unwrap() =
-            Some((Arc::clone(&active_entered), Arc::clone(&active_release)));
-
-        let engine = Engine::new(Limits::strict()).unwrap();
-        let srv = Arc::new(ServiceRedexes::new_with_store(
-            owned.handle(),
-            Some(engine),
-            store.clone(),
-        ));
-
-        let user_id = UserId::new();
-        let (redex, deploy) = seed_redex_and_valid_deploy(&store, user_id);
+        let (_owned, srv, store, redex, deploy, eval_id) = setup_cached_active_eval().await;
         let mut sub = srv.subscribe_redex(redex.id);
-        let snapshot = store
-            .snapshots
-            .lock()
-            .unwrap()
-            .get(&(redex.repo_id, deploy.change_id))
-            .unwrap()
-            .clone();
-        srv.load_snapshot(redex.id, deploy.id, deploy.format, snapshot)
-            .await
-            .expect("cache deploy bytecode");
-
-        let exec = Box::new(BlockingTriggerExecutor {
-            redex_id: redex.id,
-            deploy_id: deploy.id,
-            started: Arc::new(Notify::new()),
-            release: Arc::new(Notify::new()),
-            stopped: Arc::new(AtomicBool::new(false)),
-            terminal_on_release: EvalStatus::Exited,
-        });
-        let handle = srv
-            .spawn_loaded(
-                redex.channel_id,
-                redex.id,
-                deploy.id,
-                exec,
-                EvalInput::Extraction,
-            )
-            .await
-            .expect("spawn_loaded succeeds");
-        let eval_id = handle.eval().id;
-
-        timeout(Duration::from_secs(2), active_entered.notified())
-            .await
-            .expect("Active committed and paused");
+        let (delete_entered, delete_release) = (Arc::new(Notify::new()), Arc::new(Notify::new()));
+        *store.delete_redex_hook.lock().unwrap() = Some(DeleteHook::Gate(
+            Arc::clone(&delete_entered),
+            Arc::clone(&delete_release),
+        ));
 
         let srv_del = Arc::clone(&srv);
         let del_task = tokio::spawn(async move { srv_del.delete_redex(redex.id).await });
 
-        timeout(Duration::from_secs(2), async {
-            loop {
-                if store
-                    .get_redex(redex.id)
-                    .await
-                    .expect("get_redex")
-                    .is_none()
-                {
-                    break;
-                }
-                yield_now().await;
-            }
-        })
-        .await
-        .expect("redex tombstone committed");
-        for _ in 0..4 {
-            yield_now().await;
-        }
+        timeout(Duration::from_secs(2), delete_entered.notified())
+            .await
+            .expect("delete_redex tombstoned row and paused before returning");
+        assert!(store.get_redex(redex.id).await.unwrap().is_none());
+
         del_task.abort();
         let _ = del_task.await;
-
-        active_release.notify_one();
+        delete_release.notify_one();
 
         timeout(Duration::from_secs(2), async {
             loop {
@@ -920,6 +877,7 @@ async fn committed_delete_cleanup_completes_when_caller_future_is_cancelled() {
                     .is_some_and(|e| matches!(e.status, EvalStatus::Stopped));
                 if saw_delete
                     && stopped
+                    && !srv.handles.contains_key(&eval_id)
                     && !srv.redex_txs.contains_key(&redex.id)
                     && !srv.redex_locks.contains_key(&redex.id)
                 {
@@ -929,19 +887,110 @@ async fn committed_delete_cleanup_completes_when_caller_future_is_cancelled() {
             }
         })
         .await
-        .expect("detached redex cleanup must complete even after caller cancellation");
+        .expect("detached redex delete must finish cleanup after mid-commit caller abort");
 
-        timeout(Duration::from_secs(2), async {
-            loop {
-                match sub.recv().await {
-                    Ok(_) => continue,
-                    Err(RecvError::Closed) => break,
-                    Err(RecvError::Lagged(_)) => continue,
-                }
-            }
-        })
-        .await
-        .expect("stream subscriber closes after detached redex cleanup");
+        wait_stream_closed(&mut sub).await;
         assert_deploy_evicted_from_engine_cache(&srv, redex.id, deploy.id).await;
+    }
+}
+
+#[tokio::test]
+async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
+    // Case A: delete_deploy commits tombstone then returns Err -> reconciles and cleans up.
+    {
+        let (_owned, srv, store, redex, deploy, eval_id) = setup_cached_active_eval().await;
+        *store.delete_deploy_hook.lock().unwrap() = Some(DeleteHook::CommitThenFail);
+        let err = srv
+            .delete_deploy(redex.id, deploy.id, true)
+            .await
+            .expect_err("ambiguous delete_deploy error must propagate");
+        assert!(
+            err.to_string().contains("post-commit delete_deploy"),
+            "{err}"
+        );
+        assert!(
+            store
+                .get_deploy(redex.id, deploy.id)
+                .await
+                .unwrap()
+                .is_none()
+        );
+        assert!(matches!(
+            store.get(eval_id).map(|e| e.status),
+            Some(EvalStatus::Stopped)
+        ));
+        assert!(!srv.handles.contains_key(&eval_id));
+        assert!(
+            store
+                .redex_update_broadcasts
+                .lock()
+                .unwrap()
+                .contains(&redex.id)
+        );
+        assert_deploy_evicted_from_engine_cache(&srv, redex.id, deploy.id).await;
+    }
+
+    // Case B: delete_redex commits tombstone then returns Err -> reconciles and cleans up.
+    {
+        let (_owned, srv, store, redex, deploy, eval_id) = setup_cached_active_eval().await;
+        let mut sub = srv.subscribe_redex(redex.id);
+        *store.delete_redex_hook.lock().unwrap() = Some(DeleteHook::CommitThenFail);
+        let err = srv
+            .delete_redex(redex.id)
+            .await
+            .expect_err("ambiguous delete_redex error must propagate");
+        assert!(
+            err.to_string().contains("post-commit delete_redex"),
+            "{err}"
+        );
+        assert!(store.get_redex(redex.id).await.unwrap().is_none());
+        assert!(matches!(
+            store.get(eval_id).map(|e| e.status),
+            Some(EvalStatus::Stopped)
+        ));
+        assert!(!srv.handles.contains_key(&eval_id));
+        assert!(!srv.redex_txs.contains_key(&redex.id));
+        assert!(!srv.redex_locks.contains_key(&redex.id));
+        assert!(store.room_messages.lock().unwrap().iter().any(|(_, msg)| {
+            matches!(msg, MessageSync::ScriptDelete { redex_id, .. } if *redex_id == redex.id)
+        }));
+        wait_stream_closed(&mut sub).await;
+        assert_deploy_evicted_from_engine_cache(&srv, redex.id, deploy.id).await;
+    }
+
+    // Case C: pre-commit delete error leaves rows live -> no cleanup or stop runs.
+    {
+        let (_owned, srv, store, redex, deploy, eval_id) = setup_cached_active_eval().await;
+        *store.delete_deploy_hook.lock().unwrap() = Some(DeleteHook::FailBeforeCommit);
+        assert!(srv.delete_deploy(redex.id, deploy.id, true).await.is_err());
+        assert!(
+            store
+                .get_deploy(redex.id, deploy.id)
+                .await
+                .unwrap()
+                .is_some()
+        );
+        assert!(matches!(
+            store.get(eval_id).map(|e| e.status),
+            Some(EvalStatus::Active)
+        ));
+        assert!(store.redex_update_broadcasts.lock().unwrap().is_empty());
+
+        *store.delete_redex_hook.lock().unwrap() = Some(DeleteHook::FailBeforeCommit);
+        assert!(srv.delete_redex(redex.id).await.is_err());
+        assert!(store.get_redex(redex.id).await.unwrap().is_some());
+        assert!(matches!(
+            store.get(eval_id).map(|e| e.status),
+            Some(EvalStatus::Active)
+        ));
+        assert!(srv.handles.contains_key(&eval_id));
+        assert!(
+            !store
+                .room_messages
+                .lock()
+                .unwrap()
+                .iter()
+                .any(|(_, msg)| { matches!(msg, MessageSync::ScriptDelete { .. }) })
+        );
     }
 }

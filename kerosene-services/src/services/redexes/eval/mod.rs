@@ -248,6 +248,29 @@ async fn confirm_stop(
     }
 }
 
+pub(super) fn collect_redex_stop_targets(
+    handles: &DashMap<EvalId, ActiveEval>,
+    redex_id: RedexId,
+) -> Vec<StopTarget> {
+    handles
+        .iter()
+        .filter(|entry| entry.value().redex_id == redex_id)
+        .map(|entry| entry.value().to_stop_target(*entry.key()))
+        .collect()
+}
+
+pub(super) fn collect_deploy_stop_targets(
+    handles: &DashMap<EvalId, ActiveEval>,
+    redex_id: RedexId,
+    deploy_id: DeployId,
+) -> Vec<StopTarget> {
+    handles
+        .iter()
+        .filter(|entry| entry.value().redex_id == redex_id && entry.value().deploy_id == deploy_id)
+        .map(|entry| entry.value().to_stop_target(*entry.key()))
+        .collect()
+}
+
 pub(super) async fn stop_targets(store: &dyn EvalStore, targets: Vec<StopTarget>) -> Result<()> {
     if targets.is_empty() {
         return Ok(());
@@ -532,28 +555,6 @@ impl ServiceRedexes {
         };
 
         stop_targets(&*self.store, vec![target]).await
-    }
-
-    pub(super) fn collect_redex_stop_targets(&self, redex_id: RedexId) -> Vec<StopTarget> {
-        self.handles
-            .iter()
-            .filter(|entry| entry.value().redex_id == redex_id)
-            .map(|entry| entry.value().to_stop_target(*entry.key()))
-            .collect()
-    }
-
-    pub(super) fn collect_deploy_stop_targets(
-        &self,
-        redex_id: RedexId,
-        deploy_id: DeployId,
-    ) -> Vec<StopTarget> {
-        self.handles
-            .iter()
-            .filter(|entry| {
-                entry.value().redex_id == redex_id && entry.value().deploy_id == deploy_id
-            })
-            .map(|entry| entry.value().to_stop_target(*entry.key()))
-            .collect()
     }
 
     /// build an immutable snapshot strictly from a frozen repo change
