@@ -1,11 +1,12 @@
 import { debounce } from "@solid-primitives/scheduled";
-import type { RepoFile } from "sdk";
+import type { ChangeFile, DocumentContent, RepoFile } from "sdk";
 import {
 	createEffect,
 	createMemo,
 	createSignal,
 	type JSX,
 	Match,
+	on,
 	onCleanup,
 	Show,
 	Switch,
@@ -21,7 +22,7 @@ import { DeployInputsPane } from "./DeployInputsPane";
 import { EvalsPane, LogsPane } from "./EvalsLogsPane";
 import { FileTree } from "./FileTree";
 import { HistoryPane } from "./HistoryPane";
-import { LazyCodeEditor } from "./LazyEditor";
+import { LazyCodeEditor, LazyReadOnlyCodeViewer } from "./LazyEditor";
 import { useHttpUrl } from "./useHttpUrl";
 
 export {
@@ -70,13 +71,38 @@ export const ScriptCode = (props: {
 		return id ? api.repos.bookmarks.get(id) : undefined;
 	};
 
-	const files = createMemo<RepoFile[]>(() => {
+	const isHistory = () => s.isViewingHistory();
+
+	const liveFiles = createMemo<RepoFile[]>(() => {
 		const id = bookmarkId();
 		return id ? (api.repos.files.get(id) ?? []) : [];
 	});
 
-	const file = createMemo<RepoFile | undefined>(() => {
-		const list = files();
+	const historyFile = createMemo<ChangeFile | undefined>(() => {
+		if (!isHistory()) return undefined;
+		const detail = s.historyChange();
+		if (!detail || detail.files.length === 0) return undefined;
+		const data = props.pane.data;
+		const paneFileId = data.type === "script_code" ? data.file_id : undefined;
+		const targetId = s.activeFileId() ?? paneFileId ?? detail.entrypoint_id;
+		if (targetId) {
+			const exact = detail.files.find(
+				(f) => f.id === targetId && f.content.type !== "Directory",
+			);
+			if (exact) return exact;
+		}
+		if (detail.entrypoint_id) {
+			const entry = detail.files.find(
+				(f) => f.id === detail.entrypoint_id && f.content.type !== "Directory",
+			);
+			if (entry) return entry;
+		}
+		return detail.files.find((f) => f.content.type !== "Directory");
+	});
+
+	const liveFile = createMemo<RepoFile | undefined>(() => {
+		if (isHistory()) return undefined;
+		const list = liveFiles();
 		if (list.length === 0) return undefined;
 		const data = props.pane.data;
 		const paneFileId =
@@ -93,44 +119,75 @@ export const ScriptCode = (props: {
 		return list.find((f) => f.content.type !== "Directory") ?? list[0];
 	});
 
-	const isReadOnly = () => bookmark()?.state !== "Active";
-	const [flushing, setFlushing] = createSignal(false);
+	const file = () => (isHistory() ? historyFile() : liveFile());
+	const isReadOnly = () =>
+		isHistory() || !s.canEdit() || bookmark()?.state !== "Active";
+
+	const [historyText, setHistoryText] = createSignal<string | null>(null);
+	const [loadingHistoryText, setLoadingHistoryText] = createSignal(false);
+
+	const extractText = (content: DocumentContent): string => {
+		if (content.type === "Plain") return content.content;
+		return JSON.stringify(content.components, null, 2);
+	};
+
+	let histContentSeq = 0;
+	createEffect(
+		on(
+			() => ({
+				hist: isHistory(),
+				repoId: script()?.repo_id,
+				changeId: s.selectedHistoryChangeId(),
+				f: historyFile(),
+			}),
+			async ({ hist, repoId, changeId, f }) => {
+				const seq = ++histContentSeq;
+				setHistoryText(null);
+				if (
+					!hist ||
+					!repoId ||
+					!changeId ||
+					!f ||
+					f.content.type !== "Document"
+				) {
+					setLoadingHistoryText(false);
+					return;
+				}
+				setLoadingHistoryText(true);
+				try {
+					const raw = await api.repos.getChangeFileContent(
+						repoId,
+						changeId,
+						f.id,
+					);
+					if (seq !== histContentSeq || !raw) return;
+					setHistoryText(extractText(raw));
+				} finally {
+					if (seq === histContentSeq) setLoadingHistoryText(false);
+				}
+			},
+		),
+	);
 
 	const handleFlush = async () => {
 		const scr = script();
 		const bmId = bookmarkId();
 		if (!scr || !bmId || isReadOnly()) return;
-		setFlushing(true);
 		try {
 			await api.repos.flushBookmark(scr.repo_id, bmId, {});
 		} catch (err) {
-			console.error("Failed to flush bookmark:", err);
-		} finally {
-			setFlushing(false);
+			console.error("Failed to commit bookmark:", err);
 		}
 	};
 
 	createEffect(() => {
-		const currentFile = file();
-		const ro = isReadOnly();
 		props.setHeaderExtra(
 			<div class="code-pane-header-extra">
-				<Show when={currentFile}>
+				<Show when={file()}>
 					{(f) => <span class="code-file-name">{f().name}</span>}
 				</Show>
-				<Show
-					when={!ro}
-					fallback={<span class="bookmark-state-badge">Read-only</span>}
-				>
-					<button
-						type="button"
-						class="pane-header-save button small"
-						onClick={handleFlush}
-						disabled={flushing()}
-						title="Flush changes (Ctrl+S)"
-					>
-						{flushing() ? "Flushing..." : "Flush"}
-					</button>
+				<Show when={!isHistory() && isReadOnly()}>
+					<span class="bookmark-state-badge">Read-only</span>
 				</Show>
 			</div>,
 		);
@@ -140,8 +197,8 @@ export const ScriptCode = (props: {
 		props.setHeaderExtra(null);
 	});
 
-	const documentId = () => {
-		const f = file();
+	const liveDocumentId = () => {
+		const f = liveFile();
 		return f?.content.type === "Document" ? f.content.document_id : undefined;
 	};
 
@@ -156,19 +213,54 @@ export const ScriptCode = (props: {
 				<Switch
 					fallback={
 						<div class="script-code-empty dim">
-							Select a file from the file tree to edit.
+							{isHistory()
+								? s.historyLoading() || loadingHistoryText()
+									? "Loading revision snapshot…"
+									: "No viewable file in this revision."
+								: "Select a file from the file tree to edit."}
 						</div>
 					}
 				>
-					<Match when={documentId()}>
+					<Match
+						when={isHistory() && historyFile()?.content.type === "Document"}
+					>
+						<Show
+							when={!s.historyLoading() && !loadingHistoryText()}
+							fallback={
+								<div class="script-code-empty dim">
+									Loading revision snapshot…
+								</div>
+							}
+						>
+							<Show
+								when={historyText() !== null}
+								fallback={
+									<div class="script-code-empty dim">
+										Failed to load revision content.
+									</div>
+								}
+							>
+								<LazyReadOnlyCodeViewer
+									content={historyText() ?? ""}
+									fileName={historyFile()?.name}
+								/>
+							</Show>
+						</Show>
+					</Match>
+					<Match when={liveDocumentId()}>
 						{(docId) => (
 							<Show when={docId()} keyed>
 								{(id) => (
 									<LazyCodeEditor
 										documentId={id}
 										readOnly={isReadOnly()}
-										fileName={file()?.name}
+										fileName={liveFile()?.name}
 										onFlush={handleFlush}
+										onDeploy={
+											s.canDeploy() && !isHistory()
+												? () => void s.deployActive({ reloadPreviews: true })
+												: undefined
+										}
 									/>
 								)}
 							</Show>
@@ -279,23 +371,40 @@ export const ScriptPreview = (props: {
 	});
 	const openTooltip = createTooltip({ tip: () => "Open in new tab" });
 
-	const copyUrl = () => {
+	const copyUrl = async () => {
 		const url = previewUrl();
 		if (!url) return;
-		navigator.clipboard.writeText(url);
+		try {
+			await navigator.clipboard.writeText(url);
+		} catch (err) {
+			console.error("Failed to copy preview URL:", err);
+			return;
+		}
+		if (url !== previewUrl()) return;
 		setCopied(true);
 		clearCopied();
 	};
 
 	const reload = () => {
 		startLoading();
-		reloadIcon.getAnimations().forEach((animation) => animation.cancel());
-		reloadIcon.animate(
+		reloadIcon?.getAnimations().forEach((animation) => animation.cancel());
+		reloadIcon?.animate(
 			[{ transform: "rotate(0deg)" }, { transform: "rotate(-360deg)" }],
 			{ duration: 400, easing: "cubic-bezier(.23,.47,.39,1.1)" },
 		);
 		setReloadKey((key) => key + 1);
 	};
+
+	const s = useScript();
+	createEffect(
+		on(
+			() => s.previewReloadSeq(),
+			(seq, prev) => {
+				if (prev === undefined || seq === prev) return;
+				if (previewUrl()) reload();
+			},
+		),
+	);
 
 	const openInNewTab = () => {
 		const url = previewUrl();
@@ -391,10 +500,6 @@ export const ScriptPreview = (props: {
 							sandbox="allow-scripts allow-forms allow-same-origin allow-popups"
 							onLoad={stopLoading}
 							onError={stopLoading}
-							ref={(el) => {
-								el.addEventListener("load", stopLoading);
-								el.addEventListener("error", stopLoading);
-							}}
 						/>
 					</Show>
 				)}

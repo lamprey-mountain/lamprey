@@ -332,7 +332,6 @@
 .script-code-container {
 	display: flex;
 	flex-direction: column;
-	/* height: 100%; */
 	overflow-y: auto;
 	flex: 1;
 	min-height: 0;
@@ -356,11 +355,13 @@
 	display: flex;
 	align-items: center;
 	gap: 8px;
+	min-width: 0;
 
 	.code-file-name {
-		font-size: 0.82rem;
+		font-size: 0.8rem;
 		color: $fg-300;
-		font-family: monospace;
+		font-family: var(--font-mono, monospace);
+		@include truncate;
 	}
 }
 
@@ -391,7 +392,7 @@
 .preview-error {
 	padding: 16px;
 	color: $color-red;
-	font-family: monospace;
+	font-family: var(--font-mono, monospace);
 }
 
 .preview-controls {
@@ -412,11 +413,11 @@
 .preview-url-input {
 	flex: 1;
 	min-width: 0;
-	height: 24px;
+	height: 22px;
 	padding: 2px 24px 2px 6px;
 	background-color: $bg-300;
 	border: none;
-	border-radius: 4px;
+	border-radius: 2px;
 	color: $fg-300;
 	font-size: 0.75rem;
 
@@ -446,15 +447,15 @@
 	overflow: hidden;
 	background-color: $bg-300;
 	border: 1px solid $sep-400;
-	border-radius: 4px;
+	border-radius: 2px;
 }
 
 .preview-icon-button {
 	display: flex;
 	align-items: center;
 	justify-content: center;
-	width: 24px;
-	height: 24px;
+	width: 22px;
+	height: 22px;
 	background-color: transparent;
 	border: none;
 	color: $fg-400;
@@ -492,8 +493,8 @@
 	}
 
 	.icon2 {
-		width: 14px;
-		height: 14px;
+		width: 13px;
+		height: 13px;
 	}
 }
 
