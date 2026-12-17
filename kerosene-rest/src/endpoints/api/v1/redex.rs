@@ -276,14 +276,14 @@ pub async fn trigger(
     let body = req.inner();
     let (redex, _) = load_and_authorize_redex(&req, body.redex_id, None).await?;
 
-    let run = req
+    let eval = req
         .services()
         .redexes
-        .trigger(redex.id, user.id, body.run.clone())
+        .trigger(redex.id, user.id, body.eval.clone())
         .await
         .map_err(map_doc_err)?;
 
-    Ok(build_trigger_response(body.run.run_async, run))
+    Ok(build_trigger_response(body.eval.run_async, eval))
 }
 
 #[handler(routes::redex_eval_list)]
@@ -514,13 +514,13 @@ export_routes!(
     eval_log,
 );
 
-fn build_trigger_response(run_async: bool, run: Eval) -> routes::redex_trigger::Response {
+fn build_trigger_response(run_async: bool, eval: Eval) -> routes::redex_trigger::Response {
     let status = if run_async {
         StatusCode::ACCEPTED
     } else {
         StatusCode::OK
     };
-    routes::redex_trigger::Response { status, run }
+    routes::redex_trigger::Response { status, eval }
 }
 
 #[cfg(test)]
@@ -567,8 +567,11 @@ mod tests {
             .await
             .expect("200 OK blocking trigger response decodes cleanly");
         assert_eq!(blocking_decoded.status, StatusCode::OK);
-        assert_eq!(blocking_decoded.run.id, blocking_eval.id);
-        assert_eq!(blocking_decoded.run.outcome(), Some(EvalOutcome::Succeeded));
+        assert_eq!(blocking_decoded.eval.id, blocking_eval.id);
+        assert_eq!(
+            blocking_decoded.eval.outcome(),
+            Some(EvalOutcome::Succeeded)
+        );
 
         let async_eval = sample_eval(None);
         let async_encoded = build_trigger_response(true, async_eval.clone()).encode();
@@ -577,9 +580,9 @@ mod tests {
             .await
             .expect("202 ACCEPTED async trigger response decodes cleanly");
         assert_eq!(async_decoded.status, StatusCode::ACCEPTED);
-        assert_eq!(async_decoded.run.id, async_eval.id);
-        assert!(async_decoded.run.started_at.is_none());
-        assert!(async_decoded.run.result.is_none());
+        assert_eq!(async_decoded.eval.id, async_eval.id);
+        assert!(async_decoded.eval.started_at.is_none());
+        assert!(async_decoded.eval.result.is_none());
     }
 
     #[tokio::test]
