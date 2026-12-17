@@ -139,10 +139,10 @@ impl<'a> ParseContext<'a> {
                 if !trimmed.is_empty() {
                     self.builder
                         .token(NodeKind::Text(TextKind::Text).into(), trimmed);
-                    if trimmed.len() != content.len() {
-                        self.builder
-                            .token(NodeKind::Text(TextKind::Padding).into(), "\n");
-                    }
+                }
+                if trimmed.len() != content.len() {
+                    self.builder
+                        .token(NodeKind::Text(TextKind::Padding).into(), "\n");
                 }
 
                 if let Some(tok) = self.tokenizer.peek() {

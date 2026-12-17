@@ -41,3 +41,11 @@ fn test_quotes() {
         "<blockquote><p>quote</p><p>line 2</p></blockquote><br /><blockquote><p>another quote</p></blockquote>"
     );
 }
+
+#[test]
+fn blank_code_line_preserves_following_markup() {
+    let source = "```\n\n```\n*x*";
+    let doc = Parser::new().parse(source);
+    assert_eq!(doc.to_markdown(), source);
+    assert!(doc.to_html().ends_with("<p><em>x</em></p>"));
+}
