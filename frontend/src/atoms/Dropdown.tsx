@@ -106,6 +106,7 @@ export function createDropdown<T>(props: {
 	placement?: Placement;
 	tabNavigatesOptions?: boolean;
 	fitContent?: boolean;
+	anchorEl?: () => HTMLElement | undefined;
 }) {
 	const [shown, setShown] = createSignal(false);
 	const [inputEl, setInputEl] = createSignal<HTMLInputElement>();
@@ -114,7 +115,8 @@ export function createDropdown<T>(props: {
 	const [selected, setSelected] = createSignal<T | null>(
 		props.selected ?? null,
 	);
-	const position = useFloating(containerEl, dropdownEl, {
+	const anchor = () => props.anchorEl?.() ?? containerEl();
+	const position = useFloating(anchor, dropdownEl, {
 		whileElementsMounted: autoUpdate,
 		middleware: [
 			offset({ mainAxis: -1 }),
@@ -246,7 +248,18 @@ export function createDropdown<T>(props: {
 	const listboxId = createUniqueId();
 	const optionId = (item: DropdownItem<T>) => `${listboxId}-opt-${item.label}`;
 
+	const toggle = () => {
+		if (shown()) {
+			setShown(false);
+		} else {
+			inputEl()?.focus();
+			setShown(true);
+			selector.setFilter("");
+		}
+	};
+
 	return {
+		toggle,
 		setSelected(t: T) {
 			setSelected(() => t);
 		},
@@ -318,15 +331,7 @@ export function createDropdown<T>(props: {
 						onMouseDown={(e) => {
 							e.preventDefault();
 						}}
-						onClick={() => {
-							if (shown()) {
-								setShown(false);
-							} else {
-								inputEl()?.focus();
-								setShown(true);
-								selector.setFilter("");
-							}
-						}}
+						onClick={toggle}
 					>
 						<ChevronDown />
 					</div>
@@ -342,12 +347,12 @@ export function createDropdown<T>(props: {
 									translate: `${position.x}px ${position.y}px`,
 									...(props.fitContent
 										? {
-												"min-width": `${containerEl()?.offsetWidth || 0}px`,
+												"min-width": `${anchor()?.offsetWidth || 0}px`,
 												width: "max-content",
 												"max-width": "min(320px, 90vw)",
 											}
 										: {
-												width: `${containerEl()?.offsetWidth || 0}px`,
+												width: `${anchor()?.offsetWidth || 0}px`,
 											}),
 								}}
 							>
@@ -603,6 +608,7 @@ export type DropdownProps<T> = {
 	enableWheel?: boolean; // FIXME: this causes a lot of issues and accidental retriggerings
 	placement?: Placement;
 	fitContent?: boolean;
+	anchorEl?: () => HTMLElement | undefined;
 };
 
 // TODO: typescript, onSelect should be T instead of T | null if required is true
@@ -620,6 +626,7 @@ export function Dropdown<T>(props: VoidProps<DropdownProps<T>>) {
 		enableWheel: props.enableWheel,
 		placement: props.placement,
 		fitContent: props.fitContent,
+		anchorEl: props.anchorEl,
 	});
 
 	return <dropdown.View style={props.style} />;
