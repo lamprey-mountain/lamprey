@@ -532,6 +532,7 @@ const ChannelSidebar = (props: { channel: Channel }) => {
 	const showMembers = () =>
 		props.channel.type !== "Voice" &&
 		props.channel.type !== "Broadcast" &&
+		props.channel.type !== "Scripts" &&
 		flags.has("channel_member_list") &&
 		ctx.preferences().frontend.showMembers !== false;
 	const showPinned = () => ch.pinned_view ?? false;
