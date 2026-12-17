@@ -1350,7 +1350,7 @@ async fn broadcast_to_dispatch(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use common::v1::types::redex::{Eval, EvalInputSummary, EvalStatus, Redex, RedexFormat};
+    use common::v1::types::redex::{Eval, EvalInputSummary, Redex, RedexFormat};
     use common::v1::types::{BookmarkId, DeployId, EvalId, RedexId, RepoId};
 
     fn sample_redex() -> Redex {
@@ -1371,13 +1371,14 @@ mod tests {
     }
 
     fn sample_eval(redex_id: RedexId) -> Eval {
+        let now = Time::now_utc();
         Eval {
             id: EvalId::new(),
             redex_id,
             deploy_id: DeployId::new(),
-            created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Active,
+            created_at: now,
+            started_at: Some(now),
+            result: None,
             input: EvalInputSummary::Extraction,
         }
     }

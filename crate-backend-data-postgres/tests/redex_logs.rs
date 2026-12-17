@@ -2,8 +2,8 @@ use std::collections::HashMap;
 use std::env;
 
 use common::v1::types::redex::{
-    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalLogSource, EvalStatus,
-    RedexFormat, RedexMetadata, RedexStatus,
+    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalLogSource, RedexFormat,
+    RedexMetadata, RedexStatus,
 };
 use common::v1::types::repo::{RepoKind, RepoOwner};
 use common::v1::types::util::Time;
@@ -129,8 +129,8 @@ impl PgFixture {
             redex_id,
             deploy_id,
             created_at: now,
-            stopped_at: None,
-            status: EvalStatus::Active,
+            started_at: Some(now),
+            result: None,
             input: EvalInputSummary::Extraction,
         };
         tx.script_run_create(&eval)

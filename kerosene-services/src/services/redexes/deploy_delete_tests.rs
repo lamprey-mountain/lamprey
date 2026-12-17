@@ -4,7 +4,7 @@ use std::time::Duration;
 
 use bytes::Bytes;
 use common::v1::types::redex::{
-    Deploy, EvalCreateManual, EvalInput, EvalStatus, Redex, RedexFormat, RedexHandler,
+    Deploy, EvalCreateManual, EvalInput, EvalOutcome, Redex, RedexFormat, RedexHandler,
     RedexHandlerType, RedexMetadata, RedexStatus,
 };
 use common::v1::types::util::Time;
@@ -120,7 +120,7 @@ async fn deploy_delete_force_true_stops_running_eval_and_matches_get_and_list() 
         started: Arc::clone(&started),
         release: Arc::new(Notify::new()),
         stopped: Arc::new(AtomicBool::new(false)),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
 
     let srv_trigger = Arc::clone(&srv);
@@ -163,22 +163,21 @@ async fn deploy_delete_force_true_stops_running_eval_and_matches_get_and_list() 
         .expect("join")
         .expect("blocking trigger returns terminal Stopped eval");
 
-    assert!(matches!(blocking_eval.status, EvalStatus::Stopped));
-    assert!(blocking_eval.stopped_at.is_some());
+    assert_eq!(blocking_eval.outcome(), Some(EvalOutcome::Killed));
 
     let got_eval = store
         .get_eval(blocking_eval.id)
         .await
         .expect("get_eval")
         .expect("eval row exists");
-    assert!(matches!(got_eval.status, EvalStatus::Stopped));
-    assert_eq!(got_eval.stopped_at, blocking_eval.stopped_at);
+    assert_eq!(got_eval.outcome(), Some(EvalOutcome::Killed));
+    assert_eq!(got_eval.result, blocking_eval.result);
 
     let listed = store.list_evals(redex.id);
     assert_eq!(listed.len(), 1);
     assert_eq!(listed[0].id, blocking_eval.id);
-    assert!(matches!(listed[0].status, EvalStatus::Stopped));
-    assert_eq!(listed[0].stopped_at, blocking_eval.stopped_at);
+    assert_eq!(listed[0].outcome(), Some(EvalOutcome::Killed));
+    assert_eq!(listed[0].result, blocking_eval.result);
 
     let post_delete_trigger = srv
         .trigger(
@@ -219,7 +218,7 @@ async fn deploy_delete_force_false_lets_running_eval_finish_cleanly_while_reject
         started: Arc::clone(&started),
         release: Arc::clone(&release),
         stopped: Arc::new(AtomicBool::new(false)),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
 
     let srv_trigger = Arc::clone(&srv);
@@ -303,21 +302,20 @@ async fn deploy_delete_force_false_lets_running_eval_finish_cleanly_while_reject
         .expect("blocking caller receives Exited eval");
 
     assert_eq!(blocking_eval.id, running_eval_id);
-    assert!(matches!(blocking_eval.status, EvalStatus::Exited));
-    assert!(blocking_eval.stopped_at.is_some());
+    assert_eq!(blocking_eval.outcome(), Some(EvalOutcome::Succeeded));
 
     let got_eval = store
         .get_eval(running_eval_id)
         .await
         .expect("get_eval")
         .expect("persisted row");
-    assert!(matches!(got_eval.status, EvalStatus::Exited));
-    assert_eq!(got_eval.stopped_at, blocking_eval.stopped_at);
+    assert_eq!(got_eval.outcome(), Some(EvalOutcome::Succeeded));
+    assert_eq!(got_eval.result, blocking_eval.result);
 
     let listed = store.list_evals(redex.id);
     assert_eq!(listed.len(), 1);
-    assert!(matches!(listed[0].status, EvalStatus::Exited));
-    assert_eq!(listed[0].stopped_at, blocking_eval.stopped_at);
+    assert_eq!(listed[0].outcome(), Some(EvalOutcome::Succeeded));
+    assert_eq!(listed[0].result, blocking_eval.result);
 }
 
 #[tokio::test]
@@ -511,7 +509,7 @@ async fn delete_deploy_runs_post_commit_cleanup_when_force_stop_fails() {
         started: Arc::clone(&started),
         release: Arc::new(Notify::new()),
         stopped: Arc::new(AtomicBool::new(false)),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
 
     let handle = srv
@@ -532,7 +530,8 @@ async fn delete_deploy_runs_post_commit_cleanup_when_force_stop_fails() {
     timeout(Duration::from_secs(2), async {
         loop {
             if let Some(row) = store.get(eval_id)
-                && matches!(row.status, EvalStatus::Active)
+                && row.started_at.is_some()
+                && !row.is_terminal()
             {
                 break;
             }
@@ -550,8 +549,8 @@ async fn delete_deploy_runs_post_commit_cleanup_when_force_stop_fails() {
         .await
         .expect_err("delete_deploy must still propagate the stop error to the caller");
     assert!(
-        err.to_string().contains("Stopped"),
-        "expected Stopped persistence error, got {err}"
+        err.to_string().contains("Killed"),
+        "expected Killed persistence error, got {err}"
     );
 
     // Post-commit cleanup must have run despite the stop error.
@@ -577,7 +576,7 @@ async fn delete_deploy_runs_post_commit_cleanup_when_force_stop_fails() {
     timeout(Duration::from_secs(2), async {
         loop {
             if let Some(row) = store.get(eval_id)
-                && matches!(row.status, EvalStatus::Stopped)
+                && row.outcome() == Some(EvalOutcome::Killed)
                 && !srv.handles.contains_key(&eval_id)
             {
                 break;
@@ -622,7 +621,7 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
         started: Arc::clone(&started),
         release: Arc::new(Notify::new()),
         stopped: Arc::new(AtomicBool::new(false)),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
 
     let handle = srv
@@ -643,7 +642,8 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
     timeout(Duration::from_secs(2), async {
         loop {
             if let Some(row) = store.get(eval_id)
-                && matches!(row.status, EvalStatus::Active)
+                && row.started_at.is_some()
+                && !row.is_terminal()
             {
                 break;
             }
@@ -660,8 +660,8 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
         .await
         .expect_err("delete_redex must still propagate the stop error to the caller");
     assert!(
-        err.to_string().contains("Stopped"),
-        "expected Stopped persistence error, got {err}"
+        err.to_string().contains("Killed"),
+        "expected Killed persistence error, got {err}"
     );
 
     // Tombstone, stream/lock cleanup, engine cache unload, and ScriptDelete room broadcast must all complete.
@@ -713,7 +713,7 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
     timeout(Duration::from_secs(2), async {
         loop {
             if let Some(row) = store.get(eval_id)
-                && matches!(row.status, EvalStatus::Stopped)
+                && row.outcome() == Some(EvalOutcome::Killed)
                 && !srv.handles.contains_key(&eval_id)
             {
                 break;
@@ -760,7 +760,7 @@ async fn setup_cached_active_eval() -> (
         started: Arc::clone(&started),
         release: Arc::new(Notify::new()),
         stopped: Arc::new(AtomicBool::new(false)),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
     let handle = srv
         .spawn_loaded(
@@ -778,7 +778,7 @@ async fn setup_cached_active_eval() -> (
         started.notified().await;
         while !store
             .get(eval_id)
-            .is_some_and(|e| matches!(e.status, EvalStatus::Active))
+            .is_some_and(|e| e.started_at.is_some() && !e.is_terminal())
         {
             yield_now().await;
         }
@@ -834,7 +834,7 @@ async fn committed_delete_cleanup_completes_when_caller_aborts_mid_commit() {
                 .contains(&redex.id)
                 && store
                     .get(eval_id)
-                    .is_some_and(|e| matches!(e.status, EvalStatus::Stopped))
+                    .is_some_and(|e| e.outcome() == Some(EvalOutcome::Killed))
                 && !srv.handles.contains_key(&eval_id))
             {
                 yield_now().await;
@@ -874,7 +874,7 @@ async fn committed_delete_cleanup_completes_when_caller_aborts_mid_commit() {
                 });
                 let stopped = store
                     .get(eval_id)
-                    .is_some_and(|e| matches!(e.status, EvalStatus::Stopped));
+                    .is_some_and(|e| e.outcome() == Some(EvalOutcome::Killed));
                 if saw_delete
                     && stopped
                     && !srv.handles.contains_key(&eval_id)
@@ -916,8 +916,8 @@ async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
                 .is_none()
         );
         assert!(matches!(
-            store.get(eval_id).map(|e| e.status),
-            Some(EvalStatus::Stopped)
+            store.get(eval_id).and_then(|e| e.outcome()),
+            Some(EvalOutcome::Killed)
         ));
         assert!(!srv.handles.contains_key(&eval_id));
         assert!(
@@ -945,8 +945,8 @@ async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
         );
         assert!(store.get_redex(redex.id).await.unwrap().is_none());
         assert!(matches!(
-            store.get(eval_id).map(|e| e.status),
-            Some(EvalStatus::Stopped)
+            store.get(eval_id).and_then(|e| e.outcome()),
+            Some(EvalOutcome::Killed)
         ));
         assert!(!srv.handles.contains_key(&eval_id));
         assert!(!srv.redex_txs.contains_key(&redex.id));
@@ -971,8 +971,10 @@ async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
                 .is_some()
         );
         assert!(matches!(
-            store.get(eval_id).map(|e| e.status),
-            Some(EvalStatus::Active)
+            store
+                .get(eval_id)
+                .map(|e| (e.started_at.is_some(), e.result)),
+            Some((true, None))
         ));
         assert!(store.redex_update_broadcasts.lock().unwrap().is_empty());
 
@@ -980,8 +982,10 @@ async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
         assert!(srv.delete_redex(redex.id).await.is_err());
         assert!(store.get_redex(redex.id).await.unwrap().is_some());
         assert!(matches!(
-            store.get(eval_id).map(|e| e.status),
-            Some(EvalStatus::Active)
+            store
+                .get(eval_id)
+                .map(|e| (e.started_at.is_some(), e.result)),
+            Some((true, None))
         ));
         assert!(srv.handles.contains_key(&eval_id));
         assert!(

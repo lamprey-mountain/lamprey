@@ -527,7 +527,9 @@ fn build_trigger_response(run_async: bool, run: Eval) -> routes::redex_trigger::
 mod tests {
     use common::util::body::Body;
     use common::util::routes::{Request as RouteRequest, Response as RouteResponse};
-    use common::v1::types::redex::{DeployDeleteQuery, Eval, EvalInputSummary, EvalStatus};
+    use common::v1::types::redex::{
+        DeployDeleteQuery, Eval, EvalInputSummary, EvalOutcome, EvalResult,
+    };
     use common::v1::types::util::Time;
     use common::v1::types::{DeployId, EvalId, RedexId, UserId};
     use http::Request;
@@ -535,15 +537,20 @@ mod tests {
 
     use super::{build_trigger_response, routes};
 
-    fn sample_eval(status: EvalStatus) -> Eval {
-        let stopped_at = status.is_terminal().then(Time::now_utc);
+    fn sample_eval(outcome: Option<EvalOutcome>) -> Eval {
+        let now = Time::now_utc();
+        let started_at = outcome.map(|_| now);
+        let result = outcome.map(|outcome| EvalResult {
+            ended_at: now,
+            outcome,
+        });
         Eval {
             id: EvalId::new(),
             redex_id: RedexId::new(),
             deploy_id: DeployId::new(),
-            created_at: Time::now_utc(),
-            stopped_at,
-            status,
+            created_at: now,
+            started_at,
+            result,
             input: EvalInputSummary::Manual {
                 id: "job".to_string(),
                 user_id: UserId::new(),
@@ -553,7 +560,7 @@ mod tests {
 
     #[tokio::test]
     async fn trigger_response_encodes_200_for_blocking_and_202_for_async() {
-        let blocking_eval = sample_eval(EvalStatus::Exited);
+        let blocking_eval = sample_eval(Some(EvalOutcome::Succeeded));
         let blocking_encoded = build_trigger_response(false, blocking_eval.clone()).encode();
         assert_eq!(blocking_encoded.status(), StatusCode::OK);
         let blocking_decoded = routes::redex_trigger::Response::extract(blocking_encoded)
@@ -561,9 +568,9 @@ mod tests {
             .expect("200 OK blocking trigger response decodes cleanly");
         assert_eq!(blocking_decoded.status, StatusCode::OK);
         assert_eq!(blocking_decoded.run.id, blocking_eval.id);
-        assert!(matches!(blocking_decoded.run.status, EvalStatus::Exited));
+        assert_eq!(blocking_decoded.run.outcome(), Some(EvalOutcome::Succeeded));
 
-        let async_eval = sample_eval(EvalStatus::Creating);
+        let async_eval = sample_eval(None);
         let async_encoded = build_trigger_response(true, async_eval.clone()).encode();
         assert_eq!(async_encoded.status(), StatusCode::ACCEPTED);
         let async_decoded = routes::redex_trigger::Response::extract(async_encoded)
@@ -571,7 +578,8 @@ mod tests {
             .expect("202 ACCEPTED async trigger response decodes cleanly");
         assert_eq!(async_decoded.status, StatusCode::ACCEPTED);
         assert_eq!(async_decoded.run.id, async_eval.id);
-        assert!(matches!(async_decoded.run.status, EvalStatus::Creating));
+        assert!(async_decoded.run.started_at.is_none());
+        assert!(async_decoded.run.result.is_none());
     }
 
     #[tokio::test]

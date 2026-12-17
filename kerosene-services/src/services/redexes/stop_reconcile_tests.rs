@@ -3,7 +3,7 @@ use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use common::v1::types::redex::{Eval, EvalCreateManual, EvalInput, EvalStatus, RedexMetadata};
+use common::v1::types::redex::{Eval, EvalCreateManual, EvalInput, EvalOutcome, RedexMetadata};
 use common::v1::types::util::Time;
 use common::v1::types::{ChannelId, DeployId, EvalId, MessageSync, RedexId, UserId};
 use futures::FutureExt;
@@ -24,7 +24,7 @@ use crate::globals::Globals;
 struct PollBarrierHandle {
     eval: Arc<Eval>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
-    term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+    term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
     exited_fetched: Arc<Notify>,
     exited_release: Arc<Notify>,
     stop_called: Arc<Notify>,
@@ -45,7 +45,7 @@ impl ExecutionHandle for PollBarrierHandle {
             RecvError::Lagged(skipped) => ScriptError::BroadcastLagged(skipped),
             RecvError::Closed => ScriptError::BroadcastRecv(e.to_string()),
         })?;
-        if matches!(&*ev, ExecutionEvent::Status(EvalStatus::Exited)) {
+        if matches!(&*ev, ExecutionEvent::Finished(EvalOutcome::Succeeded)) {
             self.exited_fetched.notify_one();
             self.exited_release.notified().await;
         }
@@ -59,7 +59,7 @@ impl ExecutionHandle for PollBarrierHandle {
         })
     }
 
-    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+    async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.term_recv
             .clone()
             .await
@@ -100,14 +100,14 @@ impl Executor for PollBarrierExitedExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
 
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
-        let _ = term_tx.send(EvalStatus::Exited);
+        let _ = tx.send(Arc::new(ExecutionEvent::Started));
+        let _ = tx.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)));
+        let _ = term_tx.send(EvalOutcome::Succeeded);
         drop(tx);
 
         Ok(Box::new(PollBarrierHandle {
@@ -126,7 +126,7 @@ struct StuckWorkerExecutor {
     deploy_id: DeployId,
     started: Arc<Notify>,
     release: Arc<Notify>,
-    terminal_on_release: EvalStatus,
+    terminal_on_release: EvalOutcome,
 }
 
 #[async_trait]
@@ -143,19 +143,19 @@ impl Executor for StuckWorkerExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
         let started = Arc::clone(&self.started);
         let release = Arc::clone(&self.release);
-        let terminal = self.terminal_on_release.clone();
+        let terminal = self.terminal_on_release;
 
         tokio::spawn(async move {
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = tx.send(Arc::new(ExecutionEvent::Started));
             started.notify_one();
             release.notified().await;
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(terminal.clone())));
+            let _ = tx.send(Arc::new(ExecutionEvent::Finished(terminal)));
             let _ = term_tx.send(terminal);
         });
 
@@ -163,22 +163,25 @@ impl Executor for StuckWorkerExecutor {
     }
 }
 
-async fn drain_stream_statuses(sub: &mut RedexSubscription, eval_id: EvalId) -> Vec<EvalStatus> {
-    let mut statuses = Vec::new();
+async fn drain_stream_outcomes(
+    sub: &mut RedexSubscription,
+    eval_id: EvalId,
+) -> Vec<Option<EvalOutcome>> {
+    let mut outcomes = Vec::new();
     while let Ok(Ok(ev)) = timeout(Duration::from_millis(20), sub.recv()).await {
         match ev {
             RedexStreamEvent::EvalCreate { eval } | RedexStreamEvent::EvalUpdate { eval }
                 if eval.id == eval_id =>
             {
-                statuses.push(eval.status);
+                outcomes.push(eval.outcome());
             }
             _ => {}
         }
     }
-    statuses
+    outcomes
 }
 
-fn collect_room_statuses(store: &MockEvalStore, eval_id: EvalId) -> Vec<EvalStatus> {
+fn collect_room_outcomes(store: &MockEvalStore, eval_id: EvalId) -> Vec<Option<EvalOutcome>> {
     store
         .room_messages
         .lock()
@@ -188,7 +191,7 @@ fn collect_room_statuses(store: &MockEvalStore, eval_id: EvalId) -> Vec<EvalStat
             MessageSync::ScriptRunCreate { run, .. } | MessageSync::ScriptRunUpdate { run, .. }
                 if run.id == eval_id =>
             {
-                Some(run.status.clone())
+                Some(run.outcome())
             }
             _ => None,
         })
@@ -237,7 +240,8 @@ async fn poll_barrier_after_exited_preserves_exited_past_stop_timeout() {
     timeout(Duration::from_secs(2), async {
         loop {
             if let Some(row) = store.get(eval_id)
-                && matches!(row.status, EvalStatus::Active)
+                && row.started_at.is_some()
+                && !row.is_terminal()
             {
                 break;
             }
@@ -272,9 +276,9 @@ async fn poll_barrier_after_exited_preserves_exited_past_stop_timeout() {
     );
     let during_barrier = store.get(eval_id).expect("eval row exists");
     assert!(
-        matches!(during_barrier.status, EvalStatus::Active),
-        "timer must never turn finished run into Stopped, got {:?}",
-        during_barrier.status
+        during_barrier.started_at.is_some() && !during_barrier.is_terminal(),
+        "timer must never turn finished run into Killed, got {:?}",
+        during_barrier.result
     );
 
     // Release reader barrier so Exited flows through caller, watch, stream, room, and DB.
@@ -285,19 +289,18 @@ async fn poll_barrier_after_exited_preserves_exited_past_stop_timeout() {
     loop {
         match caller_handle.poll().await {
             Ok(ev) => {
-                if let ExecutionEvent::Status(status) = &*ev
-                    && status.is_terminal()
-                {
-                    caller_terminal = Some(status.clone());
+                if let ExecutionEvent::Finished(outcome) = &*ev {
+                    caller_terminal = Some(*outcome);
                     break;
                 }
             }
             Err(_) => break,
         }
     }
-    assert!(
-        matches!(caller_terminal, Some(EvalStatus::Exited)),
-        "caller must observe Exited, got {caller_terminal:?}"
+    assert_eq!(
+        caller_terminal,
+        Some(EvalOutcome::Succeeded),
+        "caller must observe Succeeded"
     );
 
     // 2. Watch ends Exited.
@@ -305,7 +308,7 @@ async fn poll_barrier_after_exited_preserves_exited_past_stop_timeout() {
         {
             let cur = eval_rx.borrow_and_update();
             if let EvalWatchState::Snapshot(eval) = &*cur
-                && eval.status.is_terminal()
+                && eval.is_terminal()
             {
                 break eval.clone();
             }
@@ -315,8 +318,7 @@ async fn poll_barrier_after_exited_preserves_exited_past_stop_timeout() {
             .await
             .expect("watch must publish terminal Exited");
     };
-    assert!(matches!(watch_eval.status, EvalStatus::Exited));
-    assert!(watch_eval.stopped_at.is_some());
+    assert_eq!(watch_eval.outcome(), Some(EvalOutcome::Succeeded));
 
     // Wait for PersistenceWorker to drop handle ownership.
     for _ in 0..16 {
@@ -329,32 +331,30 @@ async fn poll_barrier_after_exited_preserves_exited_past_stop_timeout() {
 
     // 3. DB ends Exited.
     let persisted = store.get(eval_id).expect("persisted eval");
-    assert!(matches!(persisted.status, EvalStatus::Exited));
-    assert_eq!(persisted.stopped_at, watch_eval.stopped_at);
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Succeeded));
+    assert_eq!(persisted.result, watch_eval.result);
 
-    // 4. Stream and room end Exited (never Stopped).
-    let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
+    // 4. Stream and room end Succeeded (never Killed).
+    let stream_outcomes = drain_stream_outcomes(&mut sub, eval_id).await;
     assert!(
-        !stream_statuses
-            .iter()
-            .any(|s| matches!(s, EvalStatus::Stopped)),
-        "stream must never see manufactured Stopped: {stream_statuses:?}"
+        !stream_outcomes.contains(&Some(EvalOutcome::Killed)),
+        "stream must never see manufactured Killed: {stream_outcomes:?}"
     );
-    assert!(
-        matches!(stream_statuses.last(), Some(EvalStatus::Exited)),
-        "stream must end Exited: {stream_statuses:?}"
+    assert_eq!(
+        stream_outcomes.last().copied().flatten(),
+        Some(EvalOutcome::Succeeded),
+        "stream must end Succeeded: {stream_outcomes:?}"
     );
 
-    let room_statuses = collect_room_statuses(&store, eval_id);
+    let room_outcomes = collect_room_outcomes(&store, eval_id);
     assert!(
-        !room_statuses
-            .iter()
-            .any(|s| matches!(s, EvalStatus::Stopped)),
-        "room must never see manufactured Stopped: {room_statuses:?}"
+        !room_outcomes.contains(&Some(EvalOutcome::Killed)),
+        "room must never see manufactured Killed: {room_outcomes:?}"
     );
-    assert!(
-        matches!(room_statuses.last(), Some(EvalStatus::Exited)),
-        "room must end Exited: {room_statuses:?}"
+    assert_eq!(
+        room_outcomes.last().copied().flatten(),
+        Some(EvalOutcome::Succeeded),
+        "room must end Succeeded: {room_outcomes:?}"
     );
 }
 
@@ -379,7 +379,7 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
         deploy_id: deploy.id,
         started: Arc::clone(&started),
         release: Arc::clone(&release),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
 
     let (handle, mut eval_rx) = srv
@@ -400,7 +400,8 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
     timeout(Duration::from_secs(2), async {
         loop {
             if let Some(row) = store.get(eval_id)
-                && matches!(row.status, EvalStatus::Active)
+                && row.started_at.is_some()
+                && !row.is_terminal()
             {
                 break;
             }
@@ -436,11 +437,10 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
     );
     let still_active = store.get(eval_id).expect("eval row exists");
     assert!(
-        matches!(still_active.status, EvalStatus::Active),
-        "DB must stay Active while worker is still running, got {:?}",
-        still_active.status
+        still_active.started_at.is_some() && !still_active.is_terminal(),
+        "DB must stay active while worker is still running, got {:?}",
+        still_active.result
     );
-    assert!(still_active.stopped_at.is_none());
 
     // Later the worker actually finishes -> ownership clears and real outcome is persisted.
     release.notify_one();
@@ -449,7 +449,7 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
         {
             let cur = eval_rx.borrow_and_update();
             if let EvalWatchState::Snapshot(eval) = &*cur
-                && eval.status.is_terminal()
+                && eval.is_terminal()
             {
                 break eval.clone();
             }
@@ -459,7 +459,7 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
             .await
             .expect("watch must eventually observe worker completion");
     };
-    assert!(matches!(watch_eval.status, EvalStatus::Exited));
+    assert_eq!(watch_eval.outcome(), Some(EvalOutcome::Succeeded));
 
     for _ in 0..16 {
         if !srv.handles.contains_key(&eval_id) {
@@ -470,11 +470,14 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
     assert!(!srv.handles.contains_key(&eval_id));
 
     let persisted = store.get(eval_id).expect("persisted eval");
-    assert!(matches!(persisted.status, EvalStatus::Exited));
-    assert_eq!(persisted.stopped_at, watch_eval.stopped_at);
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Succeeded));
+    assert_eq!(persisted.result, watch_eval.result);
 
-    let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
-    assert!(matches!(stream_statuses.last(), Some(EvalStatus::Exited)));
+    let stream_outcomes = drain_stream_outcomes(&mut sub, eval_id).await;
+    assert_eq!(
+        stream_outcomes.last().copied().flatten(),
+        Some(EvalOutcome::Succeeded)
+    );
 }
 
 struct ImmediateExitedExecutor {
@@ -495,17 +498,17 @@ impl Executor for ImmediateExitedExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
+        let _ = tx.send(Arc::new(ExecutionEvent::Started));
+        let _ = tx.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)));
         drop(tx);
         Ok(Box::new(MockHandle::completed(
             eval,
             rx,
-            EvalStatus::Exited,
+            EvalOutcome::Succeeded,
         )))
     }
 }
@@ -555,26 +558,23 @@ async fn commit_then_error_terminal_writes_publish_once_to_all_sinks() {
             .await
             .expect("commit-then-error Exited write must reconcile cleanly");
 
-        assert!(matches!(eval.status, EvalStatus::Exited));
-        assert!(eval.stopped_at.is_some());
+        assert_eq!(eval.outcome(), Some(EvalOutcome::Succeeded));
 
-        let stream_statuses = drain_stream_statuses(&mut sub, eval.id).await;
-        let stream_terminals: Vec<_> = stream_statuses.iter().filter(|s| s.is_terminal()).collect();
+        let stream_outcomes = drain_stream_outcomes(&mut sub, eval.id).await;
+        let stream_terminals: Vec<_> = stream_outcomes.iter().flatten().copied().collect();
         assert_eq!(
-            stream_terminals.len(),
-            1,
-            "stream must receive exactly one terminal event: {stream_statuses:?}"
+            stream_terminals,
+            vec![EvalOutcome::Succeeded],
+            "stream must receive exactly one Succeeded event: {stream_outcomes:?}"
         );
-        assert!(matches!(stream_terminals[0], EvalStatus::Exited));
 
-        let room_statuses = collect_room_statuses(&store, eval.id);
-        let room_terminals: Vec<_> = room_statuses.iter().filter(|s| s.is_terminal()).collect();
+        let room_outcomes = collect_room_outcomes(&store, eval.id);
+        let room_terminals: Vec<_> = room_outcomes.iter().flatten().copied().collect();
         assert_eq!(
-            room_terminals.len(),
-            1,
-            "room must receive exactly one terminal event: {room_statuses:?}"
+            room_terminals,
+            vec![EvalOutcome::Succeeded],
+            "room must receive exactly one Succeeded event: {room_outcomes:?}"
         );
-        assert!(matches!(room_terminals[0], EvalStatus::Exited));
     }
 
     // Case 2: stop_eval Stopped write commits in storage then returns Err.
@@ -599,7 +599,7 @@ async fn commit_then_error_terminal_writes_publish_once_to_all_sinks() {
             started: Arc::clone(&started),
             release: Arc::new(Notify::new()),
             stopped: Arc::new(AtomicBool::new(false)),
-            terminal_on_release: EvalStatus::Exited,
+            terminal_on_release: EvalOutcome::Succeeded,
         });
 
         let (handle, mut eval_rx) = srv
@@ -614,7 +614,8 @@ async fn commit_then_error_terminal_writes_publish_once_to_all_sinks() {
         timeout(Duration::from_secs(2), async {
             loop {
                 if let Some(row) = store.get(eval_id)
-                    && matches!(row.status, EvalStatus::Active)
+                    && row.started_at.is_some()
+                    && !row.is_terminal()
                 {
                     break;
                 }
@@ -633,26 +634,23 @@ async fn commit_then_error_terminal_writes_publish_once_to_all_sinks() {
             EvalWatchState::Snapshot(eval) => eval,
             other => panic!("expected terminal Snapshot on watch, got {other:?}"),
         };
-        assert!(matches!(watch_eval.status, EvalStatus::Stopped));
-        assert!(watch_eval.stopped_at.is_some());
+        assert_eq!(watch_eval.outcome(), Some(EvalOutcome::Killed));
 
-        let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
-        let stream_terminals: Vec<_> = stream_statuses.iter().filter(|s| s.is_terminal()).collect();
+        let stream_outcomes = drain_stream_outcomes(&mut sub, eval_id).await;
+        let stream_terminals: Vec<_> = stream_outcomes.iter().flatten().copied().collect();
         assert_eq!(
-            stream_terminals.len(),
-            1,
-            "stream must receive exactly one Stopped event: {stream_statuses:?}"
+            stream_terminals,
+            vec![EvalOutcome::Killed],
+            "stream must receive exactly one Killed event: {stream_outcomes:?}"
         );
-        assert!(matches!(stream_terminals[0], EvalStatus::Stopped));
 
-        let room_statuses = collect_room_statuses(&store, eval_id);
-        let room_terminals: Vec<_> = room_statuses.iter().filter(|s| s.is_terminal()).collect();
+        let room_outcomes = collect_room_outcomes(&store, eval_id);
+        let room_terminals: Vec<_> = room_outcomes.iter().flatten().copied().collect();
         assert_eq!(
-            room_terminals.len(),
-            1,
-            "room must receive exactly one Stopped event: {room_statuses:?}"
+            room_terminals,
+            vec![EvalOutcome::Killed],
+            "room must receive exactly one Killed event: {room_outcomes:?}"
         );
-        assert!(matches!(room_terminals[0], EvalStatus::Stopped));
     }
 
     // Case 3: spawn failure Crashed write commits in storage then returns Err.
@@ -687,25 +685,23 @@ async fn commit_then_error_terminal_writes_publish_once_to_all_sinks() {
 
         let eval_id = *store.evals.lock().unwrap().keys().next().unwrap();
         let persisted = store.get(eval_id).expect("eval row persisted");
-        assert!(matches!(persisted.status, EvalStatus::Crashed));
-        assert!(persisted.stopped_at.is_some());
+        assert_eq!(persisted.outcome(), Some(EvalOutcome::Crashed));
+        assert!(persisted.started_at.is_none());
 
-        let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
-        let stream_terminals: Vec<_> = stream_statuses.iter().filter(|s| s.is_terminal()).collect();
+        let stream_outcomes = drain_stream_outcomes(&mut sub, eval_id).await;
+        let stream_terminals: Vec<_> = stream_outcomes.iter().flatten().copied().collect();
         assert_eq!(
-            stream_terminals.len(),
-            1,
-            "stream must receive exactly one Crashed event on recovered spawn failure: {stream_statuses:?}"
+            stream_terminals,
+            vec![EvalOutcome::Crashed],
+            "stream must receive exactly one Crashed event on recovered spawn failure: {stream_outcomes:?}"
         );
-        assert!(matches!(stream_terminals[0], EvalStatus::Crashed));
 
-        let room_statuses = collect_room_statuses(&store, eval_id);
-        let room_terminals: Vec<_> = room_statuses.iter().filter(|s| s.is_terminal()).collect();
+        let room_outcomes = collect_room_outcomes(&store, eval_id);
+        let room_terminals: Vec<_> = room_outcomes.iter().flatten().copied().collect();
         assert_eq!(
-            room_terminals.len(),
-            1,
-            "room must receive exactly one Crashed event on recovered spawn failure: {room_statuses:?}"
+            room_terminals,
+            vec![EvalOutcome::Crashed],
+            "room must receive exactly one Crashed event on recovered spawn failure: {room_outcomes:?}"
         );
-        assert!(matches!(room_terminals[0], EvalStatus::Crashed));
     }
 }

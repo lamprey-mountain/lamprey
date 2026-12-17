@@ -2,9 +2,10 @@ use std::str::FromStr;
 
 use async_trait::async_trait;
 use common::v1::types::redex::{
-    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalStatus, Redex, RedexFormat,
-    RedexHandler, RedexMetadata, RedexStatus,
+    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalOutcome, EvalResult, Redex,
+    RedexFormat, RedexHandler, RedexMetadata, RedexStatus,
 };
+use common::v1::types::util::Time;
 use common::v1::types::{
     ChannelId, DeployId, EvalId, PaginationDirection, PaginationQuery, PaginationResponse, RedexId,
     RepoId, UserId,
@@ -66,23 +67,30 @@ pub struct DbRun {
     pub redex_id: Uuid,
     pub deploy_id: Uuid,
     pub created_at: PrimitiveDateTime,
-    pub stopped_at: Option<PrimitiveDateTime>,
-    pub status: i16,
+    pub started_at: Option<PrimitiveDateTime>,
+    pub ended_at: Option<PrimitiveDateTime>,
+    pub outcome: Option<i16>,
     pub input: serde_json::Value,
 }
 
 impl From<DbRun> for Eval {
     fn from(row: DbRun) -> Self {
-        let status = match row.status {
-            0 => EvalStatus::Creating,
-            1 => EvalStatus::Active,
-            2 => EvalStatus::Sleeping,
-            3 => EvalStatus::Waking,
-            4 => EvalStatus::Exited,
-            5 => EvalStatus::Borked,
-            6 => EvalStatus::Crashed,
-            7 => EvalStatus::Stopped,
-            _ => EvalStatus::Crashed,
+        let result = match (row.ended_at, row.outcome) {
+            (Some(ended_at), Some(outcome)) => Some(EvalResult {
+                ended_at: ended_at.into(),
+                outcome: eval_outcome_from_i16(outcome),
+            }),
+            (None, None) => None,
+            (ended_at, outcome) => {
+                warn!(
+                    "inconsistent redex_eval result columns for {}: ended_at={ended_at:?}, outcome={outcome:?}",
+                    row.id
+                );
+                ended_at.map(|ended_at| EvalResult {
+                    ended_at: ended_at.into(),
+                    outcome: outcome.map_or(EvalOutcome::Crashed, eval_outcome_from_i16),
+                })
+            }
         };
         let input = serde_json::from_value(row.input).unwrap_or(EvalInputSummary::Extraction);
         Eval {
@@ -90,8 +98,8 @@ impl From<DbRun> for Eval {
             redex_id: row.redex_id.into(),
             deploy_id: row.deploy_id.into(),
             created_at: row.created_at.into(),
-            stopped_at: row.stopped_at.map(Into::into),
-            status,
+            started_at: row.started_at.map(Into::into),
+            result,
             input,
         }
     }
@@ -661,21 +669,21 @@ impl DataScript for Postgres {
 
     async fn script_run_create(&mut self, run: &Eval) -> Result<()> {
         let mut conn = self.acquire().await?;
-        let status_int = eval_status_to_i16(&run.status);
         let input_json = serde_json::to_value(&run.input).unwrap_or(serde_json::Value::Null);
 
         sqlx::query(
             r#"
-            INSERT INTO redex_eval (id, redex_id, deploy_id, created_at, stopped_at, status, input)
-            VALUES ($1, $2, $3, $4, $5, $6, $7)
+            INSERT INTO redex_eval (id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
         )
         .bind(*run.id)
         .bind(*run.redex_id)
         .bind(*run.deploy_id)
         .bind(PrimitiveDateTime::from(run.created_at))
-        .bind(run.stopped_at.map(PrimitiveDateTime::from))
-        .bind(status_int)
+        .bind(run.started_at.map(PrimitiveDateTime::from))
+        .bind(run.result.map(|r| PrimitiveDateTime::from(r.ended_at)))
+        .bind(run.result.map(|r| eval_outcome_to_i16(r.outcome)))
         .bind(input_json)
         .execute(conn.ext())
         .await?;
@@ -686,7 +694,7 @@ impl DataScript for Postgres {
     async fn script_run_get(&mut self, run_id: EvalId) -> Result<Option<Eval>> {
         let mut conn = self.acquire().await?;
         let row = sqlx::query_as::<_, DbRun>(
-            "SELECT id, redex_id, deploy_id, created_at, stopped_at, status, input FROM redex_eval WHERE id = $1",
+            "SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input FROM redex_eval WHERE id = $1",
         )
         .bind(*run_id)
         .fetch_optional(conn.ext())
@@ -706,7 +714,7 @@ impl DataScript for Postgres {
             self,
             sqlx::query_as::<_, DbRun>(
                 r#"
-                SELECT id, redex_id, deploy_id, created_at, stopped_at, status, input
+                SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input
                 FROM redex_eval
                 WHERE redex_id = $1
                   AND id > $2 AND id < $3
@@ -728,29 +736,38 @@ impl DataScript for Postgres {
         )
     }
 
-    async fn script_run_update_status(
-        &mut self,
-        run_id: EvalId,
-        status: EvalStatus,
-    ) -> Result<bool> {
+    async fn script_run_mark_started(&mut self, run_id: EvalId) -> Result<Option<Time>> {
         let mut conn = self.acquire().await?;
-        let status_int = eval_status_to_i16(&status);
+        let started_at = sqlx::query_scalar::<_, PrimitiveDateTime>(
+            r#"
+            UPDATE redex_eval
+            SET started_at = (now() AT TIME ZONE 'UTC')
+            WHERE id = $1 AND started_at IS NULL AND ended_at IS NULL
+            RETURNING started_at
+            "#,
+        )
+        .bind(*run_id)
+        .fetch_optional(conn.ext())
+        .await?;
 
-        let res = if status.is_terminal() {
-            sqlx::query(
-                "UPDATE redex_eval SET status = $2, stopped_at = (now() AT TIME ZONE 'UTC') WHERE id = $1 AND stopped_at IS NULL",
-            )
-            .bind(*run_id)
-            .bind(status_int)
-            .execute(conn.ext())
-            .await?
-        } else {
-            sqlx::query("UPDATE redex_eval SET status = $2 WHERE id = $1 AND stopped_at IS NULL")
-                .bind(*run_id)
-                .bind(status_int)
-                .execute(conn.ext())
-                .await?
-        };
+        Ok(started_at.map(Into::into))
+    }
+
+    async fn script_run_finish(&mut self, run_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
+        let mut conn = self.acquire().await?;
+        let outcome_int = eval_outcome_to_i16(outcome);
+
+        let res = sqlx::query(
+            r#"
+            UPDATE redex_eval
+            SET outcome = $2, ended_at = (now() AT TIME ZONE 'UTC')
+            WHERE id = $1 AND ended_at IS NULL
+            "#,
+        )
+        .bind(*run_id)
+        .bind(outcome_int)
+        .execute(conn.ext())
+        .await?;
 
         Ok(res.rows_affected() > 0)
     }
@@ -771,13 +788,6 @@ impl DataScript for Postgres {
 
         Ok(())
     }
-
-    async fn script_run_stop(&mut self, run_id: EvalId) -> Result<()> {
-        let _ = self
-            .script_run_update_status(run_id, EvalStatus::Stopped)
-            .await?;
-        Ok(())
-    }
 }
 
 fn parse_format(s: &str) -> RedexFormat {
@@ -787,16 +797,27 @@ fn parse_format(s: &str) -> RedexFormat {
     })
 }
 
-fn eval_status_to_i16(status: &EvalStatus) -> i16 {
-    match status {
-        EvalStatus::Creating => 0,
-        EvalStatus::Active => 1,
-        EvalStatus::Sleeping => 2,
-        EvalStatus::Waking => 3,
-        EvalStatus::Exited => 4,
-        EvalStatus::Borked => 5,
-        EvalStatus::Crashed => 6,
-        EvalStatus::Stopped => 7,
+fn eval_outcome_to_i16(outcome: EvalOutcome) -> i16 {
+    match outcome {
+        EvalOutcome::Succeeded => 0,
+        EvalOutcome::Crashed => 1,
+        EvalOutcome::Killed => 2,
+        EvalOutcome::Replaced => 3,
+        EvalOutcome::Timeout => 4,
+    }
+}
+
+fn eval_outcome_from_i16(value: i16) -> EvalOutcome {
+    match value {
+        0 => EvalOutcome::Succeeded,
+        1 => EvalOutcome::Crashed,
+        2 => EvalOutcome::Killed,
+        3 => EvalOutcome::Replaced,
+        4 => EvalOutcome::Timeout,
+        other => {
+            warn!("unknown redex_eval outcome in db: {other}");
+            EvalOutcome::Crashed
+        }
     }
 }
 
@@ -871,5 +892,49 @@ mod tests {
 
         let never_valid = Redex::from(sample_row(RedexStatus::Processing, vec![], None));
         assert!(never_valid.handlers.is_empty());
+    }
+
+    #[test]
+    fn db_run_maps_lifecycle_states_and_outcomes() {
+        let now = PrimitiveDateTime::from(Time::now_utc());
+        let base = |started_at, ended_at, outcome| DbRun {
+            id: Uuid::now_v7(),
+            redex_id: Uuid::now_v7(),
+            deploy_id: Uuid::now_v7(),
+            created_at: now,
+            started_at,
+            ended_at,
+            outcome,
+            input: serde_json::json!({ "type": "Extraction" }),
+        };
+
+        let creating = Eval::from(base(None, None, None));
+        assert!(creating.started_at.is_none());
+        assert!(!creating.is_terminal());
+
+        let active = Eval::from(base(Some(now), None, None));
+        assert!(active.started_at.is_some());
+        assert!(!active.is_terminal());
+
+        let pre_start_crash = Eval::from(base(
+            None,
+            Some(now),
+            Some(eval_outcome_to_i16(EvalOutcome::Crashed)),
+        ));
+        assert!(pre_start_crash.started_at.is_none());
+        assert_eq!(pre_start_crash.outcome(), Some(EvalOutcome::Crashed));
+
+        for outcome in [
+            EvalOutcome::Succeeded,
+            EvalOutcome::Crashed,
+            EvalOutcome::Killed,
+            EvalOutcome::Replaced,
+            EvalOutcome::Timeout,
+        ] {
+            let code = eval_outcome_to_i16(outcome);
+            let eval = Eval::from(base(Some(now), Some(now), Some(code)));
+            assert_eq!(eval.outcome(), Some(outcome));
+            assert!(eval.is_terminal());
+        }
     }
 }

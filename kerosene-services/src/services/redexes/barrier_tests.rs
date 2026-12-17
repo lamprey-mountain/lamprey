@@ -1,4 +1,3 @@
-use std::mem::discriminant;
 use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
 use std::time::Duration;
@@ -7,7 +6,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use common::v1::types::redex::{
     Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalLogSource,
-    EvalStatus, Redex, RedexFormat, RedexMetadata,
+    EvalOutcome, Redex, RedexFormat, RedexMetadata,
 };
 use common::v1::types::util::Time;
 use common::v1::types::{
@@ -33,7 +32,7 @@ struct NotifyingStopExecutor {
     started: Arc<Notify>,
     release: Arc<Notify>,
     stop_called: Arc<Notify>,
-    terminal_on_release: EvalStatus,
+    terminal_on_release: EvalOutcome,
     ignore_stop: bool,
 }
 
@@ -64,7 +63,7 @@ impl ExecutionHandle for NotifyingStopHandle {
         })
     }
 
-    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+    async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.inner.terminated().await
     }
 
@@ -95,8 +94,8 @@ impl Executor for NotifyingStopExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
         let stop_notify = Arc::new(Notify::new());
@@ -104,24 +103,24 @@ impl Executor for NotifyingStopExecutor {
         let started = Arc::clone(&self.started);
         let release = Arc::clone(&self.release);
         let stop_notify_task = Arc::clone(&stop_notify);
-        let terminal = self.terminal_on_release.clone();
+        let terminal = self.terminal_on_release;
         let ignore_stop = self.ignore_stop;
         let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = tx.send(Arc::new(ExecutionEvent::Started));
             started.notify_one();
-            let final_status = if ignore_stop {
+            let outcome = if ignore_stop {
                 release.notified().await;
                 terminal
             } else {
                 tokio::select! {
-                    _ = stop_notify_task.notified() => EvalStatus::Stopped,
+                    _ = stop_notify_task.notified() => EvalOutcome::Killed,
                     _ = release.notified() => terminal,
                 }
             };
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
-            let _ = term_tx.send(final_status);
+            let _ = tx.send(Arc::new(ExecutionEvent::Finished(outcome)));
+            let _ = term_tx.send(outcome);
         });
 
         Ok(Box::new(NotifyingStopHandle {
@@ -137,7 +136,13 @@ impl Executor for NotifyingStopExecutor {
     }
 }
 
-fn collect_room_eval_statuses(store: &MockEvalStore, eval_id: EvalId) -> Vec<EvalStatus> {
+type EvalStage = (bool, Option<EvalOutcome>);
+
+fn eval_stage(eval: &Eval) -> EvalStage {
+    (eval.started_at.is_some(), eval.outcome())
+}
+
+fn collect_room_eval_stages(store: &MockEvalStore, eval_id: EvalId) -> Vec<EvalStage> {
     store
         .room_messages
         .lock()
@@ -147,63 +152,56 @@ fn collect_room_eval_statuses(store: &MockEvalStore, eval_id: EvalId) -> Vec<Eva
             MessageSync::ScriptRunCreate { run, .. } | MessageSync::ScriptRunUpdate { run, .. }
                 if run.id == eval_id =>
             {
-                Some(run.status.clone())
+                Some(eval_stage(run))
             }
             _ => None,
         })
         .collect()
 }
 
-async fn drain_stream_eval_statuses(
-    sub: &mut RedexSubscription,
-    eval_id: EvalId,
-) -> Vec<EvalStatus> {
-    let mut statuses = Vec::new();
+async fn drain_stream_eval_stages(sub: &mut RedexSubscription, eval_id: EvalId) -> Vec<EvalStage> {
+    let mut stages = Vec::new();
     while let Ok(res) = timeout(Duration::from_millis(40), sub.recv()).await {
         match res {
             Ok(RedexStreamEvent::EvalCreate { eval } | RedexStreamEvent::EvalUpdate { eval })
                 if eval.id == eval_id =>
             {
-                statuses.push(eval.status);
+                stages.push(eval_stage(&eval));
             }
             Ok(_) => {}
             Err(RecvError::Lagged(_)) => continue,
             Err(RecvError::Closed) => break,
         }
     }
-    statuses
+    stages
 }
 
-fn status_eq(a: &EvalStatus, b: &EvalStatus) -> bool {
-    discriminant(a) == discriminant(b)
-}
-
-fn assert_strict_monotonic_statuses(
+fn assert_strict_monotonic_stages(
     label: &str,
-    statuses: &[EvalStatus],
-    expected_terminal: &EvalStatus,
+    stages: &[EvalStage],
+    expected_outcome: EvalOutcome,
 ) {
     assert!(
-        !statuses.is_empty(),
-        "{label} must record at least one status event"
+        !stages.is_empty(),
+        "{label} must record at least one lifecycle event"
     );
     let mut saw_terminal = false;
-    for status in statuses {
+    for &(started, outcome) in stages {
         assert!(
             !saw_terminal,
-            "{label} emitted event {status:?} after terminal event in sequence {statuses:?}"
+            "{label} emitted event ({started}, {outcome:?}) after terminal event in {stages:?}"
         );
-        if status.is_terminal() {
+        if let Some(outcome) = outcome {
             saw_terminal = true;
-            assert!(
-                status_eq(status, expected_terminal),
-                "{label} terminal status mismatch: got {status:?}, expected {expected_terminal:?} in {statuses:?}"
+            assert_eq!(
+                outcome, expected_outcome,
+                "{label} terminal outcome mismatch in {stages:?}"
             );
         }
     }
     assert!(
         saw_terminal,
-        "{label} never reached terminal status {expected_terminal:?}, saw {statuses:?}"
+        "{label} never reached terminal outcome {expected_outcome:?}, saw {stages:?}"
     );
 }
 
@@ -234,7 +232,7 @@ async fn room_create_barrier_never_delivers_creating_after_stopped() {
         started: Arc::new(Notify::new()),
         release: Arc::new(Notify::new()),
         stop_called: Arc::clone(&stop_called),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
         ignore_stop: false,
     });
 
@@ -252,7 +250,7 @@ async fn room_create_barrier_never_delivers_creating_after_stopped() {
         )
         .await
         .expect("async trigger returns immediately");
-    assert!(matches!(eval.status, EvalStatus::Creating));
+    assert_eq!(eval_stage(&eval), (false, None));
 
     timeout(Duration::from_secs(2), create_entered.notified())
         .await
@@ -269,7 +267,7 @@ async fn room_create_barrier_never_delivers_creating_after_stopped() {
     yield_now().await;
 
     assert!(
-        collect_room_eval_statuses(&store, eval_id).is_empty(),
+        collect_room_eval_stages(&store, eval_id).is_empty(),
         "room must not receive Stopped ahead of held ScriptRunCreate"
     );
 
@@ -281,20 +279,16 @@ async fn room_create_barrier_never_delivers_creating_after_stopped() {
         .expect("stop_task join")
         .expect("stop_eval succeeds");
 
-    let room_statuses = collect_room_eval_statuses(&store, eval_id);
-    assert!(matches!(room_statuses.first(), Some(EvalStatus::Creating)));
-    assert_strict_monotonic_statuses("room", &room_statuses, &EvalStatus::Stopped);
+    let room_stages = collect_room_eval_stages(&store, eval_id);
+    assert_eq!(room_stages.first(), Some(&(false, None)));
+    assert_strict_monotonic_stages("room", &room_stages, EvalOutcome::Killed);
 
-    let stream_statuses = drain_stream_eval_statuses(&mut sub, eval_id).await;
-    assert!(matches!(
-        stream_statuses.first(),
-        Some(EvalStatus::Creating)
-    ));
-    assert_strict_monotonic_statuses("stream", &stream_statuses, &EvalStatus::Stopped);
+    let stream_stages = drain_stream_eval_stages(&mut sub, eval_id).await;
+    assert_eq!(stream_stages.first(), Some(&(false, None)));
+    assert_strict_monotonic_stages("stream", &stream_stages, EvalOutcome::Killed);
 
     let persisted = store.get(eval_id).expect("persisted eval");
-    assert!(matches!(persisted.status, EvalStatus::Stopped));
-    assert!(persisted.stopped_at.is_some());
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Killed));
 }
 
 #[tokio::test]
@@ -324,7 +318,7 @@ async fn active_commit_barrier_never_overwrites_stopped_with_active() {
         started: Arc::new(Notify::new()),
         release: Arc::new(Notify::new()),
         stop_called: Arc::clone(&stop_called),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
         ignore_stop: false,
     });
 
@@ -353,7 +347,7 @@ async fn active_commit_barrier_never_overwrites_stopped_with_active() {
         let evals = store.evals.lock().unwrap();
         assert_eq!(evals.len(), 1);
         let row = evals.values().next().unwrap();
-        assert!(matches!(row.status, EvalStatus::Active));
+        assert_eq!(eval_stage(&row), (true, None));
         row.id
     };
 
@@ -381,23 +375,22 @@ async fn active_commit_barrier_never_overwrites_stopped_with_active() {
         .expect("blocking trigger returns terminal eval");
 
     assert_eq!(blocking_eval.id, eval_id);
-    assert!(matches!(blocking_eval.status, EvalStatus::Stopped));
-    assert!(blocking_eval.stopped_at.is_some());
+    assert_eq!(blocking_eval.outcome(), Some(EvalOutcome::Killed));
 
     let persisted = store.get(eval_id).expect("persisted eval");
-    assert!(matches!(persisted.status, EvalStatus::Stopped));
-    assert_eq!(persisted.stopped_at, blocking_eval.stopped_at);
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Killed));
+    assert_eq!(persisted.result, blocking_eval.result);
 
-    let stream_statuses = drain_stream_eval_statuses(&mut sub, eval_id).await;
-    assert_strict_monotonic_statuses("stream", &stream_statuses, &EvalStatus::Stopped);
+    let stream_stages = drain_stream_eval_stages(&mut sub, eval_id).await;
+    assert_strict_monotonic_stages("stream", &stream_stages, EvalOutcome::Killed);
 
-    let room_statuses = collect_room_eval_statuses(&store, eval_id);
-    assert_strict_monotonic_statuses("room", &room_statuses, &EvalStatus::Stopped);
+    let room_stages = collect_room_eval_stages(&store, eval_id);
+    assert_strict_monotonic_stages("room", &room_stages, EvalOutcome::Killed);
 }
 
 #[tokio::test]
 async fn stop_request_preserves_completed_exited_and_crashed_outcomes() {
-    for expected_outcome in [EvalStatus::Exited, EvalStatus::Crashed] {
+    for expected_outcome in [EvalOutcome::Succeeded, EvalOutcome::Crashed] {
         // Schedule A: handler already emitted terminal outcome while Active broadcast is held.
         {
             let owned = Globals::new_for_test(test_config());
@@ -454,8 +447,8 @@ async fn stop_request_preserves_completed_exited_and_crashed_outcomes() {
             timeout(Duration::from_secs(2), async {
                 loop {
                     if let Ok(ev) = handle.poll().await
-                        && let ExecutionEvent::Status(st) = &*ev
-                        && status_eq(st, &expected_outcome)
+                        && let ExecutionEvent::Finished(outcome) = &*ev
+                        && *outcome == expected_outcome
                     {
                         break;
                     }
@@ -482,18 +475,18 @@ async fn stop_request_preserves_completed_exited_and_crashed_outcomes() {
                 .expect("stop_eval returns Ok once eval reaches terminal state");
 
             let persisted = store.get(eval_id).expect("persisted eval");
-            assert!(
-                status_eq(&persisted.status, &expected_outcome),
-                "already-completed handler outcome must not be relabeled Stopped: got {:?}, expected {expected_outcome:?}",
-                persisted.status
+            assert_eq!(
+                persisted.outcome(),
+                Some(expected_outcome),
+                "already-completed handler outcome must not be relabeled Killed: got {:?}, expected {expected_outcome:?}",
+                persisted.result
             );
-            assert!(persisted.stopped_at.is_some());
 
-            let stream_statuses = drain_stream_eval_statuses(&mut sub, eval_id).await;
-            assert_strict_monotonic_statuses("stream", &stream_statuses, &expected_outcome);
+            let stream_stages = drain_stream_eval_stages(&mut sub, eval_id).await;
+            assert_strict_monotonic_stages("stream", &stream_stages, expected_outcome);
 
-            let room_statuses = collect_room_eval_statuses(&store, eval_id);
-            assert_strict_monotonic_statuses("room", &room_statuses, &expected_outcome);
+            let room_stages = collect_room_eval_stages(&store, eval_id);
+            assert_strict_monotonic_stages("room", &room_stages, expected_outcome);
         }
 
         // Schedule B: handler finishes on its return path right after stop() is requested.
@@ -568,16 +561,16 @@ async fn stop_request_preserves_completed_exited_and_crashed_outcomes() {
                 .expect("trigger_task join")
                 .expect("blocking trigger returns real terminal outcome");
 
-            assert!(status_eq(&blocking_eval.status, &expected_outcome));
+            assert_eq!(blocking_eval.outcome(), Some(expected_outcome));
             let persisted = store.get(eval_id).expect("persisted eval");
-            assert!(status_eq(&persisted.status, &expected_outcome));
-            assert_eq!(persisted.stopped_at, blocking_eval.stopped_at);
+            assert_eq!(persisted.outcome(), Some(expected_outcome));
+            assert_eq!(persisted.result, blocking_eval.result);
 
-            let stream_statuses = drain_stream_eval_statuses(&mut sub, eval_id).await;
-            assert_strict_monotonic_statuses("stream", &stream_statuses, &expected_outcome);
+            let stream_stages = drain_stream_eval_stages(&mut sub, eval_id).await;
+            assert_strict_monotonic_stages("stream", &stream_stages, expected_outcome);
 
-            let room_statuses = collect_room_eval_statuses(&store, eval_id);
-            assert_strict_monotonic_statuses("room", &room_statuses, &expected_outcome);
+            let room_stages = collect_room_eval_stages(&store, eval_id);
+            assert_strict_monotonic_stages("room", &room_stages, expected_outcome);
         }
     }
 }
@@ -603,8 +596,8 @@ impl Executor for LogFloodHttpExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
         let redex_id = self.redex_id;
@@ -614,7 +607,7 @@ impl Executor for LogFloodHttpExecutor {
         let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = tx.send(Arc::new(ExecutionEvent::Started));
             for idx in 0..log_count {
                 let entry = EvalLogEntry {
                     id: idx as u64,
@@ -641,8 +634,8 @@ impl Executor for LogFloodHttpExecutor {
                 .body(body)
                 .unwrap();
             let _ = tx.send(Arc::new(ExecutionEvent::HttpResponse(response)));
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
-            let _ = term_tx.send(EvalStatus::Exited);
+            let _ = tx.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)));
+            let _ = term_tx.send(EvalOutcome::Succeeded);
         });
 
         Ok(Box::new(MockHandle::new(eval, rx, term_rx)))
@@ -725,7 +718,7 @@ async fn bounded_log_buffer_overflow_keeps_http_fast_and_preserves_terminal_life
             loop {
                 if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await
                     && eval.id == eval_id
-                    && eval.status.is_terminal()
+                    && eval.is_terminal()
                 {
                     break;
                 }
@@ -735,8 +728,7 @@ async fn bounded_log_buffer_overflow_keeps_http_fast_and_preserves_terminal_life
         .expect("terminal lifecycle transition must still persist and publish");
 
         let persisted = store.get(eval_id).expect("persisted eval");
-        assert!(matches!(persisted.status, EvalStatus::Exited));
-        assert!(persisted.stopped_at.is_some());
+        assert_eq!(persisted.outcome(), Some(EvalOutcome::Succeeded));
         match persisted.input {
             EvalInputSummary::Http { request } => {
                 assert_eq!(request.response_status, 200);
@@ -785,8 +777,8 @@ impl Executor for TrickleLogExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
         let redex_id = self.redex_id;
@@ -794,7 +786,7 @@ impl Executor for TrickleLogExecutor {
         let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = tx.send(Arc::new(ExecutionEvent::Started));
             for idx in 0..5 {
                 let entry = EvalLogEntry {
                     id: idx,
@@ -811,17 +803,12 @@ impl Executor for TrickleLogExecutor {
                     attributes: Default::default(),
                 };
                 let _ = tx.send(Arc::new(ExecutionEvent::Log(entry)));
-                let next_state = if idx % 2 == 0 {
-                    EvalStatus::Sleeping
-                } else {
-                    EvalStatus::Waking
-                };
-                let _ = tx.send(Arc::new(ExecutionEvent::Status(next_state)));
+                let _ = tx.send(Arc::new(ExecutionEvent::Started));
                 sleep(Duration::from_millis(25)).await;
             }
             finish.notified().await;
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
-            let _ = term_tx.send(EvalStatus::Exited);
+            let _ = tx.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)));
+            let _ = term_tx.send(EvalOutcome::Succeeded);
         });
 
         Ok(Box::new(MockHandle::new(eval, rx, term_rx)))
@@ -914,7 +901,7 @@ async fn delete_redex_persists_durable_stopped_rows_for_active_evals() {
         started: Arc::clone(&started),
         release: Arc::new(Notify::new()),
         stop_called: Arc::new(Notify::new()),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
         ignore_stop: false,
     });
 
@@ -949,10 +936,9 @@ async fn delete_redex_persists_durable_stopped_rows_for_active_evals() {
         .expect("join")
         .expect("blocking trigger returns durable terminal eval");
 
-    assert!(matches!(blocking_eval.status, EvalStatus::Stopped));
-    assert!(blocking_eval.stopped_at.is_some());
+    assert_eq!(blocking_eval.outcome(), Some(EvalOutcome::Killed));
 
     let persisted = store.get(blocking_eval.id).expect("persisted eval");
-    assert!(matches!(persisted.status, EvalStatus::Stopped));
-    assert_eq!(persisted.stopped_at, blocking_eval.stopped_at);
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Killed));
+    assert_eq!(persisted.result, blocking_eval.result);
 }

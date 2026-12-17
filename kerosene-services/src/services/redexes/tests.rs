@@ -7,7 +7,7 @@ use async_trait::async_trait;
 use bytes::Bytes;
 use common::v1::types::redex::{
     Deploy, DeploySource, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry,
-    EvalStatus, Redex, RedexFormat, RedexMetadata, RedexStatus,
+    EvalOutcome, EvalResult, Redex, RedexFormat, RedexMetadata, RedexStatus,
 };
 use common::v1::types::util::Time;
 use common::v1::types::{
@@ -249,19 +249,40 @@ impl EvalStore for MockEvalStore {
         Ok(self.evals.lock().unwrap().get(&eval_id).cloned())
     }
 
-    async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
-        let fail_counter = match status {
-            EvalStatus::Stopped => Some(&self.fail_next_stop_updates),
-            EvalStatus::Exited => Some(&self.fail_next_exited_updates),
-            EvalStatus::Crashed => Some(&self.fail_next_crashed_updates),
-            _ => None,
+    async fn mark_started(&self, eval_id: EvalId) -> Result<Option<Time>> {
+        let started_at = {
+            let mut evals = self.evals.lock().unwrap();
+            let Some(eval) = evals.get_mut(&eval_id) else {
+                return Ok(None);
+            };
+            if eval.is_terminal() || eval.started_at.is_some() {
+                return Ok(None);
+            }
+            let now = Time::now_utc();
+            eval.started_at = Some(now);
+            now
+        };
+        let gate = self.active_post_commit_gate.lock().unwrap().clone();
+        if let Some((entered, release)) = gate {
+            entered.notify_one();
+            release.notified().await;
+        }
+        Ok(Some(started_at))
+    }
+
+    async fn finish_eval(&self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
+        let fail_counter = match outcome {
+            EvalOutcome::Killed => Some(&self.fail_next_stop_updates),
+            EvalOutcome::Succeeded => Some(&self.fail_next_exited_updates),
+            EvalOutcome::Crashed => Some(&self.fail_next_crashed_updates),
+            EvalOutcome::Replaced | EvalOutcome::Timeout => None,
         };
         if let Some(counter) = fail_counter {
             let mut remaining = counter.lock().unwrap();
             if *remaining > 0 {
-                *remaining = remaining.saturating_sub(1);
+                *remaining -= 1;
                 return Err(Error::Internal(format!(
-                    "injected {status:?} persistence failure"
+                    "injected {outcome:?} persistence failure"
                 )));
             }
         }
@@ -270,29 +291,20 @@ impl EvalStore for MockEvalStore {
             let Some(eval) = evals.get_mut(&eval_id) else {
                 return Ok(false);
             };
-            if eval.stopped_at.is_some() {
+            if eval.is_terminal() {
                 return Ok(false);
             }
-            eval.status = status.clone();
-            if status.is_terminal() {
-                eval.stopped_at = Some(Time::now_utc());
-            }
+            eval.result = Some(EvalResult {
+                ended_at: Time::now_utc(),
+                outcome,
+            });
         }
-        if status.is_terminal() {
-            let mut remaining = self.commit_then_fail_next_terminal_updates.lock().unwrap();
-            if *remaining > 0 {
-                *remaining = remaining.saturating_sub(1);
-                return Err(Error::Internal(format!(
-                    "injected post-commit I/O error after {status:?}"
-                )));
-            }
-        }
-        if matches!(status, EvalStatus::Active) {
-            let gate = self.active_post_commit_gate.lock().unwrap().clone();
-            if let Some((entered, release)) = gate {
-                entered.notify_one();
-                release.notified().await;
-            }
+        let mut remaining = self.commit_then_fail_next_terminal_updates.lock().unwrap();
+        if *remaining > 0 {
+            *remaining -= 1;
+            return Err(Error::Internal(format!(
+                "injected post-commit I/O error after {outcome:?}"
+            )));
         }
         Ok(true)
     }
@@ -328,7 +340,8 @@ impl EvalStore for MockEvalStore {
             }
         }
         if let MessageSync::ScriptRunUpdate { ref run, .. } = msg
-            && matches!(run.status, EvalStatus::Active)
+            && run.started_at.is_some()
+            && !run.is_terminal()
         {
             let gate = self.active_broadcast_gate.lock().unwrap().clone();
             if let Some((entered, release)) = gate {
@@ -347,14 +360,14 @@ impl EvalStore for MockEvalStore {
 pub(super) struct MockHandle {
     pub(super) eval: Arc<Eval>,
     pub(super) events: broadcast::Receiver<Arc<ExecutionEvent>>,
-    pub(super) term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+    pub(super) term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
 }
 
 impl MockHandle {
     pub(super) fn new(
         eval: Arc<Eval>,
         events: broadcast::Receiver<Arc<ExecutionEvent>>,
-        term_rx: oneshot::Receiver<EvalStatus>,
+        term_rx: oneshot::Receiver<EvalOutcome>,
     ) -> Self {
         Self {
             eval,
@@ -366,10 +379,10 @@ impl MockHandle {
     pub(super) fn completed(
         eval: Arc<Eval>,
         events: broadcast::Receiver<Arc<ExecutionEvent>>,
-        status: EvalStatus,
+        outcome: EvalOutcome,
     ) -> Self {
         let (term_tx, term_rx) = oneshot::channel();
-        let _ = term_tx.send(status);
+        let _ = term_tx.send(outcome);
         Self::new(eval, events, term_rx)
     }
 
@@ -404,7 +417,7 @@ impl ExecutionHandle for MockHandle {
         })
     }
 
-    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+    async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.term_recv
             .clone()
             .await
@@ -441,8 +454,8 @@ impl Executor for ImmediateHttpExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
 
@@ -452,15 +465,15 @@ impl Executor for ImmediateHttpExecutor {
             .body(self.body.clone())
             .unwrap();
 
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+        let _ = tx.send(Arc::new(ExecutionEvent::Started));
         let _ = tx.send(Arc::new(ExecutionEvent::HttpResponse(response)));
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
+        let _ = tx.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)));
         drop(tx);
 
         Ok(Box::new(MockHandle::completed(
             eval,
             rx,
-            EvalStatus::Exited,
+            EvalOutcome::Succeeded,
         )))
     }
 }
@@ -550,7 +563,7 @@ async fn fast_http_handler_delivers_response_to_caller_and_persists_completion()
             ExecutionEvent::HttpResponse(res) => {
                 got_response = Some((res.status().as_u16(), res.body().clone()));
             }
-            ExecutionEvent::Status(status) if status.is_terminal() => break,
+            ExecutionEvent::Finished(_) => break,
             _ => {}
         }
     }
@@ -565,7 +578,7 @@ async fn fast_http_handler_delivers_response_to_caller_and_persists_completion()
         loop {
             if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await
                 && eval.id == eval_id
-                && eval.status.is_terminal()
+                && eval.is_terminal()
             {
                 break;
             }
@@ -575,8 +588,8 @@ async fn fast_http_handler_delivers_response_to_caller_and_persists_completion()
     .expect("persistence should emit terminal EvalUpdate");
 
     let persisted = store.get(eval_id).expect("eval persisted");
-    assert!(matches!(persisted.status, EvalStatus::Exited));
-    assert!(persisted.stopped_at.is_some());
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Succeeded));
+    assert!(persisted.started_at.is_some());
     match persisted.input {
         EvalInputSummary::Http { request } => {
             assert_eq!(request.response_status, 201);
@@ -644,7 +657,7 @@ async fn fast_js_http_handler_delivers_response_and_persists_completion() {
             ExecutionEvent::HttpResponse(res) => {
                 got_response = Some((res.status().as_u16(), res.body().clone()));
             }
-            ExecutionEvent::Status(status) if status.is_terminal() => break,
+            ExecutionEvent::Finished(_) => break,
             _ => {}
         }
     }
@@ -658,7 +671,7 @@ async fn fast_js_http_handler_delivers_response_and_persists_completion() {
         loop {
             if let Ok(RedexStreamEvent::EvalUpdate { eval }) = sub.recv().await
                 && eval.id == eval_id
-                && eval.status.is_terminal()
+                && eval.is_terminal()
             {
                 break;
             }
@@ -668,8 +681,8 @@ async fn fast_js_http_handler_delivers_response_and_persists_completion() {
     .expect("persistence should emit terminal EvalUpdate");
 
     let persisted = store.get(eval_id).expect("eval persisted");
-    assert!(matches!(persisted.status, EvalStatus::Exited));
-    assert!(persisted.stopped_at.is_some());
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Succeeded));
+    assert!(persisted.started_at.is_some());
     match persisted.input {
         EvalInputSummary::Http { request } => {
             assert_eq!(request.response_status, 200);
@@ -687,7 +700,7 @@ pub(super) struct ControlledHandle {
     pub(super) stopped: Arc<AtomicBool>,
     pub(super) stop_notify: Arc<Notify>,
     pub(super) events: broadcast::Receiver<Arc<ExecutionEvent>>,
-    pub(super) term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+    pub(super) term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
 }
 
 #[async_trait]
@@ -715,7 +728,7 @@ impl ExecutionHandle for ControlledHandle {
         })
     }
 
-    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+    async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.term_recv
             .clone()
             .await
@@ -740,7 +753,7 @@ pub(super) struct BlockingTriggerExecutor {
     pub(super) started: Arc<Notify>,
     pub(super) release: Arc<Notify>,
     pub(super) stopped: Arc<AtomicBool>,
-    pub(super) terminal_on_release: EvalStatus,
+    pub(super) terminal_on_release: EvalOutcome,
 }
 
 #[async_trait]
@@ -756,8 +769,8 @@ impl Executor for BlockingTriggerExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
         let stop_notify = Arc::new(Notify::new());
@@ -769,14 +782,14 @@ impl Executor for BlockingTriggerExecutor {
         let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = tx.send(Arc::new(ExecutionEvent::Started));
             started.notify_one();
-            let final_status = tokio::select! {
-                _ = stop_notify_task.notified() => EvalStatus::Stopped,
+            let outcome = tokio::select! {
+                _ = stop_notify_task.notified() => EvalOutcome::Killed,
                 _ = release.notified() => terminal,
             };
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
-            let _ = term_tx.send(final_status);
+            let _ = tx.send(Arc::new(ExecutionEvent::Finished(outcome)));
+            let _ = term_tx.send(outcome);
         });
 
         Ok(Box::new(ControlledHandle {
@@ -832,16 +845,17 @@ async fn blocking_trigger_returns_terminal_crashed_eval_on_error() {
         .await
         .expect("blocking trigger returns terminal eval snapshot");
 
-    assert!(
-        matches!(eval.status, EvalStatus::Crashed),
-        "blocking trigger must return terminal Crashed status, got {:?}",
-        eval.status
+    assert_eq!(
+        eval.outcome(),
+        Some(EvalOutcome::Crashed),
+        "blocking trigger must return terminal Crashed outcome, got {:?}",
+        eval.result
     );
-    assert!(eval.stopped_at.is_some());
+    assert!(eval.started_at.is_some());
 
     let persisted = store.get(eval.id).expect("eval persisted");
-    assert!(matches!(persisted.status, EvalStatus::Crashed));
-    assert!(persisted.stopped_at.is_some());
+    assert_eq!(persisted.outcome(), Some(EvalOutcome::Crashed));
+    assert!(persisted.started_at.is_some());
 }
 
 #[tokio::test]
@@ -863,7 +877,7 @@ async fn async_trigger_returns_creating_without_waiting_for_completion() {
         started,
         release: Arc::clone(&release),
         stopped: Arc::new(AtomicBool::new(false)),
-        terminal_on_release: EvalStatus::Exited,
+        terminal_on_release: EvalOutcome::Succeeded,
     });
 
     let eval = srv
@@ -881,8 +895,8 @@ async fn async_trigger_returns_creating_without_waiting_for_completion() {
         .await
         .expect("async trigger succeeds immediately");
 
-    assert!(matches!(eval.status, EvalStatus::Creating));
-    assert!(eval.stopped_at.is_none());
+    assert!(eval.started_at.is_none());
+    assert!(eval.result.is_none());
 
     release.notify_one();
 }

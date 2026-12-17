@@ -13,7 +13,7 @@ use common::v1::types::{
     RoomFeature,
     error::{ApiError, ErrorCode},
     ids::RedexId,
-    redex::{EvalInput, EvalStatus, RedexFormat},
+    redex::{EvalInput, EvalOutcome, RedexFormat},
 };
 use headers::Host;
 use lamprey_script::engine::ExecutionEvent;
@@ -128,13 +128,19 @@ pub async fn redex_http(
                         let res = http::Response::from_parts(parts, axum::body::Body::from(bytes));
                         return Ok(res);
                     }
-                    ExecutionEvent::Status(EvalStatus::Crashed) => {
+                    ExecutionEvent::Finished(EvalOutcome::Crashed) => {
                         return Err(Error::ApiError(ApiError::with_message(
                             ErrorCode::ScriptError,
                             "redex crashed while generating a response".to_string(),
                         )));
                     }
-                    ExecutionEvent::Status(status) if status.is_terminal() => break,
+                    ExecutionEvent::Finished(EvalOutcome::Timeout) => {
+                        return Err(Error::ApiError(ApiError::with_message(
+                            ErrorCode::ScriptError,
+                            "redex timed out while generating a response".to_string(),
+                        )));
+                    }
+                    ExecutionEvent::Finished(_) => break,
                     _ => {}
                 },
                 Err(lamprey_script::Error::BroadcastLagged(_)) => continue,

@@ -7,7 +7,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use common::v1::types::redex::{
     Deploy, Eval, EvalInput, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalLogSource,
-    EvalStatus, Redex, RedexFormat, RedexMetadata, RedexStatus,
+    EvalOutcome, Redex, RedexFormat, RedexMetadata, RedexStatus,
 };
 use common::v1::types::repo::{RepoKind, RepoOwner};
 use common::v1::types::util::Time;
@@ -114,9 +114,16 @@ impl EvalStore for PostgresOverflowStore {
         rd.script_run_get(eval_id).await
     }
 
-    async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
+    async fn mark_started(&self, eval_id: EvalId) -> Result<Option<Time>> {
         let mut tx = self.db.begin().await?;
-        let updated = tx.script_run_update_status(eval_id, status).await?;
+        let started_at = tx.script_run_mark_started(eval_id).await?;
+        tx.commit().await?;
+        Ok(started_at)
+    }
+
+    async fn finish_eval(&self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
+        let mut tx = self.db.begin().await?;
+        let updated = tx.script_run_finish(eval_id, outcome).await?;
         tx.commit().await?;
         Ok(updated)
     }
@@ -149,7 +156,7 @@ impl EvalStore for PostgresOverflowStore {
 struct PollCountHandle {
     eval: Arc<Eval>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
-    term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+    term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
     poll_calls: Arc<AtomicUsize>,
     poll_notify: Arc<Notify>,
 }
@@ -178,7 +185,7 @@ impl ExecutionHandle for PollCountHandle {
         })
     }
 
-    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+    async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.term_recv
             .clone()
             .await
@@ -236,8 +243,8 @@ impl Executor for OverflowTestExecutor {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.into(),
         });
 
@@ -248,7 +255,7 @@ impl Executor for OverflowTestExecutor {
         let initial_batch = self.initial_batch_size;
 
         tokio::spawn(async move {
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = tx.send(Arc::new(ExecutionEvent::Started));
 
             // 1. Trigger the first batch flush so the persistence writer pauses at the barrier.
             for seq in 0..initial_batch {
@@ -285,8 +292,8 @@ impl Executor for OverflowTestExecutor {
                 redex_id,
                 accepted_after_overflow,
             ))));
-            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
-            let _ = term_tx.send(EvalStatus::Exited);
+            let _ = tx.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)));
+            let _ = term_tx.send(EvalOutcome::Succeeded);
         });
 
         Ok(Box::new(PollCountHandle {
@@ -414,7 +421,7 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
                         .unwrap()
                         .insert(entry.id, entry.content);
                 }
-                Ok(RedexStreamEvent::EvalUpdate { eval }) if eval.status.is_terminal() => break,
+                Ok(RedexStreamEvent::EvalUpdate { eval }) if eval.is_terminal() => break,
                 Ok(_) => {}
                 Err(RecvError::Lagged(_)) => continue,
                 Err(RecvError::Closed) => break,
@@ -447,9 +454,10 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
             {
                 let cur = eval_rx.borrow_and_update();
                 if let EvalWatchState::Snapshot(eval) = &*cur
-                    && eval.status.is_terminal()
+                    && eval.is_terminal()
                 {
-                    assert!(matches!(eval.status, EvalStatus::Exited));
+                    assert_eq!(eval.outcome(), Some(EvalOutcome::Succeeded));
+                    assert!(eval.started_at.is_some());
                     break;
                 }
             }
