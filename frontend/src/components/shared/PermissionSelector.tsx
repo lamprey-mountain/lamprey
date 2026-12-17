@@ -71,6 +71,8 @@ const permissionGroupOrder = (ty: RoomType) => {
 				"channels",
 				"voice",
 				"calendar",
+				"documents",
+				"redex",
 				"dangerous",
 			];
 		case "Server":

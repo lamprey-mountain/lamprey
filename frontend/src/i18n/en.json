@@ -363,10 +363,6 @@
 			"name": "Create rooms",
 			"description": "Can create new rooms"
 		},
-		"RoomForceJoin": {
-			"name": "Force join rooms",
-			"description": "Can forcibly make other users join and leave rooms and gdms. Can join any room and gdm."
-		},
 		"RoomJoin": {
 			"name": "Join rooms",
 			"description": "Can manually join and leave rooms and gdms"
@@ -387,9 +383,33 @@
 			"name": "Edit profile",
 			"description": "Can edit their own profile"
 		},
-		"ViewAnalytics": {
+		"RoomJoinForce": {
+			"name": "Force join rooms",
+			"description": "Can forcibly make other users join and leave rooms and gdms. Can join any room and gdm."
+		},
+		"AnalyticsView": {
 			"name": "View analytics",
 			"description": "Can view room analytics"
+		},
+		"MessageMassMention": {
+			"name": "Mention everyone",
+			"description": "Can mention @everyone, @here, and all roles"
+		},
+		"ServerMetrics": {
+			"name": "View server metrics",
+			"description": "Can access server metrics (prometheus)"
+		},
+		"ServerMaintenance": {
+			"name": "Server maintenance",
+			"description": "Can perform server maintenance tasks such as reindexing search, managing voice SFUs, and garbage collection"
+		},
+		"RedexManage": {
+			"name": "Manage redexes",
+			"description": "Can create, edit, and delete redexes, and stop evals"
+		},
+		"RedexInspect": {
+			"name": "Inspect redexes",
+			"description": "Can view redex logs, traces, metrics, and other debugging info"
 		}
 	},
 	"permission_overwrites": {
@@ -540,6 +560,18 @@
 		"DocumentComment": {
 			"name": "Comment on documents",
 			"description": "Can comment on documents, including documents outside of wikis."
+		},
+		"MessageMassMention": {
+			"name": "Mention everyone",
+			"description": "Can mention @everyone, @here, and all roles in this channel"
+		},
+		"RedexManage": {
+			"name": "Manage redexes",
+			"description": "Can create, edit, and delete redexes, and stop evals in this channel"
+		},
+		"RedexInspect": {
+			"name": "Inspect redexes",
+			"description": "Can view redex logs, traces, metrics, and other debugging info in this channel"
 		}
 	},
 	"permissions_group": {
@@ -555,7 +587,10 @@
 		"documents": "Documents",
 		"general": "General",
 		"threads": "Threads",
-		"other": "Other"
+		"other": "Other",
+		"application": "Applications",
+		"user": "User",
+		"redex": "Redex"
 	},
 	"message_content": {
 		"thread_created": "{{author}} created a thread: {{link}}. {{view_all}}",
