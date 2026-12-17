@@ -176,3 +176,6 @@ impl ConnectionQueue {
         self.queue.is_empty()
     }
 }
+
+#[cfg(test)]
+mod tests;
