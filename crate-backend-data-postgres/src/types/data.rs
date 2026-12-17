@@ -725,8 +725,8 @@ impl_perms!(
     RoomJoin,
     CallUpdate,
     RoomJoinForce,
-    ScriptManage,
-    ScriptInspect,
+    RedexManage,
+    RedexInspect,
 );
 
 pub struct DbInvite {

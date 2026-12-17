@@ -28,7 +28,7 @@ use common::v1::types::{
 use common::v1::types::{ChannelSeq, RoomFeature};
 use common::v2::types::HarvestId;
 use common::v2::types::media::{Media, MediaPatch, MediaQuarantine};
-use lamprey_backend_core::data::DataScript;
+use lamprey_backend_core::data::DataRedex;
 pub use lamprey_backend_core::data::{
     DataAdmin, DataApplication, DataAuditLogs, DataAutomod, DataCalendar, DataConfigInternal,
     DataConnection, DataDm, DataEmoji, DataInvite, DataMetrics, DataNotification, DataPermission,
@@ -91,7 +91,7 @@ pub trait Data:
     + DataPush
     + DataConfigInternal
     + DataRoomTemplate
-    + DataScript
+    + DataRedex
     + DataHarvest
     + Send
     + Sync

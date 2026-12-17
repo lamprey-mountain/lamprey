@@ -28,3 +28,16 @@ SET
 WHERE allow ?| ARRAY['ScriptManage', 'ScriptInspect']
    OR deny ?| ARRAY['ScriptManage', 'ScriptInspect'];
 
+ALTER TABLE redex_log RENAME COLUMN run_id TO eval_id;
+
+DO $$
+BEGIN
+    IF EXISTS (
+        SELECT 1
+        FROM pg_constraint
+        WHERE conname = 'redex_log_run_id_fkey'
+          AND conrelid = 'redex_log'::regclass
+    ) THEN
+        ALTER TABLE redex_log RENAME CONSTRAINT redex_log_run_id_fkey TO redex_log_eval_id_fkey;
+    END IF;
+END $$;

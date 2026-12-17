@@ -184,7 +184,7 @@ impl ServiceRedexes {
                 return;
             }
         };
-        match rd.script_get(redex_id).await {
+        match rd.redex_get(redex_id).await {
             Ok(Some(full_redex)) => {
                 drop(rd);
                 self.broadcast_room(
@@ -231,7 +231,7 @@ impl ServiceRedexes {
 
         let srv = self.globals.services();
         let mut txn = self.globals.begin().await?;
-        txn.script_create(
+        txn.redex_create(
             redex_id, &shortname, channel_id, repo_id, req.format, user_id,
         )
         .await?;
@@ -290,7 +290,7 @@ impl ServiceRedexes {
             .globals
             .begin_read()
             .await?
-            .script_get(redex_id)
+            .redex_get(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
@@ -311,13 +311,13 @@ impl ServiceRedexes {
             .globals
             .begin_read()
             .await?
-            .script_get(redex_id)
+            .redex_get(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
         if let Some(format) = update.format {
             let mut txn = self.globals.begin().await?;
-            txn.script_update_format(redex_id, format).await?;
+            txn.redex_update_format(redex_id, format).await?;
             txn.commit().await?;
         }
 
@@ -325,7 +325,7 @@ impl ServiceRedexes {
             .globals
             .begin_read()
             .await?
-            .script_get(redex_id)
+            .redex_get(redex_id)
             .await?
             .unwrap_or(existing);
 
@@ -434,7 +434,7 @@ impl ServiceRedexes {
             .globals
             .begin_read()
             .await?
-            .script_get(redex_id)
+            .redex_get(redex_id)
             .await?
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
@@ -685,7 +685,7 @@ impl ServiceRedexes {
         match handle.done().await {
             Ok(extracted) => {
                 let mut txn = self.globals.begin().await?;
-                txn.script_deploy_update(
+                txn.redex_deploy_update(
                     deploy.id,
                     RedexStatus::Valid,
                     extracted.metadata.clone(),
@@ -727,7 +727,7 @@ impl ServiceRedexes {
             message,
         };
         let mut txn = self.globals.begin().await?;
-        txn.script_deploy_update(deploy.id, status.clone(), deploy.metadata.clone(), &[])
+        txn.redex_deploy_update(deploy.id, status.clone(), deploy.metadata.clone(), &[])
             .await?;
         txn.commit().await?;
 

@@ -82,7 +82,7 @@ impl PgFixture {
         let shortname = format!("t{}", &redex_id.to_string().replace("-", "")[..11]);
 
         let mut tx = self.db.begin().await.expect("begin tx");
-        tx.script_create(
+        tx.redex_create(
             redex_id,
             &shortname,
             channel_id,
@@ -91,7 +91,7 @@ impl PgFixture {
             self.user_id,
         )
         .await
-        .expect("script_create");
+        .expect("redex_create");
 
         let (_, _, init_change) = tx
             .repo_create(DbRepoCreate {
@@ -120,9 +120,9 @@ impl PgFixture {
             created_at: now,
             deleted_at: None,
         };
-        tx.script_deploy_create(&deploy)
+        tx.redex_deploy_create(&deploy)
             .await
-            .expect("script_deploy_create");
+            .expect("redex_deploy_create");
 
         let eval = Eval {
             id: eval_id,
@@ -133,9 +133,9 @@ impl PgFixture {
             result: None,
             input: EvalInputSummary::Extraction,
         };
-        tx.script_run_create(&eval)
+        tx.redex_eval_create(&eval)
             .await
-            .expect("script_run_create");
+            .expect("redex_eval_create");
         tx.commit().await.expect("commit fixture");
 
         (redex_id, eval_id)
@@ -160,7 +160,7 @@ fn make_log_entry(redex_id: RedexId, id: u64) -> EvalLogEntry {
 }
 
 #[tokio::test]
-async fn script_log_insert_batch_preserves_supplied_live_ids_across_overflow_gap() {
+async fn redex_log_insert_batch_preserves_supplied_live_ids_across_overflow_gap() {
     let Some(fx) = PgFixture::connect().await else {
         return;
     };
@@ -172,20 +172,20 @@ async fn script_log_insert_batch_preserves_supplied_live_ids_across_overflow_gap
     let after_gap = vec![make_log_entry(redex_id, 65), make_log_entry(redex_id, 66)];
 
     let mut tx = fx.db.begin().await.expect("begin batch 1");
-    tx.script_log_insert_batch(eval_id, &before_gap)
+    tx.redex_log_insert_batch(eval_id, &before_gap)
         .await
         .expect("insert before_gap");
     tx.commit().await.expect("commit batch 1");
 
     let mut tx = fx.db.begin().await.expect("begin batch 2");
-    tx.script_log_insert_batch(eval_id, &after_gap)
+    tx.redex_log_insert_batch(eval_id, &after_gap)
         .await
         .expect("insert after_gap");
     tx.commit().await.expect("commit batch 2");
 
     let mut rd = fx.db.begin_read().await.expect("begin read");
     let page = rd
-        .script_log_list(
+        .redex_log_list(
             eval_id,
             PaginationQuery {
                 from: None,
@@ -195,7 +195,7 @@ async fn script_log_insert_batch_preserves_supplied_live_ids_across_overflow_gap
             },
         )
         .await
-        .expect("script_log_list");
+        .expect("redex_log_list");
 
     assert_eq!(page.items.len(), 66);
     let by_id: HashMap<u64, String> = page

@@ -853,7 +853,7 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
                 .globals
                 .begin_read()
                 .await?
-                .script_get(init.redex_id)
+                .redex_get(init.redex_id)
                 .await?
                 .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 

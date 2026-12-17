@@ -49,36 +49,36 @@ struct PostgresOverflowStore {
 impl EvalStore for PostgresOverflowStore {
     async fn get_redex(&self, redex_id: RedexId) -> Result<Option<Redex>> {
         let mut rd = self.db.begin_read().await?;
-        rd.script_get(redex_id).await
+        rd.redex_get(redex_id).await
     }
 
     async fn delete_redex(&self, redex_id: RedexId) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        tx.script_delete(redex_id).await?;
+        tx.redex_delete(redex_id).await?;
         tx.commit().await?;
         Ok(())
     }
 
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
         let mut rd = self.db.begin_read().await?;
-        rd.script_deploy_get(redex_id, deploy_id).await
+        rd.redex_deploy_get(redex_id, deploy_id).await
     }
 
     async fn get_latest_valid_deploy(&self, redex_id: RedexId) -> Result<Option<Deploy>> {
         let mut rd = self.db.begin_read().await?;
-        rd.script_deploy_get_latest_valid(redex_id).await
+        rd.redex_deploy_get_latest_valid(redex_id).await
     }
 
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        tx.script_deploy_create(deploy).await?;
+        tx.redex_deploy_create(deploy).await?;
         tx.commit().await?;
         Ok(())
     }
 
     async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        tx.script_deploy_delete(redex_id, deploy_id).await?;
+        tx.redex_deploy_delete(redex_id, deploy_id).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -104,33 +104,33 @@ impl EvalStore for PostgresOverflowStore {
 
     async fn create_eval(&self, eval: &Eval) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        tx.script_run_create(eval).await?;
+        tx.redex_eval_create(eval).await?;
         tx.commit().await?;
         Ok(())
     }
 
     async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>> {
         let mut rd = self.db.begin_read().await?;
-        rd.script_run_get(eval_id).await
+        rd.redex_eval_get(eval_id).await
     }
 
     async fn mark_started(&self, eval_id: EvalId) -> Result<Option<Time>> {
         let mut tx = self.db.begin().await?;
-        let started_at = tx.script_run_mark_started(eval_id).await?;
+        let started_at = tx.redex_eval_mark_started(eval_id).await?;
         tx.commit().await?;
         Ok(started_at)
     }
 
     async fn finish_eval(&self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
         let mut tx = self.db.begin().await?;
-        let updated = tx.script_run_finish(eval_id, outcome).await?;
+        let updated = tx.redex_eval_finish(eval_id, outcome).await?;
         tx.commit().await?;
         Ok(updated)
     }
 
     async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()> {
         let mut tx = self.db.begin().await?;
-        tx.script_run_update_input(eval_id, input).await?;
+        tx.redex_eval_update_input(eval_id, input).await?;
         tx.commit().await?;
         Ok(())
     }
@@ -141,7 +141,7 @@ impl EvalStore for PostgresOverflowStore {
             self.first_batch_release.notified().await;
         }
         let mut tx = self.db.begin().await?;
-        tx.script_log_insert_batch(eval_id, entries).await?;
+        tx.redex_log_insert_batch(eval_id, entries).await?;
         tx.commit().await?;
         self.inserted_count
             .fetch_add(entries.len(), Ordering::AcqRel);
@@ -356,7 +356,7 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
 
     let shortname = format!("p{}", &redex_id.to_string().replace("-", "")[..11]);
     let mut tx = db.begin().await.expect("begin fixture tx");
-    tx.script_create(
+    tx.redex_create(
         redex_id,
         &shortname,
         channel_id,
@@ -365,7 +365,7 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
         user_id,
     )
     .await
-    .expect("script_create");
+    .expect("redex_create");
     let (_, _, init_change) = tx
         .repo_create(DbRepoCreate {
             id: repo_id,
@@ -380,7 +380,7 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
         })
         .await
         .expect("repo_create");
-    tx.script_deploy_create(&Deploy {
+    tx.redex_deploy_create(&Deploy {
         id: deploy_id,
         redex_id,
         change_id: init_change.id,
@@ -393,7 +393,7 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
         deleted_at: None,
     })
     .await
-    .expect("script_deploy_create");
+    .expect("redex_deploy_create");
     tx.commit().await.expect("commit fixture tx");
 
     let store = Arc::new(PostgresOverflowStore {
@@ -469,13 +469,13 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
 
     let _ = timeout(Duration::from_secs(2), collector_task).await;
 
-    // Read full history back from real PostgreSQL via script_log_list pagination.
+    // Read full history back from real PostgreSQL via redex_log_list pagination.
     let mut persisted_by_id: HashMap<u64, String> = HashMap::new();
     let mut cursor: Option<u64> = None;
     loop {
         let mut rd = db.begin_read().await.expect("begin_read");
         let page = rd
-            .script_log_list(
+            .redex_log_list(
                 eval_id,
                 PaginationQuery {
                     from: cursor,
@@ -485,7 +485,7 @@ async fn bounded_overflow_preserves_live_id_for_first_accepted_entry_in_postgres
                 },
             )
             .await
-            .expect("script_log_list");
+            .expect("redex_log_list");
         for entry in &page.items {
             persisted_by_id.insert(entry.id, entry.content.clone());
         }

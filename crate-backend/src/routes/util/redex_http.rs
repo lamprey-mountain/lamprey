@@ -62,9 +62,9 @@ pub async fn redex_http(
 
     let mut data = globals.begin_read().await?;
     let redex = if let Ok(redex_id) = RedexId::from_str(prefix) {
-        data.script_get(redex_id).await?
+        data.redex_get(redex_id).await?
     } else {
-        data.script_get_by_shortname(prefix).await?
+        data.redex_get_by_shortname(prefix).await?
     };
     let Some(redex) = redex else {
         return redex_not_found(globals.config().html_url.as_str());
@@ -78,7 +78,7 @@ pub async fn redex_http(
     let room = srv.rooms.load_snapshot(room_id, false).await?;
     room.ensure_feature(&RoomFeature::Scripts)?;
 
-    let Some(deploy) = data.script_deploy_get_latest_valid(redex.id).await? else {
+    let Some(deploy) = data.redex_deploy_get_latest_valid(redex.id).await? else {
         return Err(Error::ApiError(ApiError::from_code(
             ErrorCode::RedexNotDeployed,
         )));

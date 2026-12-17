@@ -10,8 +10,7 @@ use common::v1::types::{
     ChannelId, DeployId, EvalId, PaginationDirection, PaginationQuery, PaginationResponse, RedexId,
     RepoId, UserId,
 };
-use lamprey_backend_core::data::DataScript;
-use sqlx::{query, query_file, query_file_scalar};
+use lamprey_backend_core::data::DataRedex;
 use time::PrimitiveDateTime;
 use tracing::warn;
 use uuid::Uuid;
@@ -62,7 +61,7 @@ pub struct DbRedexWithLatestDeploy {
 }
 
 #[derive(Debug, Clone, sqlx::FromRow)]
-pub struct DbRun {
+pub struct DbEval {
     pub id: Uuid,
     pub redex_id: Uuid,
     pub deploy_id: Uuid,
@@ -73,8 +72,18 @@ pub struct DbRun {
     pub input: serde_json::Value,
 }
 
-impl From<DbRun> for Eval {
-    fn from(row: DbRun) -> Self {
+#[derive(Debug, Clone, sqlx::FromRow)]
+pub struct DbEvalLog {
+    pub line_id: i64,
+    pub created_at: PrimitiveDateTime,
+    pub level: i16,
+    pub source: serde_json::Value,
+    pub content: String,
+    pub attributes: serde_json::Value,
+}
+
+impl From<DbEval> for Eval {
+    fn from(row: DbEval) -> Self {
         let result = match (row.ended_at, row.outcome) {
             (Some(ended_at), Some(outcome)) => Some(EvalResult {
                 ended_at: ended_at.into(),
@@ -188,8 +197,8 @@ impl From<DbRedexWithLatestDeploy> for Redex {
 }
 
 #[async_trait]
-impl DataScript for Postgres {
-    async fn script_create(
+impl DataRedex for Postgres {
+    async fn redex_create(
         &mut self,
         redex_id: RedexId,
         shortname: &str,
@@ -218,15 +227,11 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_update_format(
-        &mut self,
-        script_id: RedexId,
-        format: RedexFormat,
-    ) -> Result<()> {
+    async fn redex_update_format(&mut self, redex_id: RedexId, format: RedexFormat) -> Result<()> {
         let mut conn = self.acquire().await?;
 
         sqlx::query("UPDATE redex SET format = $2 WHERE id = $1 AND deleted_at IS NULL")
-            .bind(*script_id)
+            .bind(*redex_id)
             .bind(format.as_str())
             .execute(conn.ext())
             .await?;
@@ -234,13 +239,13 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_delete(&mut self, script_id: RedexId) -> Result<()> {
+    async fn redex_delete(&mut self, redex_id: RedexId) -> Result<()> {
         let mut tx = self.begin_tx().await?;
 
         sqlx::query(
             "UPDATE redex SET deleted_at = (now() AT TIME ZONE 'UTC') WHERE id = $1 AND deleted_at IS NULL",
         )
-        .bind(*script_id)
+        .bind(*redex_id)
         .execute(tx.ext())
         .await?;
 
@@ -252,7 +257,7 @@ impl DataScript for Postgres {
               AND deleted_at IS NULL
             "#,
         )
-        .bind(*script_id)
+        .bind(*redex_id)
         .execute(tx.ext())
         .await?;
 
@@ -264,7 +269,7 @@ impl DataScript for Postgres {
               AND NOT read_only
             "#,
         )
-        .bind(*script_id)
+        .bind(*redex_id)
         .execute(tx.ext())
         .await?;
 
@@ -272,7 +277,7 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_get(&mut self, script_id: RedexId) -> Result<Option<Redex>> {
+    async fn redex_get(&mut self, redex_id: RedexId) -> Result<Option<Redex>> {
         let mut conn = self.acquire().await?;
         let row = sqlx::query_as::<_, DbRedexWithLatestDeploy>(
             r#"
@@ -303,14 +308,14 @@ impl DataScript for Postgres {
             WHERE rx.id = $1 AND rx.deleted_at IS NULL
             "#,
         )
-        .bind(*script_id)
+        .bind(*redex_id)
         .fetch_optional(conn.ext())
         .await?;
 
         Ok(row.map(Redex::from))
     }
 
-    async fn script_get_by_shortname(&mut self, shortname: &str) -> Result<Option<Redex>> {
+    async fn redex_get_by_shortname(&mut self, shortname: &str) -> Result<Option<Redex>> {
         let mut conn = self.acquire().await?;
         let row = sqlx::query_as::<_, DbRedexWithLatestDeploy>(
             r#"
@@ -348,7 +353,7 @@ impl DataScript for Postgres {
         Ok(row.map(Redex::from))
     }
 
-    async fn script_list_by_channel(
+    async fn redex_list_by_channel(
         &mut self,
         channel_id: ChannelId,
         pagination: PaginationQuery<RedexId>,
@@ -403,7 +408,7 @@ impl DataScript for Postgres {
         )
     }
 
-    async fn script_deploy_create(&mut self, deploy: &Deploy) -> Result<()> {
+    async fn redex_deploy_create(&mut self, deploy: &Deploy) -> Result<()> {
         let mut conn = self.acquire().await?;
 
         let metadata_json = serde_json::to_value(&deploy.metadata)?;
@@ -434,7 +439,7 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_deploy_update(
+    async fn redex_deploy_update(
         &mut self,
         deploy_id: DeployId,
         status: RedexStatus,
@@ -460,27 +465,23 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_deploy_delete(
-        &mut self,
-        script_id: RedexId,
-        deploy_id: DeployId,
-    ) -> Result<()> {
+    async fn redex_deploy_delete(&mut self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
         let mut conn = self.acquire().await?;
 
         sqlx::query(
             "UPDATE redex_deploy SET deleted_at = (now() AT TIME ZONE 'UTC') WHERE id = $1 AND redex_id = $2 AND deleted_at IS NULL",
         )
         .bind(*deploy_id)
-        .bind(*script_id)
+        .bind(*redex_id)
         .execute(conn.ext())
         .await?;
 
         Ok(())
     }
 
-    async fn script_deploy_get(
+    async fn redex_deploy_get(
         &mut self,
-        script_id: RedexId,
+        redex_id: RedexId,
         deploy_id: DeployId,
     ) -> Result<Option<Deploy>> {
         let mut conn = self.acquire().await?;
@@ -491,7 +492,7 @@ impl DataScript for Postgres {
             WHERE redex_id = $1 AND id = $2 AND deleted_at IS NULL
             "#,
         )
-        .bind(*script_id)
+        .bind(*redex_id)
         .bind(*deploy_id)
         .fetch_optional(conn.ext())
         .await?;
@@ -499,10 +500,7 @@ impl DataScript for Postgres {
         Ok(row.map(Deploy::from))
     }
 
-    async fn script_deploy_get_latest_valid(
-        &mut self,
-        script_id: RedexId,
-    ) -> Result<Option<Deploy>> {
+    async fn redex_deploy_get_latest_valid(&mut self, redex_id: RedexId) -> Result<Option<Deploy>> {
         let mut conn = self.acquire().await?;
         let row = sqlx::query_as::<_, DbRedexDeploy>(
             r#"
@@ -513,16 +511,16 @@ impl DataScript for Postgres {
             LIMIT 1
             "#,
         )
-        .bind(*script_id)
+        .bind(*redex_id)
         .fetch_optional(conn.ext())
         .await?;
 
         Ok(row.map(Deploy::from))
     }
 
-    async fn script_deploy_list(
+    async fn redex_deploy_list(
         &mut self,
-        script_id: RedexId,
+        redex_id: RedexId,
         pagination: PaginationQuery<DeployId>,
     ) -> Result<PaginationResponse<Deploy>> {
         let p: Pagination<_> = pagination.try_into()?;
@@ -539,7 +537,7 @@ impl DataScript for Postgres {
                 LIMIT $5
                 "#,
             )
-            .bind(*script_id)
+            .bind(*redex_id)
             .bind(*p.after)
             .bind(*p.before)
             .bind(p.dir.to_string())
@@ -547,38 +545,38 @@ impl DataScript for Postgres {
             sqlx::query_scalar::<_, Option<i64>>(
                 "SELECT count(*) FROM redex_deploy WHERE redex_id = $1 AND deleted_at IS NULL",
             )
-            .bind(*script_id),
+            .bind(*redex_id),
             |row: DbRedexDeploy| Deploy::from(row),
             |d: &Deploy| d.id.to_string()
         )
     }
 
-    async fn script_log_insert(&mut self, run_id: EvalId, entry: &EvalLogEntry) -> Result<()> {
+    async fn redex_log_insert(&mut self, eval_id: EvalId, entry: &EvalLogEntry) -> Result<()> {
         let mut conn = self.acquire().await?;
         let level_int = i16::from(entry.level);
         let source_json = serde_json::to_value(&entry.source)?;
         let attrs = serde_json::to_value(&entry.attributes)?;
 
-        query!(
+        sqlx::query(
             r#"
-            INSERT INTO redex_log (run_id, line_id, created_at, level, source, content, attributes)
-            VALUES ($1, (SELECT COALESCE(MAX(line_id), -1) + 1 FROM redex_log WHERE run_id = $1), (now() AT TIME ZONE 'UTC'), $2, $3, $4, $5)
+            INSERT INTO redex_log (eval_id, line_id, created_at, level, source, content, attributes)
+            VALUES ($1, (SELECT COALESCE(MAX(line_id), -1) + 1 FROM redex_log WHERE eval_id = $1), (now() AT TIME ZONE 'UTC'), $2, $3, $4, $5)
             "#,
-            *run_id,
-            level_int,
-            &source_json,
-            &entry.content,
-            attrs,
         )
+        .bind(*eval_id)
+        .bind(level_int)
+        .bind(&source_json)
+        .bind(&entry.content)
+        .bind(attrs)
         .execute(conn.ext())
         .await?;
 
         Ok(())
     }
 
-    async fn script_log_insert_batch(
+    async fn redex_log_insert_batch(
         &mut self,
-        run_id: EvalId,
+        eval_id: EvalId,
         entries: &[EvalLogEntry],
     ) -> Result<()> {
         if entries.is_empty() {
@@ -606,7 +604,7 @@ impl DataScript for Postgres {
 
         sqlx::query(
             r#"
-            INSERT INTO redex_log (run_id, line_id, created_at, level, source, content, attributes)
+            INSERT INTO redex_log (eval_id, line_id, created_at, level, source, content, attributes)
             SELECT
                 $1,
                 t.line_id,
@@ -619,7 +617,7 @@ impl DataScript for Postgres {
                 AS t(line_id, created_at, level, source, content, attributes)
             "#,
         )
-        .bind(*run_id)
+        .bind(*eval_id)
         .bind(&line_ids)
         .bind(&created_ats)
         .bind(&levels)
@@ -632,27 +630,38 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_log_list(
+    async fn redex_log_list(
         &mut self,
-        run_id: EvalId,
+        eval_id: EvalId,
         pagination: PaginationQuery<u64>,
     ) -> Result<PaginationResponse<EvalLogEntry>> {
         let p: Pagination<_> = pagination.try_into()?;
-        let run_id_uuid = *run_id;
+        let eval_id_uuid = *eval_id;
 
         gen_paginate!(
             p,
             self,
-            query_file!(
-                "sql/redex_log_list.sql",
-                run_id_uuid,
-                p.after as i64,
-                p.before.min(i64::MAX as u64) as i64,
-                p.dir.to_string(),
-                (p.limit + 1) as i32
-            ),
-            query_file_scalar!("sql/redex_log_count.sql", run_id_uuid),
-            |row| {
+            sqlx::query_as::<_, DbEvalLog>(
+                r#"
+                SELECT line_id, created_at, level, source, content, attributes
+                FROM redex_log
+                WHERE eval_id = $1
+                  AND line_id > (CASE WHEN $2 = 0 AND $4 = 'f' THEN -1 ELSE $2 END)
+                  AND line_id < $3
+                ORDER BY (CASE WHEN $4 = 'f' THEN line_id END), line_id DESC
+                LIMIT $5
+                "#,
+            )
+            .bind(eval_id_uuid)
+            .bind(p.after as i64)
+            .bind(p.before.min(i64::MAX as u64) as i64)
+            .bind(p.dir.to_string())
+            .bind((p.limit + 1) as i32),
+            sqlx::query_scalar::<_, Option<i64>>(
+                "SELECT COUNT(*) FROM redex_log WHERE eval_id = $1",
+            )
+            .bind(eval_id_uuid),
+            |row: DbEvalLog| {
                 let level = EvalLogLevel::try_from(row.level).unwrap_or(EvalLogLevel::Info);
                 EvalLogEntry {
                     id: row.line_id as u64,
@@ -667,9 +676,9 @@ impl DataScript for Postgres {
         )
     }
 
-    async fn script_run_create(&mut self, run: &Eval) -> Result<()> {
+    async fn redex_eval_create(&mut self, eval: &Eval) -> Result<()> {
         let mut conn = self.acquire().await?;
-        let input_json = serde_json::to_value(&run.input).unwrap_or(serde_json::Value::Null);
+        let input_json = serde_json::to_value(&eval.input).unwrap_or(serde_json::Value::Null);
 
         sqlx::query(
             r#"
@@ -677,13 +686,13 @@ impl DataScript for Postgres {
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
         )
-        .bind(*run.id)
-        .bind(*run.redex_id)
-        .bind(*run.deploy_id)
-        .bind(PrimitiveDateTime::from(run.created_at))
-        .bind(run.started_at.map(PrimitiveDateTime::from))
-        .bind(run.result.map(|r| PrimitiveDateTime::from(r.ended_at)))
-        .bind(run.result.map(|r| eval_outcome_to_i16(r.outcome)))
+        .bind(*eval.id)
+        .bind(*eval.redex_id)
+        .bind(*eval.deploy_id)
+        .bind(PrimitiveDateTime::from(eval.created_at))
+        .bind(eval.started_at.map(PrimitiveDateTime::from))
+        .bind(eval.result.map(|r| PrimitiveDateTime::from(r.ended_at)))
+        .bind(eval.result.map(|r| eval_outcome_to_i16(r.outcome)))
         .bind(input_json)
         .execute(conn.ext())
         .await?;
@@ -691,28 +700,28 @@ impl DataScript for Postgres {
         Ok(())
     }
 
-    async fn script_run_get(&mut self, run_id: EvalId) -> Result<Option<Eval>> {
+    async fn redex_eval_get(&mut self, eval_id: EvalId) -> Result<Option<Eval>> {
         let mut conn = self.acquire().await?;
-        let row = sqlx::query_as::<_, DbRun>(
+        let row = sqlx::query_as::<_, DbEval>(
             "SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input FROM redex_eval WHERE id = $1",
         )
-        .bind(*run_id)
+        .bind(*eval_id)
         .fetch_optional(conn.ext())
         .await?;
 
         Ok(row.map(Into::into))
     }
 
-    async fn script_run_list(
+    async fn redex_eval_list(
         &mut self,
-        script_id: RedexId,
+        redex_id: RedexId,
         pagination: PaginationQuery<EvalId>,
     ) -> Result<PaginationResponse<Eval>> {
         let p: Pagination<_> = pagination.try_into()?;
         gen_paginate!(
             p,
             self,
-            sqlx::query_as::<_, DbRun>(
+            sqlx::query_as::<_, DbEval>(
                 r#"
                 SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input
                 FROM redex_eval
@@ -722,7 +731,7 @@ impl DataScript for Postgres {
                 LIMIT $5
                 "#,
             )
-            .bind(*script_id)
+            .bind(*redex_id)
             .bind(*p.after)
             .bind(*p.before)
             .bind(p.dir.to_string())
@@ -730,13 +739,13 @@ impl DataScript for Postgres {
             sqlx::query_scalar::<_, Option<i64>>(
                 "SELECT COUNT(*) FROM redex_eval WHERE redex_id = $1",
             )
-            .bind(*script_id),
-            |row: DbRun| Eval::from(row),
+            .bind(*redex_id),
+            |row: DbEval| Eval::from(row),
             |r: &Eval| r.id.to_string()
         )
     }
 
-    async fn script_run_mark_started(&mut self, run_id: EvalId) -> Result<Option<Time>> {
+    async fn redex_eval_mark_started(&mut self, eval_id: EvalId) -> Result<Option<Time>> {
         let mut conn = self.acquire().await?;
         let started_at = sqlx::query_scalar::<_, PrimitiveDateTime>(
             r#"
@@ -746,14 +755,14 @@ impl DataScript for Postgres {
             RETURNING started_at
             "#,
         )
-        .bind(*run_id)
+        .bind(*eval_id)
         .fetch_optional(conn.ext())
         .await?;
 
         Ok(started_at.map(Into::into))
     }
 
-    async fn script_run_finish(&mut self, run_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
+    async fn redex_eval_finish(&mut self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
         let mut conn = self.acquire().await?;
         let outcome_int = eval_outcome_to_i16(outcome);
 
@@ -764,7 +773,7 @@ impl DataScript for Postgres {
             WHERE id = $1 AND ended_at IS NULL
             "#,
         )
-        .bind(*run_id)
+        .bind(*eval_id)
         .bind(outcome_int)
         .execute(conn.ext())
         .await?;
@@ -772,16 +781,16 @@ impl DataScript for Postgres {
         Ok(res.rows_affected() > 0)
     }
 
-    async fn script_run_update_input(
+    async fn redex_eval_update_input(
         &mut self,
-        run_id: EvalId,
+        eval_id: EvalId,
         input: &EvalInputSummary,
     ) -> Result<()> {
         let mut conn = self.acquire().await?;
         let input_json = serde_json::to_value(input).unwrap_or(serde_json::Value::Null);
 
         sqlx::query("UPDATE redex_eval SET input = $2 WHERE id = $1")
-            .bind(*run_id)
+            .bind(*eval_id)
             .bind(input_json)
             .execute(conn.ext())
             .await?;
@@ -895,9 +904,9 @@ mod tests {
     }
 
     #[test]
-    fn db_run_maps_lifecycle_states_and_outcomes() {
+    fn db_eval_maps_lifecycle_states_and_outcomes() {
         let now = PrimitiveDateTime::from(Time::now_utc());
-        let base = |started_at, ended_at, outcome| DbRun {
+        let base = |started_at, ended_at, outcome| DbEval {
             id: Uuid::now_v7(),
             redex_id: Uuid::now_v7(),
             deploy_id: Uuid::now_v7(),
