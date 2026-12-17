@@ -352,6 +352,12 @@ impl Shard {
                 if let Some(old_key) = self.timeout_keys.remove(&(call_slot, peer_slot)) {
                     self.timeout_queue.remove(&old_key);
                 }
+                // str0m represents "not happening" with an instant 100 years away.
+                // DelayQueue panics past ~795 days. Leave idle peers unscheduled
+                // until signalling or a packet wakes them, cancelling any old timer.
+                if t.saturating_duration_since(Instant::now()) > Duration::from_secs(365 * 86400) {
+                    continue;
+                }
                 let key = self
                     .timeout_queue
                     .insert_at((call_slot, peer_slot), t.into());
@@ -757,6 +763,7 @@ mod tests {
         let channel_id = ChannelId::new();
         let user_id = UserId::new();
         let peer_id = PeerSessionId(1);
+        shard.stats_interval = None;
         shard.handle_command(ShardCommand::CreatePeer {
             channel_id,
             peer_id,
@@ -764,6 +771,11 @@ mod tests {
         });
         assert_eq!(shard.calls.len(), 1);
         assert_eq!(shard.channels.len(), 1);
+
+        // A fresh peer with no stats or SDP has no RTC deadline yet.
+        shard.drain_calls().await;
+        assert!(shard.timeout_queue.is_empty());
+        assert!(shard.timeout_keys.is_empty());
 
         // Backend-requested disconnect removes peer, evicts empty call, and emits ShardEvents
         shard.handle_command(ShardCommand::Signalling {
