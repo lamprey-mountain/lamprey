@@ -98,6 +98,9 @@ pub trait ExecutionHandle: Send + Sync {
     /// wait for this execution to finish, returning the extraction data if extraction was successful
     async fn done(&self) -> Result<ScriptExtracted>;
 
+    /// wait for the executor to terminate and return its final status
+    async fn terminated(&self) -> Result<EvalStatus>;
+
     // /// wait for this execution to finish, returning the returned http response if this used an http input
     // async fn done_http_response(&mut self) -> Result<()>;
 

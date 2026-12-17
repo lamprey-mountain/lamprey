@@ -70,6 +70,7 @@ pub struct JsExecutionHandle {
     stop_notify: Arc<Notify>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
     ext_recv: Shared<oneshot::Receiver<StdResult<ScriptExtracted, Arc<Error>>>>,
+    term_recv: Shared<oneshot::Receiver<EvalStatus>>,
 }
 
 impl JsExecutionHandle {
@@ -80,6 +81,7 @@ impl JsExecutionHandle {
             stop_notify: self.stop_notify.clone(),
             events: self.events.resubscribe(),
             ext_recv: self.ext_recv.clone(),
+            term_recv: self.term_recv.clone(),
         }
     }
 }
@@ -236,6 +238,7 @@ impl Executor for JsExecutor {
         // new events channel per run too
         let (events_sender, events_receiver) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
         let (ext_send, ext_recv) = oneshot::channel();
+        let (term_tx, term_rx) = oneshot::channel();
 
         let redex_id = self.script.redex_id;
         let deploy_id = self.script.deploy_id;
@@ -275,30 +278,36 @@ impl Executor for JsExecutor {
             )
             .await;
 
-            if let Err(err) = &extracted {
-                if stop_signal_task.load(Ordering::Acquire) {
-                    let _ =
-                        events_sender.send(Arc::new(ExecutionEvent::Status(EvalStatus::Stopped)));
-                } else {
-                    error!("eval runtime error: {:?}", err);
+            let final_status = match &extracted {
+                Ok(_) => EvalStatus::Exited,
+                Err(err) => {
+                    if stop_signal_task.load(Ordering::Acquire) {
+                        let _ = events_sender
+                            .send(Arc::new(ExecutionEvent::Status(EvalStatus::Stopped)));
+                        EvalStatus::Stopped
+                    } else {
+                        error!("eval runtime error: {:?}", err);
 
-                    let log = EvalLogEntry {
-                        id: 0,
-                        created_at: Time::now_utc(),
-                        level: EvalLogLevel::Error,
-                        source: EvalLogSource::Runtime,
-                        content: err.to_string(),
-                        attributes: Default::default(),
-                    };
-                    let _ = events_sender.send(Arc::new(ExecutionEvent::Log(log)));
+                        let log = EvalLogEntry {
+                            id: 0,
+                            created_at: Time::now_utc(),
+                            level: EvalLogLevel::Error,
+                            source: EvalLogSource::Runtime,
+                            content: err.to_string(),
+                            attributes: Default::default(),
+                        };
+                        let _ = events_sender.send(Arc::new(ExecutionEvent::Log(log)));
 
-                    let _ =
-                        events_sender.send(Arc::new(ExecutionEvent::Status(EvalStatus::Crashed)));
+                        let _ = events_sender
+                            .send(Arc::new(ExecutionEvent::Status(EvalStatus::Crashed)));
+                        EvalStatus::Crashed
+                    }
                 }
-            }
+            };
 
             // TODO: error handling
             let _ = ext_send.send(extracted.map_err(Arc::new));
+            let _ = term_tx.send(final_status);
         });
 
         let handle = JsExecutionHandle {
@@ -307,6 +316,7 @@ impl Executor for JsExecutor {
             stop_notify,
             events: events_receiver,
             ext_recv: ext_recv.shared(),
+            term_recv: term_rx.shared(),
         };
 
         Ok(Box::new(handle))
@@ -648,6 +658,13 @@ impl ExecutionHandle for JsExecutionHandle {
             },
             Err(e) => Err(Error::OneshotRecv(e.to_string())),
         }
+    }
+
+    async fn terminated(&self) -> Result<EvalStatus> {
+        self.term_recv
+            .clone()
+            .await
+            .map_err(|e| Error::OneshotRecv(e.to_string()))
     }
 
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {

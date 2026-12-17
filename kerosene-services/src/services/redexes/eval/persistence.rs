@@ -19,8 +19,9 @@ use super::{
 
 const LOG_BATCH_SIZE: usize = 64;
 const LOG_FLUSH_INTERVAL: Duration = Duration::from_millis(100);
-const STOP_SIGNAL_GRACE: Duration = Duration::from_millis(50);
 const TERMINAL_PERSIST_RETRY_DELAY: Duration = Duration::from_millis(10);
+
+pub(in crate::services::redexes) const STOP_CONFIRM_TIMEOUT: Duration = Duration::from_secs(5);
 
 pub(in crate::services::redexes) const MAX_PENDING_LOG_ENTRIES: usize = 1024;
 pub(in crate::services::redexes) const MAX_PENDING_LOG_BYTES: usize = 512 * 1024;
@@ -168,6 +169,11 @@ fn estimate_log_entry_bytes(entry: &EvalLogEntry) -> usize {
         .saturating_add(64)
 }
 
+struct PendingStopWaiter {
+    reply: StopWaiter,
+    deadline: Instant,
+}
+
 enum NextWork {
     Lifecycle(Option<LifecycleEvent>),
     Stop(Option<StopWaiter>),
@@ -187,10 +193,7 @@ pub(super) struct PersistenceWorker {
     created_at: Time,
     current_input: EvalInputSummary,
     terminal_published: bool,
-    stop_requested: bool,
-    stop_grace_elapsed: bool,
-    stop_deadline: Option<Instant>,
-    stop_waiters: Vec<StopWaiter>,
+    stop_waiters: Vec<PendingStopWaiter>,
     log_queue: Arc<BoundedLogQueue>,
     eval_tx: watch::Sender<EvalWatchState>,
     handles: Arc<DashMap<EvalId, ActiveEval>>,
@@ -221,9 +224,6 @@ impl PersistenceWorker {
             created_at,
             current_input: initial_input,
             terminal_published: false,
-            stop_requested: false,
-            stop_grace_elapsed: false,
-            stop_deadline: None,
             stop_waiters: Vec::new(),
             log_queue,
             eval_tx,
@@ -266,7 +266,7 @@ impl PersistenceWorker {
             }
 
             let log_deadline = self.log_queue.flush_deadline();
-            let stop_deadline = self.stop_deadline;
+            let stop_deadline = self.next_stop_deadline();
 
             let work = tokio::select! {
                 biased;
@@ -297,9 +297,7 @@ impl PersistenceWorker {
                     }
                 }
                 NextWork::Lifecycle(None) => {
-                    final_result = self
-                        .handle_stream_closed(false, &mut stop_rx, &mut stop_rx_closed)
-                        .await;
+                    final_result = self.handle_stream_closed(false).await;
                     break;
                 }
                 NextWork::Stop(Some(waiter)) => {
@@ -309,12 +307,7 @@ impl PersistenceWorker {
                     stop_rx_closed = true;
                 }
                 NextWork::StopDeadline => {
-                    self.stop_grace_elapsed = true;
-                    self.stop_deadline = None;
-                    if let Some(done_result) = self.try_finalize_stop_on_deadline().await {
-                        final_result = done_result;
-                        break;
-                    }
+                    self.expire_timed_out_stop_waiters(Instant::now());
                 }
                 NextWork::LogWake => {
                     if self.log_queue.is_flush_due(Instant::now()) {
@@ -328,17 +321,30 @@ impl PersistenceWorker {
         self.finish(final_result, stop_rx);
     }
 
-    fn accept_stop_waiter(&mut self, waiter: StopWaiter) {
-        self.stop_waiters.push(waiter);
-        self.stop_requested = true;
-        if self.stop_deadline.is_none() {
-            let delay = if self.stop_grace_elapsed {
-                Duration::ZERO
+    fn accept_stop_waiter(&mut self, reply: StopWaiter) {
+        self.stop_waiters.push(PendingStopWaiter {
+            reply,
+            deadline: Instant::now() + STOP_CONFIRM_TIMEOUT,
+        });
+    }
+
+    fn next_stop_deadline(&self) -> Option<Instant> {
+        self.stop_waiters.iter().map(|w| w.deadline).min()
+    }
+
+    fn expire_timed_out_stop_waiters(&mut self, now: Instant) {
+        let mut remaining = Vec::with_capacity(self.stop_waiters.len());
+        for waiter in self.stop_waiters.drain(..) {
+            if waiter.deadline <= now {
+                let _ = waiter.reply.send(Err(Error::Internal(format!(
+                    "timed out waiting for eval {} to confirm stop",
+                    self.eval_id
+                ))));
             } else {
-                STOP_SIGNAL_GRACE
-            };
-            self.stop_deadline = Some(Instant::now() + delay);
+                remaining.push(waiter);
+            }
         }
+        self.stop_waiters = remaining;
     }
 
     async fn handle_lifecycle_event(
@@ -383,10 +389,9 @@ impl PersistenceWorker {
                 }
                 None
             }
-            LifecycleEvent::StreamClosed { saw_terminal } => Some(
-                self.handle_stream_closed(saw_terminal, stop_rx, stop_rx_closed)
-                    .await,
-            ),
+            LifecycleEvent::StreamClosed { saw_terminal } => {
+                Some(self.handle_stream_closed(saw_terminal).await)
+            }
         }
     }
 
@@ -431,20 +436,10 @@ impl PersistenceWorker {
         Some(self.persist_and_publish_terminal(status).await)
     }
 
-    async fn handle_stream_closed(
-        &mut self,
-        saw_terminal: bool,
-        stop_rx: &mut mpsc::UnboundedReceiver<StopWaiter>,
-        stop_rx_closed: &mut bool,
-    ) -> Result<()> {
+    async fn handle_stream_closed(&mut self, saw_terminal: bool) -> Result<()> {
         self.flush_logs(true).await;
         if saw_terminal || self.terminal_published {
             return Ok(());
-        }
-        if self.stop_requested {
-            return self
-                .finalize_stopped_terminal(stop_rx, stop_rx_closed)
-                .await;
         }
         self.handle_early_stream_close().await
     }
@@ -486,7 +481,7 @@ impl PersistenceWorker {
                     if !*stop_rx_closed {
                         tokio::select! {
                             waiter = stop_rx.recv() => match waiter {
-                                Some(w) => self.stop_waiters.push(w),
+                                Some(w) => self.accept_stop_waiter(w),
                                 None => *stop_rx_closed = true,
                             },
                             _ = sleep(TERMINAL_PERSIST_RETRY_DELAY) => {}
@@ -499,55 +494,6 @@ impl PersistenceWorker {
         }
 
         self.persist_and_publish_terminal(EvalStatus::Stopped).await
-    }
-
-    async fn try_finalize_stop_on_deadline(&mut self) -> Option<Result<()>> {
-        self.flush_logs(true).await;
-        if self.terminal_published {
-            return Some(Ok(()));
-        }
-
-        match self
-            .store
-            .update_status(self.eval_id, EvalStatus::Stopped)
-            .await
-        {
-            Ok(true) => {
-                let eval = self.build_or_load_terminal_eval(EvalStatus::Stopped).await;
-                self.publish_terminal(eval).await;
-                Some(Ok(()))
-            }
-            Ok(false) => match self.store.get_eval(self.eval_id).await {
-                Ok(Some(persisted)) if persisted.status.is_terminal() => {
-                    self.terminal_published = true;
-                    publish_terminal_if_pending(&self.eval_tx, persisted);
-                    Some(Ok(()))
-                }
-                Ok(_) => {
-                    let err = Error::Internal(format!(
-                        "failed to confirm Stopped status for eval {} in storage",
-                        self.eval_id
-                    ));
-                    reply_stop_error(&mut self.stop_waiters, err);
-                    None
-                }
-                Err(err) => {
-                    reply_stop_error(&mut self.stop_waiters, err);
-                    None
-                }
-            },
-            Err(err) => {
-                if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
-                    && persisted.status.is_terminal()
-                {
-                    self.terminal_published = true;
-                    publish_terminal_if_pending(&self.eval_tx, persisted);
-                    return Some(Ok(()));
-                }
-                reply_stop_error(&mut self.stop_waiters, err);
-                None
-            }
-        }
     }
 
     async fn persist_and_publish_terminal(&mut self, status: EvalStatus) -> Result<()> {
@@ -752,13 +698,13 @@ impl PersistenceWorker {
     fn finish(mut self, result: Result<()>, mut stop_rx: mpsc::UnboundedReceiver<StopWaiter>) {
         self.handles.remove(&self.eval_id);
         stop_rx.close();
-        while let Ok(waiter) = stop_rx.try_recv() {
-            self.stop_waiters.push(waiter);
+        while let Ok(reply) = stop_rx.try_recv() {
+            self.accept_stop_waiter(reply);
         }
         match result {
             Ok(()) => {
                 for waiter in self.stop_waiters.drain(..) {
-                    let _ = waiter.send(Ok(()));
+                    let _ = waiter.reply.send(Ok(()));
                 }
             }
             Err(err) => {
@@ -768,13 +714,13 @@ impl PersistenceWorker {
     }
 }
 
-fn reply_stop_error(waiters: &mut Vec<StopWaiter>, err: Error) {
+fn reply_stop_error(waiters: &mut Vec<PendingStopWaiter>, err: Error) {
     let mut drained = mem::take(waiters).into_iter();
     if let Some(first) = drained.next() {
         let msg = err.to_string();
-        let _ = first.send(Err(err));
+        let _ = first.reply.send(Err(err));
         for rest in drained {
-            let _ = rest.send(Err(Error::Internal(msg.clone())));
+            let _ = rest.reply.send(Err(Error::Internal(msg.clone())));
         }
     }
 }

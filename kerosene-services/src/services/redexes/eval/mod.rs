@@ -34,13 +34,15 @@ use self::persistence::{
     load_or_build_terminal_eval, persist_terminal_status,
 };
 #[cfg(test)]
-pub(super) use self::persistence::{MAX_PENDING_LOG_BYTES, MAX_PENDING_LOG_ENTRIES};
+pub(super) use self::persistence::{
+    MAX_PENDING_LOG_BYTES, MAX_PENDING_LOG_ENTRIES, STOP_CONFIRM_TIMEOUT,
+};
 use super::{RedexStreamEvent, ServiceRedexes};
 
 type StopWaiter = oneshot::Sender<Result<()>>;
 
 #[derive(Clone, Debug)]
-enum EvalWatchState {
+pub(super) enum EvalWatchState {
     Snapshot(Eval),
     Failed(String),
 }
@@ -280,6 +282,10 @@ impl ExecutionHandle for ForwardedExecutionHandle {
 
     async fn done(&self) -> ScriptResult<ScriptExtracted> {
         self.inner.done().await
+    }
+
+    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+        self.inner.terminated().await
     }
 
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
@@ -633,7 +639,7 @@ impl ServiceRedexes {
         Ok(handle)
     }
 
-    async fn spawn_loaded_watched(
+    pub(super) async fn spawn_loaded_watched(
         &self,
         channel_id: ChannelId,
         redex_id: RedexId,
@@ -782,13 +788,19 @@ impl ServiceRedexes {
                         reader_logs.push(entry);
                     }
                     ExecutionEvent::Status(status) => {
-                        let is_terminal = status.is_terminal();
-                        let _ = caller_tx.send(Arc::clone(&event));
-                        let _ = lifecycle_tx.send(LifecycleEvent::Status(status.clone()));
-                        if is_terminal {
+                        if status.is_terminal() {
+                            let terminal = match event_handle.terminated().await {
+                                Ok(ack) if ack.is_terminal() => ack,
+                                _ => status.clone(),
+                            };
+                            let _ =
+                                caller_tx.send(Arc::new(ExecutionEvent::Status(terminal.clone())));
+                            let _ = lifecycle_tx.send(LifecycleEvent::Status(terminal));
                             saw_terminal = true;
                             break;
                         }
+                        let _ = caller_tx.send(Arc::clone(&event));
+                        let _ = lifecycle_tx.send(LifecycleEvent::Status(status.clone()));
                     }
                     ExecutionEvent::Extracted(_) => {
                         let _ = caller_tx.send(Arc::clone(&event));
@@ -810,6 +822,15 @@ impl ServiceRedexes {
                         });
                     }
                 }
+            }
+
+            if !saw_terminal
+                && let Ok(terminal) = event_handle.terminated().await
+                && terminal.is_terminal()
+            {
+                let _ = caller_tx.send(Arc::new(ExecutionEvent::Status(terminal.clone())));
+                let _ = lifecycle_tx.send(LifecycleEvent::Status(terminal));
+                saw_terminal = true;
             }
 
             let _ = lifecycle_tx.send(LifecycleEvent::StreamClosed { saw_terminal });

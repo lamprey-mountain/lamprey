@@ -17,7 +17,7 @@ use common::v1::types::{
     },
     util::Time,
 };
-use futures::FutureExt;
+use futures::{FutureExt, future::Shared};
 use tokio::sync::{broadcast, oneshot};
 use tracing::error;
 use wasmtime::{
@@ -56,7 +56,8 @@ pub struct WasmHandle {
     engine: Engine,
     stop_signal: Arc<AtomicBool>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
-    ext_recv: futures::future::Shared<oneshot::Receiver<ScriptExtracted>>,
+    ext_recv: Shared<oneshot::Receiver<ScriptExtracted>>,
+    term_recv: Shared<oneshot::Receiver<EvalStatus>>,
 }
 
 impl WasmManager {
@@ -107,6 +108,7 @@ impl Executor for WasmExecutor {
     async fn spawn(&self, input: EvalInput, eval_id: EvalId) -> Result<Box<dyn ExecutionHandle>> {
         let (events_tx, events_rx) = broadcast::channel(1024);
         let (ext_tx, ext_rx) = oneshot::channel();
+        let (term_tx, term_rx) = oneshot::channel();
 
         let redex_id = self.redex_id;
         let deploy_id = self.deploy_id;
@@ -229,15 +231,16 @@ impl Executor for WasmExecutor {
             watchdog_done.store(true, Ordering::Release);
             watchdog.abort();
 
-            let final_status = if task_stop.load(Ordering::Acquire) {
-                EvalStatus::Stopped
-            } else if result.is_ok() {
+            let final_status = if result.is_ok() {
                 EvalStatus::Exited
+            } else if task_stop.load(Ordering::Acquire) {
+                EvalStatus::Stopped
             } else {
                 EvalStatus::Crashed
             };
 
-            let _ = events_tx.send(Arc::new(ExecutionEvent::Status(final_status)));
+            let _ = events_tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
+            let _ = term_tx.send(final_status);
         });
 
         Ok(Box::new(WasmHandle {
@@ -246,6 +249,7 @@ impl Executor for WasmExecutor {
             stop_signal,
             events: events_rx,
             ext_recv: ext_rx.shared(),
+            term_recv: term_rx.shared(),
         }))
     }
 }
@@ -275,6 +279,13 @@ impl ExecutionHandle for WasmHandle {
             .map_err(|e| Error::OneshotRecv(e.to_string()))
     }
 
+    async fn terminated(&self) -> Result<EvalStatus> {
+        self.term_recv
+            .clone()
+            .await
+            .map_err(|e| Error::OneshotRecv(e.to_string()))
+    }
+
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
         Box::new(WasmHandle {
             run: self.run.clone(),
@@ -282,6 +293,7 @@ impl ExecutionHandle for WasmHandle {
             stop_signal: self.stop_signal.clone(),
             events: self.events.resubscribe(),
             ext_recv: self.ext_recv.clone(),
+            term_recv: self.term_recv.clone(),
         })
     }
 }

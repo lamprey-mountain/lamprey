@@ -14,6 +14,8 @@ use common::v1::types::{
     BookmarkId, ChangeId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
 };
 use dashmap::DashMap;
+use futures::FutureExt;
+use futures::future::Shared;
 use http::{Request, Response};
 use kerosene_core::config::Config;
 use kerosene_core::error::{ApiError, ErrorCode};
@@ -23,7 +25,7 @@ use lamprey_script::{
     Result as ScriptResult,
 };
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, oneshot};
 use tokio::time::timeout;
 
 use super::eval::EvalStore;
@@ -305,6 +307,39 @@ impl EvalStore for MockEvalStore {
 pub(super) struct MockHandle {
     pub(super) eval: Arc<Eval>,
     pub(super) events: broadcast::Receiver<Arc<ExecutionEvent>>,
+    pub(super) term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+}
+
+impl MockHandle {
+    pub(super) fn new(
+        eval: Arc<Eval>,
+        events: broadcast::Receiver<Arc<ExecutionEvent>>,
+        term_rx: oneshot::Receiver<EvalStatus>,
+    ) -> Self {
+        Self {
+            eval,
+            events,
+            term_recv: term_rx.shared(),
+        }
+    }
+
+    pub(super) fn completed(
+        eval: Arc<Eval>,
+        events: broadcast::Receiver<Arc<ExecutionEvent>>,
+        status: EvalStatus,
+    ) -> Self {
+        let (term_tx, term_rx) = oneshot::channel();
+        let _ = term_tx.send(status);
+        Self::new(eval, events, term_rx)
+    }
+
+    pub(super) fn dropped_without_terminal(
+        eval: Arc<Eval>,
+        events: broadcast::Receiver<Arc<ExecutionEvent>>,
+    ) -> Self {
+        let (_term_tx, term_rx) = oneshot::channel();
+        Self::new(eval, events, term_rx)
+    }
 }
 
 #[async_trait]
@@ -329,10 +364,18 @@ impl ExecutionHandle for MockHandle {
         })
     }
 
+    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+        self.term_recv
+            .clone()
+            .await
+            .map_err(|e| ScriptError::OneshotRecv(e.to_string()))
+    }
+
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
         Box::new(MockHandle {
             eval: Arc::clone(&self.eval),
             events: self.events.resubscribe(),
+            term_recv: self.term_recv.clone(),
         })
     }
 }
@@ -374,7 +417,11 @@ impl Executor for ImmediateHttpExecutor {
         let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
         drop(tx);
 
-        Ok(Box::new(MockHandle { eval, events: rx }))
+        Ok(Box::new(MockHandle::completed(
+            eval,
+            rx,
+            EvalStatus::Exited,
+        )))
     }
 }
 
@@ -600,6 +647,7 @@ pub(super) struct ControlledHandle {
     pub(super) stopped: Arc<AtomicBool>,
     pub(super) stop_notify: Arc<Notify>,
     pub(super) events: broadcast::Receiver<Arc<ExecutionEvent>>,
+    pub(super) term_recv: Shared<oneshot::Receiver<EvalStatus>>,
 }
 
 #[async_trait]
@@ -627,12 +675,20 @@ impl ExecutionHandle for ControlledHandle {
         })
     }
 
+    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+        self.term_recv
+            .clone()
+            .await
+            .map_err(|e| ScriptError::OneshotRecv(e.to_string()))
+    }
+
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
         Box::new(Self {
             eval: Arc::clone(&self.eval),
             stopped: Arc::clone(&self.stopped),
             stop_notify: Arc::clone(&self.stop_notify),
             events: self.events.resubscribe(),
+            term_recv: self.term_recv.clone(),
         })
     }
 }
@@ -670,18 +726,17 @@ impl Executor for BlockingTriggerExecutor {
         let release = Arc::clone(&self.release);
         let stop_notify_task = Arc::clone(&stop_notify);
         let terminal = self.terminal_on_release.clone();
+        let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
             let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
             started.notify_one();
-            tokio::select! {
-                _ = stop_notify_task.notified() => {
-                    let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Stopped)));
-                }
-                _ = release.notified() => {
-                    let _ = tx.send(Arc::new(ExecutionEvent::Status(terminal)));
-                }
-            }
+            let final_status = tokio::select! {
+                _ = stop_notify_task.notified() => EvalStatus::Stopped,
+                _ = release.notified() => terminal,
+            };
+            let _ = tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
+            let _ = term_tx.send(final_status);
         });
 
         Ok(Box::new(ControlledHandle {
@@ -689,6 +744,7 @@ impl Executor for BlockingTriggerExecutor {
             stopped,
             stop_notify,
             events: rx,
+            term_recv: term_rx.shared(),
         }))
     }
 }
