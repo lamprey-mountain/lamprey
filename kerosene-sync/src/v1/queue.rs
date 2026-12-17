@@ -99,15 +99,24 @@ impl ConnectionQueue {
             Some(self.seq_server)
         };
 
-        self.queue.push_front((seq_tag, msg));
-        self.queue.truncate(self.max_len);
+        self.enqueue(seq_tag, msg);
     }
 
     /// push a new message to this queue without a seq number
     pub fn push_ephemeral(&mut self, msg: MessageEnvelope) {
         debug!("push ephemeral message {:?}", msg);
-        self.queue.push_front((None, msg));
-        self.queue.truncate(self.max_len);
+        self.enqueue(None, msg);
+    }
+
+    fn enqueue(&mut self, seq: Option<u64>, msg: MessageEnvelope) {
+        if self.max_len == 0 {
+            return;
+        }
+        // Evict first so a full deque doesn't grow just to discard the oldest event.
+        if self.queue.len() == self.max_len {
+            self.queue.pop_back();
+        }
+        self.queue.push_front((seq, msg));
     }
 
     /// shortcut for push a new message to this queue
