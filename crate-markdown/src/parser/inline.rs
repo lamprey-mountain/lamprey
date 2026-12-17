@@ -220,6 +220,10 @@ impl<'a> ParseContext<'a> {
                         }
 
                         match tok.kind {
+                            // A URL token includes opening parentheses but stops before `)`.
+                            TokenKind::Url => {
+                                paren_depth += self.tokenizer.text(tok.span).matches('(').count();
+                            }
                             TokenKind::Newline => {
                                 // links can't span multiple lines
                                 self.builder

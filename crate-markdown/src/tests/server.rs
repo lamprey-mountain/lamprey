@@ -68,3 +68,12 @@ fn parse_links() {
     assert_eq!(links.len(), 1);
     assert_eq!(links[0].href(), "https://example.com");
 }
+
+#[test]
+fn link_destination_keeps_balanced_parentheses() {
+    let url = "https://example.com/1_(a)";
+    let doc = Parser::new().parse(&format!("[x]({url})"));
+    let links: Vec<_> = doc.tree().iter_links().collect();
+    assert_eq!(links.len(), 1);
+    assert_eq!(links[0].href(), url);
+}
