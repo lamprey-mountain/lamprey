@@ -13,11 +13,12 @@ use common::v1::types::util::Time;
 use common::v1::types::{
     BookmarkId, ChannelId, DeployId, EvalId, MessageSync, RedexId, RepoId, UserId,
 };
+use futures::FutureExt;
 use http::{Request, Response};
 use lamprey_script::engine::{ExecutionEvent, ScriptExtracted};
 use lamprey_script::{Error as ScriptError, ExecutionHandle, Executor, Result as ScriptResult};
 use tokio::sync::broadcast::error::RecvError;
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, oneshot};
 use tokio::task::yield_now;
 use tokio::time::{sleep, timeout};
 
@@ -63,6 +64,10 @@ impl ExecutionHandle for NotifyingStopHandle {
         })
     }
 
+    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+        self.inner.terminated().await
+    }
+
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
         Box::new(Self {
             inner: ControlledHandle {
@@ -70,6 +75,7 @@ impl ExecutionHandle for NotifyingStopHandle {
                 stopped: Arc::clone(&self.inner.stopped),
                 stop_notify: Arc::clone(&self.inner.stop_notify),
                 events: self.inner.events.resubscribe(),
+                term_recv: self.inner.term_recv.clone(),
             },
             stop_called: Arc::clone(&self.stop_called),
         })
@@ -100,23 +106,22 @@ impl Executor for NotifyingStopExecutor {
         let stop_notify_task = Arc::clone(&stop_notify);
         let terminal = self.terminal_on_release.clone();
         let ignore_stop = self.ignore_stop;
+        let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
             let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
             started.notify_one();
-            if ignore_stop {
+            let final_status = if ignore_stop {
                 release.notified().await;
-                let _ = tx.send(Arc::new(ExecutionEvent::Status(terminal)));
+                terminal
             } else {
                 tokio::select! {
-                    _ = stop_notify_task.notified() => {
-                        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Stopped)));
-                    }
-                    _ = release.notified() => {
-                        let _ = tx.send(Arc::new(ExecutionEvent::Status(terminal)));
-                    }
+                    _ = stop_notify_task.notified() => EvalStatus::Stopped,
+                    _ = release.notified() => terminal,
                 }
-            }
+            };
+            let _ = tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
+            let _ = term_tx.send(final_status);
         });
 
         Ok(Box::new(NotifyingStopHandle {
@@ -125,6 +130,7 @@ impl Executor for NotifyingStopExecutor {
                 stopped,
                 stop_notify,
                 events: rx,
+                term_recv: term_rx.shared(),
             },
             stop_called: Arc::clone(&self.stop_called),
         }))
@@ -605,6 +611,7 @@ impl Executor for LogFloodHttpExecutor {
         let log_count = self.log_count;
         let payload = "x".repeat(self.payload_len);
         let body = self.body.clone();
+        let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
             let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
@@ -635,9 +642,10 @@ impl Executor for LogFloodHttpExecutor {
                 .unwrap();
             let _ = tx.send(Arc::new(ExecutionEvent::HttpResponse(response)));
             let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
+            let _ = term_tx.send(EvalStatus::Exited);
         });
 
-        Ok(Box::new(MockHandle { eval, events: rx }))
+        Ok(Box::new(MockHandle::new(eval, rx, term_rx)))
     }
 }
 
@@ -783,6 +791,7 @@ impl Executor for TrickleLogExecutor {
         });
         let redex_id = self.redex_id;
         let finish = Arc::clone(&self.finish);
+        let (term_tx, term_rx) = oneshot::channel();
 
         tokio::spawn(async move {
             let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
@@ -812,9 +821,10 @@ impl Executor for TrickleLogExecutor {
             }
             finish.notified().await;
             let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
+            let _ = term_tx.send(EvalStatus::Exited);
         });
 
-        Ok(Box::new(MockHandle { eval, events: rx }))
+        Ok(Box::new(MockHandle::new(eval, rx, term_rx)))
     }
 }
 

@@ -1,5 +1,5 @@
+use std::sync::Arc;
 use std::sync::atomic::AtomicBool;
-use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -10,8 +10,11 @@ use common::v1::types::{ChannelId, DeployId, EvalId, RedexId, UserId};
 use http::Request;
 use lamprey_script::engine::ExecutionEvent;
 use lamprey_script::{Error as ScriptError, ExecutionHandle, Executor, Result as ScriptResult};
-use tokio::sync::{Notify, broadcast};
+use tokio::sync::{Notify, broadcast, oneshot};
+use tokio::task::yield_now;
+use tokio::time::{advance, pause, timeout};
 
+use super::eval::STOP_CONFIRM_TIMEOUT;
 use super::tests::{
     BlockingTriggerExecutor, ImmediateHttpExecutor, MockEvalStore, MockHandle, test_config,
 };
@@ -31,20 +34,23 @@ impl Executor for FailingSpawnExecutor {
     }
 }
 
-struct SilentStopExecutor {
+struct UnresponsiveStopExecutor {
     redex_id: RedexId,
     deploy_id: DeployId,
-    _keep_tx: Mutex<Vec<broadcast::Sender<Arc<ExecutionEvent>>>>,
+    started: Arc<Notify>,
+    release: Arc<Notify>,
+    terminal_on_release: EvalStatus,
 }
 
 #[async_trait]
-impl Executor for SilentStopExecutor {
+impl Executor for UnresponsiveStopExecutor {
     async fn spawn(
         &self,
         input: EvalInput,
         eval_id: EvalId,
     ) -> ScriptResult<Box<dyn ExecutionHandle>> {
         let (tx, rx) = broadcast::channel(16);
+        let (term_tx, term_rx) = oneshot::channel();
         let eval = Arc::new(Eval {
             id: eval_id,
             redex_id: self.redex_id,
@@ -54,9 +60,17 @@ impl Executor for SilentStopExecutor {
             status: EvalStatus::Creating,
             input: input.into(),
         });
-        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
-        self._keep_tx.lock().unwrap().push(tx);
-        Ok(Box::new(MockHandle { eval, events: rx }))
+        let started = Arc::clone(&self.started);
+        let release = Arc::clone(&self.release);
+        let terminal = self.terminal_on_release.clone();
+        tokio::spawn(async move {
+            let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            started.notify_one();
+            release.notified().await;
+            let _ = tx.send(Arc::new(ExecutionEvent::Status(terminal.clone())));
+            let _ = term_tx.send(terminal);
+        });
+        Ok(Box::new(MockHandle::new(eval, rx, term_rx)))
     }
 }
 
@@ -188,20 +202,28 @@ async fn stop_eval_persistence_failure_does_not_lose_finalization() {
         assert!(persisted.stopped_at.is_some());
     }
 
-    // Case B: stop_eval fails to persist while executor stays alive; handle stays retryable
+    // Case B: unresponsive executor times out stop_eval without manufacturing Stopped; handle stays owned until completion
     {
         let owned = Globals::new_for_test(test_config());
         let store = Arc::new(MockEvalStore::default());
-        let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+        let srv = Arc::new(ServiceRedexes::new_with_store(
+            owned.handle(),
+            None,
+            store.clone(),
+        ));
 
         let channel_id = ChannelId::new();
         let redex_id = RedexId::new();
         let deploy_id = DeployId::new();
+        let started = Arc::new(Notify::new());
+        let release = Arc::new(Notify::new());
 
-        let exec = Box::new(SilentStopExecutor {
+        let exec = Box::new(UnresponsiveStopExecutor {
             redex_id,
             deploy_id,
-            _keep_tx: Mutex::new(Vec::new()),
+            started: Arc::clone(&started),
+            release: Arc::clone(&release),
+            terminal_on_release: EvalStatus::Stopped,
         });
         let handle = srv
             .spawn_loaded(channel_id, redex_id, deploy_id, exec, EvalInput::Extraction)
@@ -209,23 +231,52 @@ async fn stop_eval_persistence_failure_does_not_lose_finalization() {
             .expect("spawn_loaded succeeds");
         let eval_id = handle.eval().id;
 
-        *store.fail_next_stop_updates.lock().unwrap() = 1;
+        timeout(Duration::from_secs(2), started.notified())
+            .await
+            .expect("executor active");
+
+        pause();
+        let srv_stop = Arc::clone(&srv);
+        let stop_task = tokio::spawn(async move { srv_stop.stop_eval(redex_id, eval_id).await });
+        for _ in 0..4 {
+            yield_now().await;
+        }
+        advance(STOP_CONFIRM_TIMEOUT + Duration::from_millis(10)).await;
+
+        let err = stop_task
+            .await
+            .expect("stop_task join")
+            .expect_err("unresponsive worker must fail stop_eval with timeout");
         assert!(
-            srv.stop_eval(redex_id, eval_id).await.is_err(),
-            "first stop_eval fails on injected DB error"
+            err.to_string().contains("timed out"),
+            "expected timeout error, got {err}"
         );
         assert!(
             srv.handles.contains_key(&eval_id),
-            "handle must not be dropped before stop persistence succeeds"
+            "handle must remain owned until executor terminates"
+        );
+        let still_running = store.get(eval_id).expect("eval persisted");
+        assert!(
+            !still_running.status.is_terminal(),
+            "timeout must not manufacture Stopped, got {:?}",
+            still_running.status
         );
 
-        // Retry once DB recovers: must succeed instead of returning NotFound
-        srv.stop_eval(redex_id, eval_id)
+        let srv_retry = Arc::clone(&srv);
+        let retry_task = tokio::spawn(async move { srv_retry.stop_eval(redex_id, eval_id).await });
+        for _ in 0..4 {
+            yield_now().await;
+        }
+        release.notify_one();
+
+        retry_task
             .await
-            .expect("retry stop_eval must succeed");
+            .expect("retry join")
+            .expect("retry stop_eval succeeds once executor finishes");
         let persisted = store.get(eval_id).expect("eval persisted");
         assert!(matches!(persisted.status, EvalStatus::Stopped));
         assert!(persisted.stopped_at.is_some());
+        assert!(!srv.handles.contains_key(&eval_id));
     }
 }
 
@@ -352,7 +403,11 @@ impl Executor for ImmediateExitExecutor {
         let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
         let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
         drop(tx);
-        Ok(Box::new(MockHandle { eval, events: rx }))
+        Ok(Box::new(MockHandle::completed(
+            eval,
+            rx,
+            EvalStatus::Exited,
+        )))
     }
 }
 
@@ -381,7 +436,7 @@ impl Executor for EarlyCloseExecutor {
         let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
         // Drop sender without emitting a terminal status event
         drop(tx);
-        Ok(Box::new(MockHandle { eval, events: rx }))
+        Ok(Box::new(MockHandle::dropped_without_terminal(eval, rx)))
     }
 }
 

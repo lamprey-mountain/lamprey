@@ -21,7 +21,10 @@ use super::tests::{BlockingTriggerExecutor, MockEvalStore, test_config};
 use crate::globals::Globals;
 use crate::prelude::*;
 
-fn seed_redex_and_valid_deploy(store: &MockEvalStore, user_id: UserId) -> (Redex, Deploy) {
+pub(super) fn seed_redex_and_valid_deploy(
+    store: &MockEvalStore,
+    user_id: UserId,
+) -> (Redex, Deploy) {
     let redex_id = RedexId::new();
     let channel_id = ChannelId::new();
     let repo_id = RepoId::new();
