@@ -268,6 +268,8 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 				defaultBookmarkId={doc.defaultBookmarkId()}
 				onSelectBookmark={doc.setBookmarkId}
 				suggestedRenames={suggestedRenames}
+				canEdit={hasPermission("DocumentEdit")}
+				canManage={hasPermission("ThreadManage")}
 			/>
 			<div class="menu-group">
 				<button

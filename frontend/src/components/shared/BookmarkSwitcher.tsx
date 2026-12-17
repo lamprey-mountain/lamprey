@@ -15,6 +15,7 @@ import { useRepos, useUsers } from "@/api";
 import { Icon } from "@/atoms/Icon";
 import { Search } from "@/atoms/Search";
 import { timeAgo } from "@/atoms/Time";
+import { useCurrentUser } from "@/contexts/currentUser";
 import { useModals } from "@/contexts/modal";
 import { getDate } from "@/utils/general";
 import {
@@ -109,13 +110,18 @@ export type BookmarkSwitcherProps = {
 	onMerge?: (bookmark: Bookmark) => Promise<void> | void;
 	onViewHistory?: () => void;
 	isHistoryOpen?: boolean;
+	canEdit?: boolean;
+	canManage?: boolean;
 };
 
 export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 	const [, modalCtl] = useModals();
 	const repos = useRepos();
 	const users = useUsers();
+	const currentUser = useCurrentUser();
 	const [filterText, setFilterText] = createSignal("");
+	const canEdit = () => props.canEdit ?? true;
+	const canManage = () => props.canManage ?? canEdit();
 
 	const bookmarkList = repos.useBookmarks(() => props.repoId);
 
@@ -158,6 +164,21 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 	const isDefaultBookmark = () => props.bookmarkId === props.defaultBookmarkId;
 	const isCurrentActive = () =>
 		(currentBookmark()?.state ?? "Active") === "Active";
+	const hasParentBookmark = () => Boolean(currentBookmark()?.parent_id);
+
+	// Matches backend ServiceDocuments::authorize_bookmark_edit(..., require_manage_for_others = true)
+	const canManageCurrentBookmark = () => {
+		const bm = currentBookmark();
+		if (!bm) {
+			return isDefaultBookmark() ? canEdit() : false;
+		}
+		const userId = currentUser()?.id;
+		if (bm.private && bm.creator_id !== userId) return false;
+		if (bm.creator_id !== userId && bm.id !== props.defaultBookmarkId) {
+			return canManage();
+		}
+		return canEdit();
+	};
 
 	const handleNewBookmark = async (isPrivate: boolean) => {
 		try {
@@ -203,7 +224,8 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 
 	const handleSyncBookmark = async () => {
 		const bookmark = currentBookmark();
-		if (props.onSync && bookmark) {
+		if (!bookmark?.parent_id || !canManageCurrentBookmark()) return;
+		if (props.onSync) {
 			await props.onSync(bookmark);
 			return;
 		}
@@ -216,13 +238,16 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 
 	const handleMergeFull = async () => {
 		const bookmark = currentBookmark();
-		if (props.onMerge && bookmark) {
+		if (!bookmark?.parent_id || !canManageCurrentBookmark() || !canEdit()) {
+			return;
+		}
+		if (props.onMerge) {
 			await props.onMerge(bookmark);
 			return;
 		}
 		try {
 			await repos.mergeBookmark(props.repoId, props.bookmarkId);
-			props.onSelectBookmark(bookmark?.parent_id ?? props.defaultBookmarkId);
+			props.onSelectBookmark(bookmark.parent_id ?? props.defaultBookmarkId);
 		} catch (e) {
 			console.error("Failed to merge bookmark:", e);
 		}
@@ -230,7 +255,7 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 
 	const handleRenameBookmark = () => {
 		const bookmark = currentBookmark();
-		if (!bookmark) return;
+		if (!bookmark || !canManageCurrentBookmark()) return;
 
 		modalCtl.prompt("rename bookmark", (newName) => {
 			if (newName && newName !== bookmark.name) {
@@ -404,65 +429,67 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 										}}
 									</For>
 								</Show>
-								<li class="separator"></li>
-								<li class="new">
-									<button
-										type="button"
-										class="button"
-										onClick={() => {
-											handleNewBookmark(false);
-											close();
-										}}
-									>
-										<Icon src={icBranchNew} />
-										<div class="info">
-											<div>New branch</div>
-											<div class="dim">Fork a new collaborative branch</div>
-										</div>
-									</button>
-								</li>
-								<li class="new">
-									<button
-										type="button"
-										class="button"
-										onClick={() => {
-											handleNewBookmark(true);
-											close();
-										}}
-									>
-										<Icon src={icBranchFork} />
-										<div class="info">
-											<div>New private branch</div>
-											<div class="dim">
-												Fork a private branch only visible to you
+								<Show when={canEdit()}>
+									<li class="separator"></li>
+									<li class="new">
+										<button
+											type="button"
+											class="button"
+											onClick={() => {
+												handleNewBookmark(false);
+												close();
+											}}
+										>
+											<Icon src={icBranchNew} />
+											<div class="info">
+												<div>New branch</div>
+												<div class="dim">Fork a new collaborative branch</div>
 											</div>
-										</div>
-									</button>
-								</li>
-								<li class="new">
-									<button
-										type="button"
-										class="button"
-										onClick={() => {
-											handlePinRevision();
-											close();
-										}}
-									>
-										<Icon src={icPin} />
-										<div class="info">
-											<div>Pin revision</div>
-											<div class="dim">
-												Tag the current state of this branch
+										</button>
+									</li>
+									<li class="new">
+										<button
+											type="button"
+											class="button"
+											onClick={() => {
+												handleNewBookmark(true);
+												close();
+											}}
+										>
+											<Icon src={icBranchFork} />
+											<div class="info">
+												<div>New private branch</div>
+												<div class="dim">
+													Fork a private branch only visible to you
+												</div>
 											</div>
-										</div>
-									</button>
-								</li>
+										</button>
+									</li>
+									<li class="new">
+										<button
+											type="button"
+											class="button"
+											onClick={() => {
+												handlePinRevision();
+												close();
+											}}
+										>
+											<Icon src={icPin} />
+											<div class="info">
+												<div>Pin revision</div>
+												<div class="dim">
+													Tag the current state of this branch
+												</div>
+											</div>
+										</button>
+									</li>
+								</Show>
 							</ul>
 						</div>
 						<div class="document-branch-actions">
 							<h3 class="dim header">actions</h3>
 							<ul>
-								<Show when={isCurrentActive()}>
+								<Show when={canEdit() && isCurrentActive()}>
 									<li>
 										<button
 											type="button"
@@ -503,7 +530,14 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 										</button>
 									</li>
 								</Show>
-								<Show when={!isDefaultBookmark() && isCurrentActive()}>
+								<Show
+									when={
+										canManageCurrentBookmark() &&
+										!isDefaultBookmark() &&
+										isCurrentActive() &&
+										hasParentBookmark()
+									}
+								>
 									<li>
 										<button
 											type="button"
@@ -520,24 +554,30 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 											</div>
 										</button>
 									</li>
-									<li>
-										<button
-											type="button"
-											class="button"
-											onClick={() => {
-												handleMergeFull();
-												close();
-											}}
-										>
-											<Icon src={icMergeFull} />
-											<div class="info">
-												<div>merge</div>
-												<div class="dim">fully merge all changes</div>
-											</div>
-										</button>
-									</li>
+									<Show when={canEdit()}>
+										<li>
+											<button
+												type="button"
+												class="button"
+												onClick={() => {
+													handleMergeFull();
+													close();
+												}}
+											>
+												<Icon src={icMergeFull} />
+												<div class="info">
+													<div>merge</div>
+													<div class="dim">fully merge all changes</div>
+												</div>
+											</button>
+										</li>
+									</Show>
 								</Show>
-								<Show when={currentBookmark()?.private}>
+								<Show
+									when={
+										canManageCurrentBookmark() && currentBookmark()?.private
+									}
+								>
 									<li>
 										<button
 											type="button"
@@ -555,7 +595,7 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 										</button>
 									</li>
 								</Show>
-								<Show when={!isDefaultBookmark()}>
+								<Show when={canManageCurrentBookmark() && !isDefaultBookmark()}>
 									<li>
 										<button
 											type="button"
@@ -574,59 +614,65 @@ export const BookmarkSwitcher = (props: BookmarkSwitcherProps) => {
 									</li>
 								</Show>
 							</ul>
-							<h3 class="dim header" style="margin-top: 8px;">
-								rename bookmark
-							</h3>
-							<ul>
-								<li>
-									<button
-										type="button"
-										class="button"
-										onClick={() => {
-											handleRenameBookmark();
-											close();
-										}}
+							<Show when={canManageCurrentBookmark()}>
+								<h3 class="dim header" style="margin-top: 8px;">
+									rename bookmark
+								</h3>
+								<ul>
+									<li>
+										<button
+											type="button"
+											class="button"
+											onClick={() => {
+												handleRenameBookmark();
+												close();
+											}}
+										>
+											<Icon src={icRename} />
+											<div class="info">
+												<div>rename</div>
+												<div class="dim">change the name of this bookmark</div>
+											</div>
+										</button>
+									</li>
+									<Show
+										when={
+											!isDefaultBookmark() &&
+											(props.suggestedRenames?.length ?? 0) > 0
+										}
 									>
-										<Icon src={icRename} />
-										<div class="info">
-											<div>rename</div>
-											<div class="dim">change the name of this bookmark</div>
-										</div>
-									</button>
-								</li>
-								<Show
-									when={
-										!isDefaultBookmark() &&
-										(props.suggestedRenames?.length ?? 0) > 0
-									}
-								>
-									<For each={props.suggestedRenames}>
-										{(name) => (
-											<li>
-												<button
-													type="button"
-													class="button"
-													onClick={() => {
-														const bookmark = currentBookmark();
-														if (bookmark) {
-															repos.updateBookmark(props.repoId, bookmark.id, {
-																name,
-															});
-														}
-														close();
-													}}
-												>
-													<Icon src={icRename} />
-													<div class="info">
-														<div>{name}</div>
-														<div class="dim">use suggested name</div>
-													</div>
-												</button>
-											</li>
-										)}
-									</For>
-								</Show>
-							</ul>
+										<For each={props.suggestedRenames}>
+											{(name) => (
+												<li>
+													<button
+														type="button"
+														class="button"
+														onClick={() => {
+															const bookmark = currentBookmark();
+															if (bookmark) {
+																repos.updateBookmark(
+																	props.repoId,
+																	bookmark.id,
+																	{
+																		name,
+																	},
+																);
+															}
+															close();
+														}}
+													>
+														<Icon src={icRename} />
+														<div class="info">
+															<div>{name}</div>
+															<div class="dim">use suggested name</div>
+														</div>
+													</button>
+												</li>
+											)}
+										</For>
+									</Show>
+								</ul>
+							</Show>
 						</div>
 					</div>
 				)}
