@@ -63,7 +63,16 @@ export class RedexesService extends BaseService<Redex> {
 				list.push(deploy);
 			}
 		}
-		return list.sort((a, b) => b.created_at.localeCompare(a.created_at));
+		return list.sort(
+			(a, b) =>
+				b.created_at.localeCompare(a.created_at) || b.id.localeCompare(a.id),
+		);
+	}
+
+	getLatestValidDeploy(redex_id: string): Deploy | undefined {
+		return this.getDeploysForRedex(redex_id).find(
+			(d) => d.status.type === "Valid",
+		);
 	}
 
 	async fetch(id: string): Promise<Redex> {
