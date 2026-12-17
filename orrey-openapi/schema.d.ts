@@ -1320,9 +1320,9 @@ export interface paths {
         get?: never;
         /**
          * Channel hide dm
-         * @description Hide a direct message channel from the dm list. It will be shown again when
-         *     a message is sent, when it's searched for, or when a dm is started with the
-         *     other user.
+         * @description Hide a direct message or group direct message channel from the dm list. It
+         *     will be shown again when a message is sent, when it's searched for, or when
+         *     a dm is started with the other user.
          */
         put: operations["dm_hide"];
         post?: never;
@@ -1772,7 +1772,7 @@ export interface paths {
         };
         /**
          * Redex list
-         * @description List scripts in a channel
+         * @description List redexes in a channel
          */
         get: operations["redex_list"];
         put?: never;
@@ -1781,254 +1781,6 @@ export interface paths {
          * @description Create a new redex in a channel
          */
         post: operations["redex_create"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex get
-         * @description Get a redex by ID
-         */
-        get: operations["redex_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Redex delete
-         * @description Delete a redex
-         */
-        delete: operations["redex_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/content": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        /**
-         * Redex content update
-         * @description Update the content of a redex (creates a new version)
-         */
-        put: operations["redex_content_update"];
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex dependency graph
-         * @description Get the dependency graph for a redex
-         */
-        get: operations["redex_depends"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/depends/update": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex dependency update
-         * @description Update redex dependencies, creates a new version
-         */
-        post: operations["redex_depends_update"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval list
-         * @description List evals for a redex
-         */
-        get: operations["redex_eval_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval get
-         * @description Get a specific eval
-         */
-        get: operations["redex_eval_get"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/log": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex eval log
-         * @description Get logs from a redex eval
-         */
-        get: operations["redex_eval_log"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/eval/{eval_id}/stop": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex eval stop
-         * @description Stop a evalning redex
-         */
-        post: operations["redex_eval_stop"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/trigger": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex trigger
-         * @description Run a redex with a trigger input
-         */
-        post: operations["redex_trigger"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex version list
-         * @description Get version history for a redex
-         */
-        get: operations["redex_version_list"];
-        put?: never;
-        post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        /**
-         * Redex version get
-         * @description Get a specific redex version
-         */
-        get: operations["redex_version_get"];
-        put?: never;
-        post?: never;
-        /**
-         * Redex version delete
-         * @description Delete a specific redex version
-         */
-        delete: operations["redex_version_delete"];
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/channel/{channel_id}/redex/{redex_id}/version/{version_id}/restore": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /**
-         * Redex version restore
-         * @description Restore a deleted redex version
-         */
-        post: operations["redex_version_restore"];
         delete?: never;
         options?: never;
         head?: never;
@@ -2264,6 +2016,27 @@ export interface paths {
          * @description Send a typing notification to a thread
          */
         post: operations["channel_typing"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/channel/{channel_id}/unhide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Channel unhide dm
+         * @description Show a hidden direct message or group direct message channel in the dm list
+         *     again.
+         */
+        post: operations["dm_unhide"];
         delete?: never;
         options?: never;
         head?: never;
@@ -3330,6 +3103,182 @@ export interface paths {
         get: operations["debug_ready"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex get
+         * @description Get a redex by ID
+         */
+        get: operations["redex_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Redex delete
+         * @description Soft-delete a redex and unload it from the runtime
+         */
+        delete: operations["redex_delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Redex update
+         * @description Update a redex
+         */
+        patch: operations["redex_update"];
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/deploy": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex deploy list
+         * @description List deploys for a redex
+         */
+        get: operations["redex_deploy_list"];
+        put?: never;
+        /**
+         * Redex deploy create
+         * @description Flush a bookmark into a Change or pin an existing Change, extract metadata/handlers, and activate a Deploy
+         */
+        post: operations["redex_deploy_create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/deploy/{deploy_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex deploy get
+         * @description Get a specific deploy
+         */
+        get: operations["redex_deploy_get"];
+        put?: never;
+        post?: never;
+        /**
+         * Redex deploy delete
+         * @description Soft-delete a specific deploy
+         */
+        delete: operations["redex_deploy_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/eval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex eval list
+         * @description List evals for a redex
+         */
+        get: operations["redex_eval_list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/eval/{eval_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex eval get
+         * @description Get a specific eval
+         */
+        get: operations["redex_eval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/eval/{eval_id}/log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Redex eval log
+         * @description Get paginated logs from a redex eval
+         */
+        get: operations["redex_eval_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/eval/{eval_id}/stop": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redex eval stop
+         * @description Stop a running eval
+         */
+        post: operations["redex_eval_stop"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/redex/{redex_id}/trigger": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Redex trigger
+         * @description Run a manual trigger against the active deploy of a redex
+         */
+        post: operations["redex_trigger"];
         delete?: never;
         options?: never;
         head?: never;
@@ -6771,20 +6720,20 @@ export interface components {
             metadata: {
                 changes: components["schemas"]["AuditLogChange"][];
                 channel_id: components["schemas"]["Id"];
+                deploy_id: components["schemas"]["Id"];
                 redex_id: components["schemas"]["Id"];
-                redex_version_id: components["schemas"]["Id"];
             };
             /** @enum {string} */
-            type: "RedexVersionCreate";
+            type: "RedexDeployCreate";
         } | {
             metadata: {
                 changes: components["schemas"]["AuditLogChange"][];
                 channel_id: components["schemas"]["Id"];
+                deploy_id: components["schemas"]["Id"];
                 redex_id: components["schemas"]["Id"];
-                redex_version_id: components["schemas"]["Id"];
             };
             /** @enum {string} */
-            type: "RedexVersionDelete";
+            type: "RedexDeployDelete";
         };
         /** @description filter to only return certain audit log entries */
         AuditLogFilter: {
@@ -7580,15 +7529,15 @@ export interface components {
             default_slowmode_message?: number | null;
             deleted_at?: components["schemas"]["Time"] | null;
             description?: string | null;
-            /**
-             * @description whether this dm channel is hidden for the current user
-             *
-             *     a dm is hidden until a message is sent in it. users can hide a dm
-             *     themselves, and it becomes visible again when it's searched for or when
-             *     a new message is sent. only used by `Dm` channels.
-             */
-            dm_hidden?: boolean | null;
             document?: components["schemas"]["ChannelDocument"] | null;
+            /**
+             * @description whether this dm or gdm channel is hidden for the current user
+             *
+             *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+             *     themselves, and it becomes visible again when it's opened or when a new
+             *     message is sent. only used by `Dm` and `Gdm` channels.
+             */
+            hidden?: boolean | null;
             icon?: components["schemas"]["Id"] | null;
             id: components["schemas"]["Id"];
             /** @description whether users without ThreadManage can add other members to this thread */
@@ -8474,6 +8423,45 @@ export interface components {
              */
             weight?: number;
         };
+        /** @description an immutable deployment of a redex pinned to a specific repo change */
+        Deploy: {
+            /** @description immutable repo change pinned by this deploy */
+            change_id: components["schemas"]["Id"];
+            created_at: components["schemas"]["Time"];
+            creator_id: components["schemas"]["Id"];
+            deleted_at?: components["schemas"]["Time"] | null;
+            format: components["schemas"]["RedexFormat"];
+            handlers: components["schemas"]["RedexHandler"][];
+            id: components["schemas"]["Id"];
+            metadata: components["schemas"]["RedexMetadata"];
+            redex_id: components["schemas"]["Id"];
+            status: components["schemas"]["RedexStatus"];
+        };
+        /** @description request body for deploying a redex */
+        DeployCreate: {
+            /** @description whether to process extraction asynchronously */
+            process_async?: boolean;
+            source?: components["schemas"]["DeploySource"] | null;
+        };
+        /** @description query parameters for deleting a deploy */
+        DeployDeleteQuery: {
+            /** @description forcibly stop running evals belonging to this deploy */
+            force?: boolean;
+        };
+        /** @description source for creating a deploy */
+        DeploySource: {
+            bookmark_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Bookmark";
+        } | {
+            change_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Change";
+        } | {
+            deploy_id: components["schemas"]["Id"];
+            /** @enum {string} */
+            type: "Deploy";
+        };
         Dispatch: {
             channel_id: components["schemas"]["Id"];
             dispatch: components["schemas"]["DispatchChannel"];
@@ -8851,12 +8839,12 @@ export interface components {
         /** @description a redex being run */
         Eval: {
             created_at: components["schemas"]["Time"];
+            deploy_id: components["schemas"]["Id"];
             id: components["schemas"]["Id"];
             input: components["schemas"]["EvalInputSummary"];
             redex_id: components["schemas"]["Id"];
-            redex_version_id: components["schemas"]["Id"];
-            status: components["schemas"]["EvalStatus"];
-            stopped_at?: components["schemas"]["Time"] | null;
+            result?: components["schemas"]["EvalResult"] | null;
+            started_at?: components["schemas"]["Time"] | null;
         };
         /** @description request to start a redex run via trigger */
         EvalCreateManual: {
@@ -8948,10 +8936,15 @@ export interface components {
             type: "Runtime";
         };
         /**
-         * @description status of an eval
+         * @description how a finished eval terminated
          * @enum {string}
          */
-        EvalStatus: "Creating" | "Active" | "Sleeping" | "Waking" | "Exited" | "Borked" | "Crashed" | "Stopped";
+        EvalOutcome: "Succeeded" | "Crashed" | "Killed" | "Replaced" | "Timeout";
+        /** @description terminal result of a finished eval */
+        EvalResult: {
+            ended_at: components["schemas"]["Time"];
+            outcome: components["schemas"]["EvalOutcome"];
+        };
         Event: {
             /** @description all groups in this member list */
             groups: components["schemas"]["MemberListGroup"][];
@@ -9784,17 +9777,6 @@ export interface components {
             /** @enum {string} */
             type: "CustomEmoji";
         } | {
-            channel_id: components["schemas"]["Id"];
-            script_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "Script";
-        } | {
-            channel_id: components["schemas"]["Id"];
-            script_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "ScriptVersion";
-            version_id: components["schemas"]["Id"];
-        } | {
             repo_id: components["schemas"]["Id"];
             /** @enum {string} */
             type: "Repo";
@@ -10254,9 +10236,9 @@ export interface components {
             type: "DocumentPresence";
         } | {
             channel_id: components["schemas"]["Id"];
-            script_id: components["schemas"]["Id"];
+            redex_id: components["schemas"]["Id"];
             /** @enum {string} */
-            type: "ScriptSubscribe";
+            type: "RedexSubscribe";
         } | (components["schemas"]["SyncSubscription"] & {
             /** @enum {string} */
             type: "Subscribe";
@@ -10996,63 +10978,45 @@ export interface components {
             /** @enum {string} */
             type: "FlumeDelta";
         } | {
-            script: components["schemas"]["Redex"];
+            redex: components["schemas"]["Redex"];
             /** @enum {string} */
-            type: "ScriptCreate";
+            type: "RedexCreate";
         } | {
-            script: components["schemas"]["Redex"];
+            redex: components["schemas"]["Redex"];
             /** @enum {string} */
-            type: "ScriptUpdate";
-        } | {
-            channel_id: components["schemas"]["Id"];
-            redex_id: components["schemas"]["Id"];
-            /** @enum {string} */
-            type: "ScriptDelete";
+            type: "RedexUpdate";
         } | {
             channel_id: components["schemas"]["Id"];
             redex_id: components["schemas"]["Id"];
             /** @enum {string} */
-            type: "ScriptVersionCreate";
-            version: components["schemas"]["RedexVersion"];
+            type: "RedexDelete";
         } | {
             channel_id: components["schemas"]["Id"];
-            redex_id: components["schemas"]["Id"];
+            eval: components["schemas"]["Eval"];
             /** @enum {string} */
-            type: "ScriptVersionUpdate";
-            version: components["schemas"]["RedexVersion"];
+            type: "EvalCreate";
         } | {
             channel_id: components["schemas"]["Id"];
-            redex_id: components["schemas"]["Id"];
+            eval: components["schemas"]["Eval"];
             /** @enum {string} */
-            type: "ScriptVersionDelete";
-            version_id: components["schemas"]["Id"];
-        } | {
-            channel_id: components["schemas"]["Id"];
-            run: components["schemas"]["Eval"];
-            /** @enum {string} */
-            type: "ScriptRunCreate";
-        } | {
-            channel_id: components["schemas"]["Id"];
-            run: components["schemas"]["Eval"];
-            /** @enum {string} */
-            type: "ScriptRunUpdate";
+            type: "EvalUpdate";
         } | {
             channel_id: components["schemas"]["Id"];
             entry: components["schemas"]["EvalLogEntry"];
-            run_id: components["schemas"]["Id"];
+            eval_id: components["schemas"]["Id"];
             /** @enum {string} */
-            type: "ScriptLogCreate";
+            type: "EvalLogCreate";
         } | {
             channel_id: components["schemas"]["Id"];
             memory_usage: number;
             /** @enum {string} */
-            type: "ScriptChannelMetrics";
+            type: "RedexChannelMetrics";
         } | {
             channel_id: components["schemas"]["Id"];
             connection_id: components["schemas"]["Id"];
             redex_id: components["schemas"]["Id"];
             /** @enum {string} */
-            type: "ScriptSubscribed";
+            type: "RedexSubscribed";
         } | {
             interaction: components["schemas"]["Interaction"];
             /**
@@ -11840,7 +11804,7 @@ export interface components {
          * @description a permission that lets a user do something
          * @enum {string}
          */
-        Permission: "Admin" | "IntegrationsManage" | "IntegrationsBridge" | "EmojiManage" | "EmojiUseExternal" | "InviteCreate" | "InviteManage" | "MemberBan" | "MemberKick" | "MemberNicknameManage" | "MemberNickname" | "MemberTimeout" | "MessageAttachments" | "MessageCreate" | "MessageCreateThread" | "MessageDelete" | "MessageRemove" | "MessageEmbeds" | "MessageMassMention" | "MessageMove" | "MessagePin" | "ReactionAdd" | "ReactionManage" | "RoleApply" | "RoleManage" | "RoomEdit" | "ServerMetrics" | "ServerMaintenance" | "ServerOversee" | "ChannelSlowmodeBypass" | "ChannelEdit" | "ChannelManage" | "ThreadCreatePrivate" | "ThreadCreatePublic" | "ThreadManage" | "ThreadEdit" | "ChannelView" | "AuditLogView" | "AnalyticsView" | "VoiceDeafen" | "VoiceMove" | "VoiceMute" | "VoicePriority" | "VoiceSpeak" | "VoiceVideo" | "VoiceVad" | "VoiceRequest" | "VoiceBroadcast" | "CalendarEventCreate" | "CalendarEventRsvp" | "CalendarEventManage" | "DocumentCreate" | "DocumentEdit" | "DocumentComment" | "RoomCreate" | "RoomManage" | "UserManage" | "UserManageSelf" | "UserProfileSelf" | "ApplicationCreate" | "ApplicationManage" | "DmCreate" | "FriendCreate" | "RoomJoin" | "CallUpdate" | "RoomJoinForce" | "ScriptManage" | "ScriptInspect";
+        Permission: "Admin" | "IntegrationsManage" | "IntegrationsBridge" | "EmojiManage" | "EmojiUseExternal" | "InviteCreate" | "InviteManage" | "MemberBan" | "MemberKick" | "MemberNicknameManage" | "MemberNickname" | "MemberTimeout" | "MessageAttachments" | "MessageCreate" | "MessageCreateThread" | "MessageDelete" | "MessageRemove" | "MessageEmbeds" | "MessageMassMention" | "MessageMove" | "MessagePin" | "ReactionAdd" | "ReactionManage" | "RoleApply" | "RoleManage" | "RoomEdit" | "ServerMetrics" | "ServerMaintenance" | "ServerOversee" | "ChannelSlowmodeBypass" | "ChannelEdit" | "ChannelManage" | "ThreadCreatePrivate" | "ThreadCreatePublic" | "ThreadManage" | "ThreadEdit" | "ChannelView" | "AuditLogView" | "AnalyticsView" | "VoiceDeafen" | "VoiceMove" | "VoiceMute" | "VoicePriority" | "VoiceSpeak" | "VoiceVideo" | "VoiceVad" | "VoiceRequest" | "VoiceBroadcast" | "CalendarEventCreate" | "CalendarEventRsvp" | "CalendarEventManage" | "DocumentCreate" | "DocumentEdit" | "DocumentComment" | "RoomCreate" | "RoomManage" | "UserManage" | "UserManageSelf" | "UserProfileSelf" | "ApplicationCreate" | "ApplicationManage" | "DmCreate" | "FriendCreate" | "RoomJoin" | "CallUpdate" | "RoomJoinForce" | "RedexManage" | "RedexInspect";
         PermissionOverwrite: {
             /** @description extra permissions allowed here */
             allow: components["schemas"]["Permission"][];
@@ -12427,20 +12391,22 @@ export interface components {
             channel_id: components["schemas"]["Id"];
             created_at: components["schemas"]["Time"];
             creator_id: components["schemas"]["Id"];
+            default_bookmark_id: components["schemas"]["Id"];
             deleted_at?: components["schemas"]["Time"] | null;
+            format: components["schemas"]["RedexFormat"];
             /** @description detected inputs for this script */
             handlers: components["schemas"]["RedexHandler"][];
             id: components["schemas"]["Id"];
-            latest_version: components["schemas"]["RedexVersion"];
+            latest_deploy?: components["schemas"]["Deploy"] | null;
             /** @description the capabilities that were granted to this redex */
             permissions: components["schemas"]["RedexPermission"][];
+            repo_id: components["schemas"]["Id"];
             /**
              * @description a short lowercase identifier
              *
              *     used for this redex's http subdomain
              */
             shortname: string;
-            status: components["schemas"]["RedexStatus"];
         };
         /** @description a reference to a redex author */
         RedexAuthor: {
@@ -12491,46 +12457,24 @@ export interface components {
             /** @enum {string} */
             type: "Secrets";
         };
-        /** @description request body for updating redex content */
-        RedexContentUpdate: {
-            format: components["schemas"]["RedexFormat"];
-            location: components["schemas"]["RedexLocationUpdate"];
-        };
-        RedexContentUpdateQuery: {
-            /** @description Whether to process this redex asynchronously. */
-            async?: boolean;
-        };
         /** @description request body for creating a new redex */
         RedexCreate: {
+            /**
+             * @description optional initial files to populate the default bookmark with
+             *
+             *     if non-empty, an initial deploy is automatically created.
+             */
+            files?: components["schemas"]["FileCreate"][];
             format: components["schemas"]["RedexFormat"];
-            location: components["schemas"]["RedexLocationUpdate"];
-        };
-        /** @description request body for updating redex dependencies */
-        RedexDependenciesUpdate: Record<string, never>;
-        /** @description a single redex dependency */
-        RedexDependency: {
-            /** @description the redex that is being depended on */
-            script: components["schemas"]["Redex"];
-        };
-        /** @description response body for the dependency graph */
-        RedexDependencyGraph: {
-            /** @description all dependencies of this redex, including transitive ones */
-            dependencies: components["schemas"]["RedexDependency"][];
-            /** @description what depends on what */
-            links: components["schemas"]["RedexDependencyLink"][];
-        };
-        RedexDependencyLink: {
-            dependency_id: components["schemas"]["Id"];
-            dependent_id: components["schemas"]["Id"];
         };
         /** @description an error that occured while running a redex */
         RedexError: {
+            /** @description the id of the eval where this error occured */
+            eval_id: components["schemas"]["Id"];
             /** @description where this error occured */
             location: components["schemas"]["RedexErrorLocation"];
             /** @description human readable message */
             message: string;
-            /** @description the id of the run where this error occured */
-            run_id: components["schemas"]["Id"];
             type: components["schemas"]["RedexErrorType"];
         };
         /** @description location metadata for this error */
@@ -12581,42 +12525,6 @@ export interface components {
             /** @enum {string} */
             type: "Event";
         };
-        /** @description where a redex's source is stored */
-        RedexLocation: {
-            path: string;
-            /** @enum {string} */
-            type: "Local";
-        } | {
-            media: components["schemas"]["Media"];
-            /** @enum {string} */
-            type: "Remote";
-            /** Format: uri */
-            url: string;
-        } | {
-            media: components["schemas"]["Media"];
-            /** @enum {string} */
-            type: "Hosted";
-        } | {
-            /** @enum {string} */
-            type: "Document";
-        };
-        /** @description used to set a RedexLocation */
-        RedexLocationUpdate: {
-            path: string;
-            /** @enum {string} */
-            type: "Local";
-        } | {
-            /** @enum {string} */
-            type: "Remote";
-            /** Format: uri */
-            url: string;
-        } | (components["schemas"]["MediaReference"] & {
-            /** @enum {string} */
-            type: "Hosted";
-        }) | {
-            /** @enum {string} */
-            type: "Document";
-        };
         /** @description metadata about a redex */
         RedexMetadata: {
             authors?: components["schemas"]["RedexAuthor"][];
@@ -12644,20 +12552,23 @@ export interface components {
         RedexSignature: {
             signature: string;
         };
-        /** @enum {string} */
-        RedexStatus: "Empty" | "Creating" | "Processing" | "Valid" | "Invalid";
-        /** @description information about a redex version */
-        RedexVersion: {
-            created_at: components["schemas"]["Time"];
-            deleted_at?: components["schemas"]["Time"] | null;
-            format: components["schemas"]["RedexFormat"];
-            location: components["schemas"]["RedexLocation"];
-            metadata: components["schemas"]["RedexMetadata"];
-            status: components["schemas"]["RedexVersionStatus"];
-            version_id: components["schemas"]["Id"];
+        /** @description validation and deployment status of a redex deploy */
+        RedexStatus: {
+            /** @enum {string} */
+            type: "Processing";
+        } | {
+            /** @enum {string} */
+            type: "Valid";
+        } | {
+            code: string;
+            message: string;
+            /** @enum {string} */
+            type: "Invalid";
         };
-        /** @enum {string} */
-        RedexVersionStatus: "Processing" | "Valid" | "Invalid";
+        /** @description request body for updating a redex */
+        RedexUpdate: {
+            format?: components["schemas"]["RedexFormat"] | null;
+        };
         Registration: Record<string, never>;
         /** @description a request to reindex stuff on the server */
         Reindex: {
@@ -13745,7 +13656,7 @@ export interface components {
             ][];
             room_id?: components["schemas"]["Id"] | null;
         };
-        SyncSubscribeScript: {
+        SyncSubscribeRedex: {
             channel_id: components["schemas"]["Id"];
         };
         /**
@@ -13758,8 +13669,8 @@ export interface components {
             documents?: components["schemas"]["SyncSubscribeDocument"][] | null;
             /** @description the member lists to subscribe to */
             member_lists?: components["schemas"]["SyncSubscribeMemberList"][] | null;
-            /** @description the scripts to subscribe to */
-            scripts?: components["schemas"]["SyncSubscribeScript"][] | null;
+            /** @description the redexes to subscribe to */
+            redexes?: components["schemas"]["SyncSubscribeRedex"][] | null;
         };
         /** @description a tag that can be applied to a thread */
         Tag: {
@@ -16902,15 +16813,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -17053,15 +16964,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -17217,15 +17128,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -17434,15 +17345,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -17585,15 +17496,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -18024,15 +17935,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -18925,15 +18836,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -19457,7 +19368,7 @@ export interface operations {
         };
         requestBody?: never;
         responses: {
-            /** @description List scripts success */
+            /** @description List redexes success */
             200: {
                 headers: {
                     [name: string]: unknown;
@@ -19486,8 +19397,13 @@ export interface operations {
         requestBody: {
             content: {
                 "application/json": {
+                    /**
+                     * @description optional initial files to populate the default bookmark with
+                     *
+                     *     if non-empty, an initial deploy is automatically created.
+                     */
+                    files?: components["schemas"]["FileCreate"][];
                     format: components["schemas"]["RedexFormat"];
-                    location: components["schemas"]["RedexLocationUpdate"];
                 };
             };
         };
@@ -19502,478 +19418,22 @@ export interface operations {
                         channel_id: components["schemas"]["Id"];
                         created_at: components["schemas"]["Time"];
                         creator_id: components["schemas"]["Id"];
+                        default_bookmark_id: components["schemas"]["Id"];
                         deleted_at?: components["schemas"]["Time"] | null;
+                        format: components["schemas"]["RedexFormat"];
                         /** @description detected inputs for this script */
                         handlers: components["schemas"]["RedexHandler"][];
                         id: components["schemas"]["Id"];
-                        latest_version: components["schemas"]["RedexVersion"];
+                        latest_deploy?: components["schemas"]["Deploy"] | null;
                         /** @description the capabilities that were granted to this redex */
                         permissions: components["schemas"]["RedexPermission"][];
+                        repo_id: components["schemas"]["Id"];
                         /**
                          * @description a short lowercase identifier
                          *
                          *     used for this redex's http subdomain
                          */
                         shortname: string;
-                        status: components["schemas"]["RedexStatus"];
-                    };
-                };
-            };
-        };
-    };
-    redex_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        channel_id: components["schemas"]["Id"];
-                        created_at: components["schemas"]["Time"];
-                        creator_id: components["schemas"]["Id"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        /** @description detected inputs for this script */
-                        handlers: components["schemas"]["RedexHandler"][];
-                        id: components["schemas"]["Id"];
-                        latest_version: components["schemas"]["RedexVersion"];
-                        /** @description the capabilities that were granted to this redex */
-                        permissions: components["schemas"]["RedexPermission"][];
-                        /**
-                         * @description a short lowercase identifier
-                         *
-                         *     used for this redex's http subdomain
-                         */
-                        shortname: string;
-                        status: components["schemas"]["RedexStatus"];
-                    };
-                };
-            };
-        };
-    };
-    redex_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Delete redex success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    redex_content_update: {
-        parameters: {
-            query?: {
-                /** @description Whether to process this redex asynchronously. */
-                async?: boolean;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    format: components["schemas"]["RedexFormat"];
-                    location: components["schemas"]["RedexLocationUpdate"];
-                };
-            };
-        };
-        responses: {
-            /** @description Update redex content success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    redex_depends: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex dependencies success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description all dependencies of this redex, including transitive ones */
-                        dependencies: components["schemas"]["RedexDependency"][];
-                        /** @description what depends on what */
-                        links: components["schemas"]["RedexDependencyLink"][];
-                    };
-                };
-            };
-        };
-    };
-    redex_depends_update: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": Record<string, never>;
-            };
-        };
-        responses: {
-            /** @description Update redex dependencies success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    redex_eval_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List redex evals success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["Eval"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    redex_eval_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                eval_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex eval success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        id: components["schemas"]["Id"];
-                        input: components["schemas"]["EvalInputSummary"];
-                        redex_id: components["schemas"]["Id"];
-                        redex_version_id: components["schemas"]["Id"];
-                        status: components["schemas"]["EvalStatus"];
-                        stopped_at?: components["schemas"]["Time"] | null;
-                    };
-                };
-            };
-        };
-    };
-    redex_eval_log: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                eval_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex eval logs success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        /** @description arbitrary metadata associated with this log line */
-                        attributes?: components["schemas"]["Metadata"];
-                        /** @description arbitrary content for this log line */
-                        content: string;
-                        created_at: components["schemas"]["Time"];
-                        /** Format: int64 */
-                        id: number;
-                        level: components["schemas"]["EvalLogLevel"];
-                        /** @description where this log line came from */
-                        source: components["schemas"]["EvalLogSource"];
-                    }[];
-                };
-            };
-        };
-    };
-    redex_eval_stop: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                eval_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Stop redex eval success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    redex_trigger: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": {
-                    /**
-                     * @description start in the background
-                     *
-                     *     returns 202 accepted instead of blocking until it can return 200 ok
-                     */
-                    async: boolean;
-                    /** @description the id of the input that triggered this run */
-                    trigger_id: string;
-                };
-            };
-        };
-        responses: {
-            /** @description Start redex run success */
-            201: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        id: components["schemas"]["Id"];
-                        input: components["schemas"]["EvalInputSummary"];
-                        redex_id: components["schemas"]["Id"];
-                        redex_version_id: components["schemas"]["Id"];
-                        status: components["schemas"]["EvalStatus"];
-                        stopped_at?: components["schemas"]["Time"] | null;
-                    };
-                };
-            };
-        };
-    };
-    redex_version_list: {
-        parameters: {
-            query?: {
-                from?: string;
-                to?: string;
-                dir?: "b" | "f";
-                limit?: number;
-            };
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description List redex versions success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        has_more: boolean;
-                        items: components["schemas"]["RedexVersion"][];
-                        /** Format: int64 */
-                        total: number;
-                    };
-                };
-            };
-        };
-    };
-    redex_version_get: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Get redex version success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
-                    };
-                };
-            };
-        };
-    };
-    redex_version_delete: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Delete redex version success */
-            204: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content?: never;
-            };
-        };
-    };
-    redex_version_restore: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path: {
-                channel_id: string;
-                redex_id: string;
-                version_id: string;
-            };
-            cookie?: never;
-        };
-        requestBody?: never;
-        responses: {
-            /** @description Restore redex version success */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": {
-                        created_at: components["schemas"]["Time"];
-                        deleted_at?: components["schemas"]["Time"] | null;
-                        format: components["schemas"]["RedexFormat"];
-                        location: components["schemas"]["RedexLocation"];
-                        metadata: components["schemas"]["RedexMetadata"];
-                        status: components["schemas"]["RedexVersionStatus"];
-                        version_id: components["schemas"]["Id"];
                     };
                 };
             };
@@ -20524,15 +19984,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -20789,15 +20249,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -20921,6 +20381,170 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    dm_unhide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                channel_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        archived_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description when to automatically archive this thread due to inactivity, in seconds
+                         */
+                        auto_archive_duration?: number | null;
+                        /** @description automatically generated description */
+                        auto_description?: string | null;
+                        /** @description automatically generated name */
+                        auto_name?: string | null;
+                        /**
+                         * Format: int64
+                         * @description bitrate, for voice channels. defaults to 65535 (64Kibps).
+                         */
+                        bitrate?: number | null;
+                        calendar?: components["schemas"]["Calendar"] | null;
+                        creator_id: components["schemas"]["Id"];
+                        /**
+                         * Format: int64
+                         * @description the default auto archive duration in seconds to copy to threads created in this channel
+                         */
+                        default_auto_archive_duration?: number | null;
+                        /**
+                         * Format: int64
+                         * @description default slowmode_message for new threads
+                         *
+                         *     this value is copied, changing this wont change old threads. can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        default_slowmode_message?: number | null;
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        description?: string | null;
+                        document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
+                        icon?: components["schemas"]["Id"] | null;
+                        id: components["schemas"]["Id"];
+                        /** @description whether users without ThreadManage can add other members to this thread */
+                        invitable?: boolean;
+                        is_unread?: boolean | null;
+                        last_message_id?: components["schemas"]["Id"] | null;
+                        last_pin_timestamp?: components["schemas"]["Time"] | null;
+                        last_read_id?: components["schemas"]["Id"] | null;
+                        last_version_id?: components["schemas"]["Id"] | null;
+                        /**
+                         * @description monotonic sync sequence number, incremented on every action.
+                         *     used for incremental channel sync.
+                         */
+                        latest_seq?: components["schemas"]["Seq"];
+                        locked?: components["schemas"]["Locked"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of people in this room
+                         */
+                        member_count: number;
+                        /** Format: int64 */
+                        mention_count?: number | null;
+                        /** Format: int64 */
+                        message_count?: number | null;
+                        /**
+                         * @description the name of this channel
+                         *
+                         *     is `None` for dm channels, can be `None` for threads and document
+                         *     branches that have an auto name
+                         */
+                        name?: string | null;
+                        /** @description not safe for work */
+                        nsfw?: boolean;
+                        /**
+                         * Format: int64
+                         * @description number of people who are online in this room
+                         */
+                        online_count: number;
+                        owner_id?: components["schemas"]["Id"] | null;
+                        parent_id?: components["schemas"]["Id"] | null;
+                        /** @description permission overwrites for this channel */
+                        permission_overwrites: components["schemas"]["PermissionOverwrite"][];
+                        /**
+                         * @description threads pinned in this channel, in display order
+                         *
+                         *     only used by `Forum` and `Forum2` channels
+                         */
+                        pinned_thread_ids?: components["schemas"]["Id"][];
+                        pins_read_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int32
+                         * @description the position of this channel in the navbar
+                         *
+                         *     - lower numbers come first (0 is the first channel)
+                         *     - channels with the same position are tiebroken by id
+                         *     - channels without a position come last, ordered by newest first
+                         */
+                        position?: number | null;
+                        preferences?: components["schemas"]["PreferencesChannel"] | null;
+                        /** @description for dm and gdm channels, this is who the dm is with */
+                        recipients?: components["schemas"]["User"][];
+                        remote?: components["schemas"]["Remote_Id"] | null;
+                        room_id?: components["schemas"]["Id"] | null;
+                        /** Format: int64 */
+                        root_message_count?: number | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new messages
+                         *
+                         *     can only be set on channels with text. must have ChannelManage permission to change, or ThreadManage if this is a thread.
+                         */
+                        slowmode_message?: number | null;
+                        slowmode_message_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description minimum delay in seconds between creating new threads
+                         *
+                         *     can only be set on channels with has_threads. must have ChannelManage permission to change.
+                         */
+                        slowmode_thread?: number | null;
+                        slowmode_thread_expire_at?: components["schemas"]["Time"] | null;
+                        /**
+                         * Format: int64
+                         * @description number of tags in this Forum, Forum2, or Ticket channel
+                         */
+                        tag_count?: number;
+                        /** @description tags that are applied to this thread */
+                        tags?: components["schemas"]["Id"][] | null;
+                        thread_member?: components["schemas"]["ThreadMember"] | null;
+                        /** @description type specific data for this channel */
+                        type: components["schemas"]["ChannelType"];
+                        /** @description url that this info channel should link to */
+                        url?: string | null;
+                        /**
+                         * Format: int64
+                         * @description maximum number of users who can be in this voice channel
+                         */
+                        user_limit?: number | null;
+                        /** @description only updates when the channel itself is updated, not the stuff in the channel */
+                        version_id: components["schemas"]["Id"];
+                        wiki?: components["schemas"]["Wiki"] | null;
+                    };
+                };
             };
         };
     };
@@ -23691,6 +23315,429 @@ export interface operations {
             };
         };
     };
+    redex_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get redex success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        channel_id: components["schemas"]["Id"];
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        default_bookmark_id: components["schemas"]["Id"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        format: components["schemas"]["RedexFormat"];
+                        /** @description detected inputs for this script */
+                        handlers: components["schemas"]["RedexHandler"][];
+                        id: components["schemas"]["Id"];
+                        latest_deploy?: components["schemas"]["Deploy"] | null;
+                        /** @description the capabilities that were granted to this redex */
+                        permissions: components["schemas"]["RedexPermission"][];
+                        repo_id: components["schemas"]["Id"];
+                        /**
+                         * @description a short lowercase identifier
+                         *
+                         *     used for this redex's http subdomain
+                         */
+                        shortname: string;
+                    };
+                };
+            };
+        };
+    };
+    redex_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delete redex success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redex_update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    format?: components["schemas"]["RedexFormat"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Update redex success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        channel_id: components["schemas"]["Id"];
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        default_bookmark_id: components["schemas"]["Id"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        format: components["schemas"]["RedexFormat"];
+                        /** @description detected inputs for this script */
+                        handlers: components["schemas"]["RedexHandler"][];
+                        id: components["schemas"]["Id"];
+                        latest_deploy?: components["schemas"]["Deploy"] | null;
+                        /** @description the capabilities that were granted to this redex */
+                        permissions: components["schemas"]["RedexPermission"][];
+                        repo_id: components["schemas"]["Id"];
+                        /**
+                         * @description a short lowercase identifier
+                         *
+                         *     used for this redex's http subdomain
+                         */
+                        shortname: string;
+                    };
+                };
+            };
+        };
+    };
+    redex_deploy_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List deploys success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Deploy"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    redex_deploy_create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description whether to process extraction asynchronously */
+                    process_async?: boolean;
+                    source?: components["schemas"]["DeploySource"] | null;
+                };
+            };
+        };
+        responses: {
+            /** @description Create deploy success */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description immutable repo change pinned by this deploy */
+                        change_id: components["schemas"]["Id"];
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        format: components["schemas"]["RedexFormat"];
+                        handlers: components["schemas"]["RedexHandler"][];
+                        id: components["schemas"]["Id"];
+                        metadata: components["schemas"]["RedexMetadata"];
+                        redex_id: components["schemas"]["Id"];
+                        status: components["schemas"]["RedexStatus"];
+                    };
+                };
+            };
+        };
+    };
+    redex_deploy_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+                deploy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get deploy success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        /** @description immutable repo change pinned by this deploy */
+                        change_id: components["schemas"]["Id"];
+                        created_at: components["schemas"]["Time"];
+                        creator_id: components["schemas"]["Id"];
+                        deleted_at?: components["schemas"]["Time"] | null;
+                        format: components["schemas"]["RedexFormat"];
+                        handlers: components["schemas"]["RedexHandler"][];
+                        id: components["schemas"]["Id"];
+                        metadata: components["schemas"]["RedexMetadata"];
+                        redex_id: components["schemas"]["Id"];
+                        status: components["schemas"]["RedexStatus"];
+                    };
+                };
+            };
+        };
+    };
+    redex_deploy_delete: {
+        parameters: {
+            query?: {
+                /** @description forcibly stop running evals belonging to this deploy */
+                force?: boolean;
+            };
+            header?: never;
+            path: {
+                redex_id: string;
+                deploy_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Delete deploy success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redex_eval_list: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description List redex evals success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["Eval"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    redex_eval_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get redex eval success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        deploy_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        input: components["schemas"]["EvalInputSummary"];
+                        redex_id: components["schemas"]["Id"];
+                        result?: components["schemas"]["EvalResult"] | null;
+                        started_at?: components["schemas"]["Time"] | null;
+                    };
+                };
+            };
+        };
+    };
+    redex_eval_log: {
+        parameters: {
+            query?: {
+                from?: string;
+                to?: string;
+                dir?: "b" | "f";
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                redex_id: string;
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Get redex eval logs success */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        cursor?: string | null;
+                        has_more: boolean;
+                        items: components["schemas"]["EvalLogEntry"][];
+                        /** Format: int64 */
+                        total: number;
+                    };
+                };
+            };
+        };
+    };
+    redex_eval_stop: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+                eval_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Stop redex eval success */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    redex_trigger: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                redex_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /**
+                     * @description start in the background
+                     *
+                     *     returns 202 accepted instead of blocking until it can return 200 ok
+                     */
+                    async: boolean;
+                    /** @description the id of the input that triggered this run */
+                    trigger_id: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Redex eval finished */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        deploy_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        input: components["schemas"]["EvalInputSummary"];
+                        redex_id: components["schemas"]["Id"];
+                        result?: components["schemas"]["EvalResult"] | null;
+                        started_at?: components["schemas"]["Time"] | null;
+                    };
+                };
+            };
+            /** @description Redex eval started in background */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        created_at: components["schemas"]["Time"];
+                        deploy_id: components["schemas"]["Id"];
+                        id: components["schemas"]["Id"];
+                        input: components["schemas"]["EvalInputSummary"];
+                        redex_id: components["schemas"]["Id"];
+                        result?: components["schemas"]["EvalResult"] | null;
+                        started_at?: components["schemas"]["Time"] | null;
+                    };
+                };
+            };
+        };
+    };
     repo_get: {
         parameters: {
             query?: never;
@@ -26096,15 +26143,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -29159,15 +29206,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -29323,15 +29370,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
@@ -29474,15 +29521,15 @@ export interface operations {
                         default_slowmode_message?: number | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
-                        /**
-                         * @description whether this dm channel is hidden for the current user
-                         *
-                         *     a dm is hidden until a message is sent in it. users can hide a dm
-                         *     themselves, and it becomes visible again when it's searched for or when
-                         *     a new message is sent. only used by `Dm` channels.
-                         */
-                        dm_hidden?: boolean | null;
                         document?: components["schemas"]["ChannelDocument"] | null;
+                        /**
+                         * @description whether this dm or gdm channel is hidden for the current user
+                         *
+                         *     a dm is hidden until a message is sent in it. users can hide a dm or gdm
+                         *     themselves, and it becomes visible again when it's opened or when a new
+                         *     message is sent. only used by `Dm` and `Gdm` channels.
+                         */
+                        hidden?: boolean | null;
                         icon?: components["schemas"]["Id"] | null;
                         id: components["schemas"]["Id"];
                         /** @description whether users without ThreadManage can add other members to this thread */
