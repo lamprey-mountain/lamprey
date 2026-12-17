@@ -36,7 +36,7 @@ export const Scripts = (props: { channel: Channel }) => {
 	);
 
 	createEffect(() => {
-		api.scripts.list(props.channel.id);
+		api.redexes.list(props.channel.id);
 	});
 
 	const [search, setSearch] = createSignal("");
@@ -46,7 +46,7 @@ export const Scripts = (props: { channel: Channel }) => {
 
 	const filteredScripts = createMemo(() => {
 		// read from the cache for reactivity
-		const items = Array.from(api.scripts.cache.values()).filter(
+		const items = Array.from(api.redexes.cache.values()).filter(
 			(item) => item.channel_id === props.channel.id,
 		);
 
@@ -153,7 +153,7 @@ export const Scripts = (props: { channel: Channel }) => {
 		const scriptId = ch.script_id;
 		if (!scriptId) return;
 
-		const script = api.scripts.cache.get(scriptId);
+		const script = api.redexes.cache.get(scriptId);
 		if (!script) return;
 
 		s.setActiveScriptId(script.id);
@@ -211,7 +211,7 @@ export const Scripts = (props: { channel: Channel }) => {
 
 	const onCreateNewJs = async () => {
 		setCreateOpen(false);
-		const redex = await api.scripts.create(props.channel.id, {
+		const redex = await api.redexes.create(props.channel.id, {
 			format: "Javascript",
 			files: [],
 		});
@@ -241,7 +241,7 @@ export const Scripts = (props: { channel: Channel }) => {
 			}
 
 			const hasWasm = fileList.some((f) => f.name.endsWith(".wasm"));
-			const redex = await api.scripts.create(props.channel.id, {
+			const redex = await api.redexes.create(props.channel.id, {
 				format: hasWasm ? "Webassembly" : "Javascript",
 				files,
 			});

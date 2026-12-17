@@ -27,9 +27,9 @@ export type {
 } from "./services/MessagesService";
 export type { NotificationService } from "./services/NotificationService";
 export type { PreferencesService } from "./services/PreferencesService";
-export type { RedexEvalsService as ScriptRunsService } from "./services/RedexEvalsService.ts";
-export type { RedexesService as ScriptsService } from "./services/RedexesService.ts";
-export type { RedexLogsService as ScriptLogsService } from "./services/RedexLogsService.ts";
+export type { RedexEvalsService } from "./services/RedexEvalsService.ts";
+export type { RedexesService } from "./services/RedexesService.ts";
+export type { RedexLogsService } from "./services/RedexLogsService.ts";
 export type { RelationshipsService } from "./services/RelationshipsService";
 export type { RepoService } from "./services/RepoService";
 export type { RoomAnalyticsService } from "./services/RoomAnalyticsService";
@@ -163,16 +163,16 @@ export function useRelationships() {
 	return useApi().relationships;
 }
 
-export function useScripts() {
-	return useApi().scripts;
+export function useRedexes() {
+	return useApi().redexes;
 }
 
-export function useScriptRuns() {
-	return useApi().scriptRuns;
+export function useRedexEvals() {
+	return useApi().redexEvals;
 }
 
-export function useScriptLogs() {
-	return useApi().scriptLogs;
+export function useRedexLogs() {
+	return useApi().redexLogs;
 }
 
 export type Listing<T> = {
