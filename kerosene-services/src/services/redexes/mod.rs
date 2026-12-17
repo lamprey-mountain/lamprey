@@ -6,6 +6,8 @@ mod eval;
 #[cfg(test)]
 mod eval_tests;
 #[cfg(test)]
+mod pg_log_overflow_tests;
+#[cfg(test)]
 mod stop_reconcile_tests;
 #[cfg(test)]
 mod tests;

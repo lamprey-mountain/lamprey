@@ -15,7 +15,11 @@ use time::PrimitiveDateTime;
 use tracing::warn;
 use uuid::Uuid;
 
-use crate::{data::postgres::Pagination, error::Result, gen_paginate};
+use crate::{
+    data::postgres::Pagination,
+    error::{Error, Result},
+    gen_paginate,
+};
 
 use super::Postgres;
 
@@ -574,6 +578,7 @@ impl DataScript for Postgres {
         }
 
         let mut conn = self.acquire().await?;
+        let mut line_ids = Vec::with_capacity(entries.len());
         let mut created_ats = Vec::with_capacity(entries.len());
         let mut levels = Vec::with_capacity(entries.len());
         let mut sources = Vec::with_capacity(entries.len());
@@ -581,6 +586,9 @@ impl DataScript for Postgres {
         let mut attributes = Vec::with_capacity(entries.len());
 
         for entry in entries {
+            let line_id = i64::try_from(entry.id)
+                .map_err(|_| Error::BadStatic("eval log line id exceeds i64::MAX"))?;
+            line_ids.push(line_id);
             created_ats.push(PrimitiveDateTime::from(entry.created_at));
             levels.push(i16::from(entry.level));
             sources.push(serde_json::to_value(&entry.source)?);
@@ -590,26 +598,21 @@ impl DataScript for Postgres {
 
         sqlx::query(
             r#"
-            WITH base AS (
-                SELECT COALESCE(MAX(line_id), -1) AS max_line_id
-                FROM redex_log
-                WHERE run_id = $1
-            )
             INSERT INTO redex_log (run_id, line_id, created_at, level, source, content, attributes)
             SELECT
                 $1,
-                base.max_line_id + t.ord,
+                t.line_id,
                 t.created_at,
                 t.level,
                 t.source,
                 t.content,
                 t.attributes
-            FROM base,
-            UNNEST($2::timestamp[], $3::smallint[], $4::jsonb[], $5::text[], $6::jsonb[])
-                WITH ORDINALITY AS t(created_at, level, source, content, attributes, ord)
+            FROM UNNEST($2::bigint[], $3::timestamp[], $4::smallint[], $5::jsonb[], $6::text[], $7::jsonb[])
+                AS t(line_id, created_at, level, source, content, attributes)
             "#,
         )
         .bind(*run_id)
+        .bind(&line_ids)
         .bind(&created_ats)
         .bind(&levels)
         .bind(&sources)
