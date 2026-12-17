@@ -22,6 +22,12 @@ body:has(.pane-container[data-pane-cursor], .pane-resize-handle.dragging) {
 }
 
 .pane-container {
+	&.has-maximized {
+		.pane-corner-grip {
+			display: none;
+		}
+	}
+
 	& > .pane-item.pane-item {
 		flex: 1 1 0%;
 	}
@@ -33,6 +39,41 @@ body:has(.pane-container[data-pane-cursor], .pane-resize-handle.dragging) {
 
 		&.ratio:not(.sized) {
 			flex: var(--ratio-weight) 1 0%;
+		}
+	}
+
+	.pane-corner-grip {
+		position: absolute;
+		right: 0;
+		bottom: 0;
+		z-index: 15;
+		width: 26px;
+		height: 26px;
+		display: flex;
+		align-items: flex-end;
+		justify-content: flex-end;
+		cursor: crosshair;
+		touch-action: none;
+		opacity: 0.45;
+		transition: opacity 0.12s ease;
+
+		.pane-corner-grip-icon {
+			display: block;
+			margin: 0 3px 3px 0;
+			fill: none;
+			stroke: $sep-500;
+			stroke-width: 1.35;
+			stroke-linecap: round;
+			pointer-events: none;
+			transition: stroke 0.12s ease;
+		}
+
+		&:hover {
+			opacity: 1;
+
+			.pane-corner-grip-icon {
+				stroke: $link-500;
+			}
 		}
 	}
 }

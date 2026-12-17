@@ -21,6 +21,10 @@ import { PaneResizeHandle } from "@/atoms/Resizable";
 import { createTooltip } from "@/atoms/Tooltip";
 import { createKeybinds } from "@/lib/keybinds";
 import { icX } from "@/utils/icons";
+import {
+	CornerSplitGrip,
+	createCornerSplitController,
+} from "./CornerSplitGrip";
 import { createPaneDragController } from "./PaneDragMove";
 import {
 	addChildToParent,
@@ -316,6 +320,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		},
 
 		closeAll() {
+			cornerSplit.cancel();
 			paneDrag.cancel();
 			setMaximizedPaneId(null);
 			commitRoot(undefined);
@@ -385,6 +390,32 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		};
 		commitRoot(doSplit(prev));
 	};
+
+	const cornerSplit = createCornerSplitController<P>({
+		getContainerEl: () => containerRef,
+		createSplit: (targetId, targetData, direction, ratio) => {
+			const newPaneId = assignPaneId();
+			const splitId = assignPaneId();
+			splitWithIds(
+				targetId,
+				{ id: newPaneId, type: "leaf", data: targetData },
+				direction,
+				{ ratio },
+				newPaneId,
+				splitId,
+			);
+			return { splitId, firstChildId: targetId, secondChildId: newPaneId };
+		},
+		resizeSplit: (firstChildId, secondChildId, ratio) => {
+			batch(() => {
+				setPaneRatios(firstChildId, ratio);
+				setPaneRatios(secondChildId, 1 - ratio);
+			});
+		},
+		cancelSplit: (secondChildId) => {
+			data.close(secondChildId);
+		},
+	});
 
 	const paneDrag = createPaneDragController({
 		getContainerEl: () => containerRef,
@@ -619,6 +650,21 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 											/>
 										)}
 									</Show>
+									<Show when={!isMaximized()}>
+										<CornerSplitGrip
+											onStart={(e) => {
+												const current = nodeProps.node as PaneNode<P> & {
+													data: P;
+												};
+												cornerSplit.start(
+													current.id,
+													{ ...current.data },
+													paneEl,
+													e,
+												);
+											}}
+										/>
+									</Show>
 								</>
 							);
 						}}
@@ -633,6 +679,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		let pointerInside = false;
 
 		onCleanup(() => {
+			cornerSplit.cancel();
 			paneDrag.cancel();
 		});
 
@@ -640,6 +687,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 			const listeners = new AbortController();
 			const { signal } = listeners;
 			onCleanup(() => listeners.abort());
+			cornerSplit.mount(signal);
 			paneDrag.mount(signal);
 			const keybinds = createKeybinds({
 				"Ctrl-Space": (e) => {
@@ -684,7 +732,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 				<div
 					ref={containerRef}
 					class="pane-container"
-					data-pane-cursor={paneDrag.cursor()}
+					data-pane-cursor={paneDrag.cursor() ?? cornerSplit.cursor()}
 					classList={{ "has-maximized": maximizedPaneId() !== null }}
 					onMouseEnter={() => {
 						pointerInside = true;
