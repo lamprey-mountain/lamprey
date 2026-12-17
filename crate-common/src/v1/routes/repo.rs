@@ -34,7 +34,7 @@ pub mod repo_get {
     path = "/repo/{repo_id}",
     tags = ["repo"],
     scopes = [Full],
-    permissions_optional = [ThreadManage, ScriptManage],
+    permissions_optional = [ThreadManage, RedexManage],
     response(OK, body = Repo, description = "ok"),
 )]
 pub mod repo_update {

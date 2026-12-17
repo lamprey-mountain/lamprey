@@ -20,7 +20,7 @@ pub async fn create(
 
     let body = req.inner();
     let room_id =
-        ensure_channel_redex_perm(&req, body.channel_id, Some(Permission::ScriptManage)).await?;
+        ensure_channel_redex_perm(&req, body.channel_id, Some(Permission::RedexManage)).await?;
 
     let chan = req
         .services()
@@ -95,7 +95,7 @@ pub async fn update(
     identity.ensure_scopes(&[Scope::Full])?;
 
     let body = req.inner();
-    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexManage)).await?;
 
     let redex = req
         .services()
@@ -119,7 +119,7 @@ pub async fn delete(
 
     let body = req.inner();
     let (redex, room_id) =
-        load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexManage)).await?;
 
     req.services()
         .redexes
@@ -153,7 +153,7 @@ pub async fn deploy_create(
 
     let body = req.inner();
     let (redex, room_id) =
-        load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexManage)).await?;
 
     let deploy = req
         .services()
@@ -240,7 +240,7 @@ pub async fn deploy_delete(
 
     let body = req.inner();
     let (redex, room_id) =
-        load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexManage)).await?;
 
     req.services()
         .redexes
@@ -295,7 +295,7 @@ pub async fn eval_list(
     identity.ensure_scopes(&[Scope::Full])?;
 
     let body = req.inner();
-    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptInspect)).await?;
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexInspect)).await?;
 
     let evals = req
         .globals()
@@ -318,7 +318,7 @@ pub async fn eval_get(
     identity.ensure_scopes(&[Scope::Full])?;
 
     let body = req.inner();
-    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptInspect)).await?;
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexInspect)).await?;
 
     let eval = req
         .globals()
@@ -345,7 +345,7 @@ pub async fn eval_stop(
     identity.ensure_scopes(&[Scope::Full])?;
 
     let body = req.inner();
-    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptManage)).await?;
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexManage)).await?;
 
     req.services()
         .redexes
@@ -365,7 +365,7 @@ pub async fn eval_log(
     identity.ensure_scopes(&[Scope::Full])?;
 
     let body = req.inner();
-    load_and_authorize_redex(&req, body.redex_id, Some(Permission::ScriptInspect)).await?;
+    load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexInspect)).await?;
 
     let mut rd = req.globals().begin_read().await.cast_internal()?;
     let eval = rd

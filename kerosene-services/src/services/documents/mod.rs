@@ -153,7 +153,7 @@ impl ServiceDocuments {
     /// authorize a user to view or edit a `DocumentId`
     ///
     /// resolves document -> bookmark -> repo -> owning channel, enforcing private bookmark
-    /// visibility, `read_only`, and `DocumentEdit` (or `ScriptManage` for redexes).
+    /// visibility, `read_only`, and `DocumentEdit` (or `RedexManage` for redexes).
     pub async fn authorize_document(
         &self,
         user_id: UserId,
@@ -185,7 +185,7 @@ impl ServiceDocuments {
 
             let can_edit = perms.has(Permission::DocumentEdit)
                 || (matches!(info.repo_owner, RepoOwner::Redex { .. })
-                    && perms.has(Permission::ScriptManage));
+                    && perms.has(Permission::RedexManage));
             if !can_edit {
                 perms.needs(Permission::DocumentEdit).check()?;
             }

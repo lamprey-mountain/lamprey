@@ -8,7 +8,7 @@ use lamprey_macros::endpoint;
     path = "/channel/{channel_id}/redex",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     audit_log_events = ["RedexCreate"],
     response(CREATED, body = Redex, description = "Create redex success"),
 )]
@@ -93,7 +93,7 @@ pub mod redex_get {
     path = "/redex/{redex_id}",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     response(OK, body = Redex, description = "Update redex success"),
 )]
 pub mod redex_update {
@@ -124,7 +124,7 @@ pub mod redex_update {
     path = "/redex/{redex_id}",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     audit_log_events = ["RedexDelete"],
     response(NO_CONTENT, description = "Delete redex success"),
 )]
@@ -147,7 +147,7 @@ pub mod redex_delete {
     path = "/redex/{redex_id}/deploy",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     audit_log_events = ["RedexDeployCreate"],
     response(CREATED, body = Deploy, description = "Create deploy success"),
 )]
@@ -235,7 +235,7 @@ pub mod redex_deploy_get {
     path = "/redex/{redex_id}/deploy/{deploy_id}",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     audit_log_events = ["RedexDeployDelete"],
     response(NO_CONTENT, description = "Delete deploy success"),
 )]
@@ -301,7 +301,7 @@ pub mod redex_trigger {
     path = "/redex/{redex_id}/eval",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptInspect],
+    permissions = [RedexInspect],
     response(OK, body = PaginationResponse<Eval>, description = "List redex evals success"),
 )]
 pub mod redex_eval_list {
@@ -329,7 +329,7 @@ pub mod redex_eval_list {
     path = "/redex/{redex_id}/eval/{eval_id}",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptInspect],
+    permissions = [RedexInspect],
     response(OK, body = Eval, description = "Get redex eval success"),
 )]
 pub mod redex_eval_get {
@@ -357,7 +357,7 @@ pub mod redex_eval_get {
     path = "/redex/{redex_id}/eval/{eval_id}/stop",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     response(NO_CONTENT, description = "Stop redex eval success"),
 )]
 pub mod redex_eval_stop {
@@ -382,7 +382,7 @@ pub mod redex_eval_stop {
     path = "/redex/{redex_id}/eval/{eval_id}/log",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptInspect],
+    permissions = [RedexInspect],
     response(OK, body = PaginationResponse<EvalLogEntry>, description = "Get redex eval logs success"),
 )]
 pub mod redex_eval_log {
