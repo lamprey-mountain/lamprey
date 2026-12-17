@@ -1,11 +1,40 @@
 import {
+	autoUpdate,
+	flip,
+	offset,
+	shift,
+	type VirtualElement,
+} from "@floating-ui/dom";
+import {
+	type ChangeFile,
 	createUpload,
 	type FileContentCreate,
 	type Media,
 	type RepoFile,
 } from "sdk";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { useFloating } from "solid-floating-ui";
+import {
+	createMemo,
+	createSignal,
+	For,
+	onCleanup,
+	onMount,
+	Show,
+} from "solid-js";
+import { Portal } from "solid-js/web";
 import { useApi } from "@/api";
+import icFolder from "@/assets/folder-1.png";
+import { Icon } from "@/atoms/Icon";
+import { createTooltip } from "@/atoms/Tooltip";
+import { useModals2 } from "@/contexts/modal";
+import { Item, Menu, Separator } from "@/menus/Parts";
+import {
+	icAdd,
+	icChevron,
+	icFileGeneric,
+	icFileText,
+	icMore,
+} from "@/utils/icons";
 import { useScript } from "./context";
 
 const TEXT_EXTENSIONS = new Set([
@@ -67,29 +96,46 @@ export function uploadFileToContent(
 	});
 }
 
+type DisplayFile = Pick<RepoFile, "id" | "name" | "parent_id"> & {
+	content: RepoFile["content"] | ChangeFile["content"];
+};
+
 type TreeNode = {
-	file: RepoFile;
+	file: DisplayFile;
 	children: TreeNode[];
 };
 
 export const FileTree = () => {
 	const api = useApi();
 	const s = useScript();
+	const modals = useModals2();
 
 	const script = () => s.activeScript();
 	const bookmark = () => s.activeBookmark();
 	const bookmarkId = () => s.activeBookmarkId();
-	const isReadOnly = () => bookmark()?.state !== "Active";
+	const isHistory = () => s.isViewingHistory();
+	const isReadOnly = () =>
+		isHistory() || !s.canEdit() || bookmark()?.state !== "Active";
 
-	const files = createMemo<RepoFile[]>(() => {
+	const liveFiles = createMemo<RepoFile[]>(() => {
 		const bmId = bookmarkId();
 		if (!bmId) return [];
 		return api.repos.files.get(bmId) ?? [];
 	});
 
+	const files = createMemo<DisplayFile[]>(() => {
+		if (isHistory()) {
+			return s.historyChange()?.files ?? [];
+		}
+		return liveFiles();
+	});
+
+	const entrypointId = () =>
+		isHistory() ? s.historyChange()?.entrypoint_id : bookmark()?.entrypoint_id;
+
 	const tree = createMemo<TreeNode[]>(() => {
 		const list = files();
-		const byParent = new Map<string | null, RepoFile[]>();
+		const byParent = new Map<string | null, DisplayFile[]>();
 		const idSet = new Set(list.map((f) => f.id));
 
 		for (const file of list) {
@@ -100,7 +146,7 @@ export const FileTree = () => {
 			byParent.set(pid, bucket);
 		}
 
-		const sortFiles = (arr: RepoFile[]) =>
+		const sortFiles = (arr: DisplayFile[]) =>
 			arr.sort((a, b) => {
 				const aDir = a.content.type === "Directory" ? 0 : 1;
 				const bDir = b.content.type === "Directory" ? 0 : 1;
@@ -130,6 +176,55 @@ export const FileTree = () => {
 	const [error, setError] = createSignal<string | null>(null);
 	const [uploading, setUploading] = createSignal(false);
 
+	type FileTreeMenu =
+		| {
+				kind: "row";
+				file: RepoFile;
+				anchor: HTMLElement | VirtualElement;
+				anchorEl?: HTMLElement;
+		  }
+		| {
+				kind: "create";
+				anchor: HTMLElement | VirtualElement;
+				anchorEl?: HTMLElement;
+		  };
+
+	const virtualPoint = (x: number, y: number): VirtualElement => ({
+		getBoundingClientRect: () =>
+			DOMRect.fromRect({ x, y, width: 0, height: 0 }),
+	});
+
+	const [activeMenu, setActiveMenu] = createSignal<FileTreeMenu | null>(null);
+	const [menuEl, setMenuEl] = createSignal<HTMLElement>();
+
+	const floating = useFloating(() => activeMenu()?.anchor, menuEl, {
+		whileElementsMounted: autoUpdate,
+		placement: "bottom-start",
+		middleware: [offset(2), flip({ padding: 8 }), shift({ padding: 8 })],
+	});
+
+	onMount(() => {
+		const onDocMouseDown = (e: MouseEvent) => {
+			const current = activeMenu();
+			if (!current) return;
+			const target = e.target as Node;
+			if (menuEl()?.contains(target) || current.anchorEl?.contains(target))
+				return;
+			setActiveMenu(null);
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && activeMenu()) {
+				setActiveMenu(null);
+			}
+		};
+		window.addEventListener("mousedown", onDocMouseDown);
+		window.addEventListener("keydown", onKeyDown);
+		onCleanup(() => {
+			window.removeEventListener("mousedown", onDocMouseDown);
+			window.removeEventListener("keydown", onKeyDown);
+		});
+	});
+
 	let uploadInputRef!: HTMLInputElement;
 
 	const toggleCollapse = (id: string) => {
@@ -142,10 +237,28 @@ export const FileTree = () => {
 	};
 
 	const startCreate = (kind: "file" | "folder", parentId: string | null) => {
+		setActiveMenu(null);
 		setError(null);
 		setNewName("");
+		if (parentId !== null && collapsed().has(parentId)) {
+			setCollapsed((prev) => {
+				const next = new Set(prev);
+				next.delete(parentId);
+				return next;
+			});
+		}
 		setCreating({ kind, parentId });
 	};
+
+	let disposed = false;
+	onCleanup(() => {
+		disposed = true;
+	});
+	const stillLive = (scriptId: string, bmId: string) =>
+		!disposed &&
+		!isHistory() &&
+		s.activeScriptId() === scriptId &&
+		bookmarkId() === bmId;
 
 	const commitCreate = async () => {
 		const state = creating();
@@ -167,8 +280,10 @@ export const FileTree = () => {
 				content:
 					state.kind === "folder" ? { type: "Directory" } : { type: "Empty" },
 			});
+			if (creating() !== state) return;
 			setCreating(null);
 			setNewName("");
+			if (!stillLive(scr.id, bmId)) return;
 			if (created.content.type !== "Directory") {
 				s.openFile(created.id, bmId);
 			}
@@ -178,6 +293,7 @@ export const FileTree = () => {
 	};
 
 	const startRename = (file: RepoFile) => {
+		setActiveMenu(null);
 		setError(null);
 		setRenamingId(file.id);
 		setRenameValue(file.name);
@@ -201,6 +317,7 @@ export const FileTree = () => {
 	};
 
 	const handleMove = async (file: RepoFile) => {
+		setActiveMenu(null);
 		const scr = script();
 		const bmId = bookmarkId();
 		if (!scr || !bmId) return;
@@ -209,7 +326,7 @@ export const FileTree = () => {
 			.filter((f) => f.id !== file.id)
 			.map((f) => `${f.name} (${f.id.slice(0, 8)})`)
 			.join("\n");
-		const target = window.prompt(
+		const target = await modals.prompt(
 			`Enter target parent name (leave empty for root):\n${options}`,
 		);
 		if (target === null) return;
@@ -238,10 +355,11 @@ export const FileTree = () => {
 	};
 
 	const handleDelete = async (file: RepoFile) => {
+		setActiveMenu(null);
 		const scr = script();
 		const bmId = bookmarkId();
 		if (!scr || !bmId) return;
-		if (!window.confirm(`Delete "${file.name}"?`)) return;
+		if (!(await modals.confirm(`Delete "${file.name}"?`))) return;
 
 		setError(null);
 		try {
@@ -255,6 +373,7 @@ export const FileTree = () => {
 	};
 
 	const handleSetEntrypoint = async (file: RepoFile) => {
+		setActiveMenu(null);
 		const scr = script();
 		const bmId = bookmarkId();
 		if (!scr || !bmId) return;
@@ -285,7 +404,7 @@ export const FileTree = () => {
 					parent_id: null,
 					content,
 				});
-				if (created.content.type !== "Directory") {
+				if (stillLive(scr.id, bmId) && created.content.type !== "Directory") {
 					s.openFile(created.id, bmId);
 				}
 			}
@@ -297,6 +416,65 @@ export const FileTree = () => {
 		}
 	};
 
+	const fileIcon = (file: DisplayFile) => {
+		if (file.content.type === "Directory") return icFolder;
+		if (file.content.type === "Media") return icFileGeneric;
+		return icFileText;
+	};
+
+	const renderCreateRow = (depth: number) => {
+		let finished = false;
+		const submit = async () => {
+			if (finished) return;
+			finished = true;
+			try {
+				await commitCreate();
+			} finally {
+				finished = false;
+			}
+		};
+		return (
+			<div
+				class="file-tree-row"
+				style={{ "padding-left": `${6 + depth * 12}px` }}
+			>
+				<span class="tree-caret spacer" />
+				<div class="file-tree-label renaming">
+					<Icon
+						class="file-kind-icon"
+						src={creating()?.kind === "folder" ? icFolder : icFileText}
+						alt=""
+						color="currentColor"
+					/>
+					<input
+						type="text"
+						class="file-rename-input"
+						value={newName()}
+						ref={(el) => {
+							requestAnimationFrame(() => {
+								if (!el.isConnected) return;
+								el.focus();
+							});
+						}}
+						onInput={(e) => setNewName(e.currentTarget.value)}
+						onBlur={() => void submit()}
+						onKeyDown={(e) => {
+							if (e.key === "Enter") {
+								e.preventDefault();
+								void submit();
+							}
+							if (e.key === "Escape") {
+								e.preventDefault();
+								finished = true;
+								setCreating(null);
+							}
+						}}
+					/>
+				</div>
+			</div>
+		);
+	};
+
 	const renderNodes = (nodes: TreeNode[], depth: number) => (
 		<For each={nodes}>
 			{(node) => {
@@ -304,8 +482,12 @@ export const FileTree = () => {
 				const isDir = () => file().content.type === "Directory";
 				const hasChildren = () => node.children.length > 0;
 				const isCollapsed = () => collapsed().has(file().id);
-				const isEntrypoint = () => bookmark()?.entrypoint_id === file().id;
+				const isEntrypoint = () => entrypointId() === file().id;
 				const isActive = () => s.activeFileId() === file().id;
+				const isMenuOpen = () => {
+					const m = activeMenu();
+					return m?.kind === "row" && m.file.id === file().id;
+				};
 
 				return (
 					<div class="file-tree-branch">
@@ -315,8 +497,21 @@ export const FileTree = () => {
 								active: isActive(),
 								directory: isDir(),
 								entrypoint: isEntrypoint(),
+								"menu-open": isMenuOpen(),
 							}}
-							style={{ "padding-left": `${8 + depth * 14}px` }}
+							style={{ "padding-left": `${6 + depth * 12}px` }}
+							onContextMenu={(e) => {
+								if (isReadOnly() || renamingId() === file().id) return;
+								const live = liveFiles().find((f) => f.id === file().id);
+								if (!live) return;
+								e.preventDefault();
+								e.stopPropagation();
+								setActiveMenu({
+									kind: "row",
+									file: live,
+									anchor: virtualPoint(e.clientX, e.clientY),
+								});
+							}}
 						>
 							<Show
 								when={isDir() || hasChildren()}
@@ -325,13 +520,14 @@ export const FileTree = () => {
 								<button
 									type="button"
 									class="tree-caret"
+									classList={{ collapsed: isCollapsed() }}
 									onClick={(e) => {
 										e.stopPropagation();
 										toggleCollapse(file().id);
 									}}
 									aria-label={isCollapsed() ? "Expand" : "Collapse"}
 								>
-									{isCollapsed() ? "▸" : "▾"}
+									<Icon src={icChevron} alt="" color="currentColor" />
 								</button>
 							</Show>
 
@@ -345,17 +541,19 @@ export const FileTree = () => {
 											if (isDir()) {
 												toggleCollapse(file().id);
 											} else {
-												s.openFile(file().id, bookmarkId());
+												s.openFile(
+													file().id,
+													isHistory() ? undefined : bookmarkId(),
+												);
 											}
 										}}
 									>
-										<span class="file-kind-tag">
-											{file().content.type === "Directory"
-												? "📁"
-												: file().content.type === "Media"
-													? "📦"
-													: "📄"}
-										</span>
+										<Icon
+											class="file-kind-icon"
+											src={fileIcon(file())}
+											alt=""
+											color="currentColor"
+										/>
 										<span class="file-name">{file().name}</span>
 										<Show when={isEntrypoint()}>
 											<span class="entrypoint-badge" title="Entrypoint">
@@ -365,70 +563,106 @@ export const FileTree = () => {
 									</button>
 								}
 							>
-								<input
-									type="text"
-									class="file-rename-input"
-									value={renameValue()}
-									onInput={(e) => setRenameValue(e.currentTarget.value)}
-									onBlur={() => commitRename(file())}
-									onKeyDown={(e) => {
-										if (e.key === "Enter") commitRename(file());
-										if (e.key === "Escape") setRenamingId(null);
-									}}
-									autofocus
-								/>
+								{(() => {
+									let finished = false;
+									return (
+										<div class="file-tree-label renaming">
+											<Icon
+												class="file-kind-icon"
+												src={fileIcon(file())}
+												alt=""
+												color="currentColor"
+											/>
+											<input
+												type="text"
+												class="file-rename-input"
+												value={renameValue()}
+												ref={(el) => {
+													const name = file().name;
+													const dir = isDir();
+													requestAnimationFrame(() => {
+														if (!el.isConnected) return;
+														el.focus();
+														const lastDot = dir ? -1 : name.lastIndexOf(".");
+														const end = lastDot > 0 ? lastDot : name.length;
+														el.setSelectionRange(0, end);
+													});
+												}}
+												onInput={(e) => setRenameValue(e.currentTarget.value)}
+												onBlur={() => {
+													if (finished) return;
+													finished = true;
+													const live = liveFiles().find(
+														(f) => f.id === file().id,
+													);
+													if (live) void commitRename(live);
+												}}
+												onKeyDown={(e) => {
+													if (e.key === "Enter") {
+														e.preventDefault();
+														if (finished) return;
+														finished = true;
+														const live = liveFiles().find(
+															(f) => f.id === file().id,
+														);
+														if (live) void commitRename(live);
+													}
+													if (e.key === "Escape") {
+														e.preventDefault();
+														finished = true;
+														setRenamingId(null);
+													}
+												}}
+											/>
+										</div>
+									);
+								})()}
 							</Show>
 
 							<Show when={!isReadOnly() && renamingId() !== file().id}>
-								<div class="file-row-actions">
-									<Show when={!isDir() && !isEntrypoint()}>
-										<button
-											type="button"
-											class="file-action-btn"
-											title="Set as entrypoint"
-											onClick={() => handleSetEntrypoint(file())}
-										>
-											★
-										</button>
-									</Show>
-									<button
-										type="button"
-										class="file-action-btn"
-										title="New child file"
-										onClick={() => startCreate("file", file().id)}
-									>
-										+
-									</button>
-									<button
-										type="button"
-										class="file-action-btn"
-										title="Rename"
-										onClick={() => startRename(file())}
-									>
-										✎
-									</button>
-									<button
-										type="button"
-										class="file-action-btn"
-										title="Move"
-										onClick={() => handleMove(file())}
-									>
-										⇄
-									</button>
-									<button
-										type="button"
-										class="file-action-btn danger"
-										title="Delete"
-										onClick={() => handleDelete(file())}
-									>
-										×
-									</button>
-								</div>
+								<button
+									type="button"
+									class="file-row-menu-btn"
+									title="File actions"
+									aria-label={`Actions for ${file().name}`}
+									aria-haspopup="menu"
+									aria-expanded={isMenuOpen()}
+									onClick={(e) => {
+										e.stopPropagation();
+										const current = activeMenu();
+										if (
+											current?.kind === "row" &&
+											current.file.id === file().id &&
+											current.anchorEl === e.currentTarget
+										) {
+											setActiveMenu(null);
+										} else {
+											const live = liveFiles().find((f) => f.id === file().id);
+											if (!live) return;
+											setActiveMenu({
+												kind: "row",
+												file: live,
+												anchor: e.currentTarget,
+												anchorEl: e.currentTarget,
+											});
+										}
+									}}
+								>
+									<Icon src={icMore} alt="" color="currentColor" />
+								</button>
 							</Show>
 						</div>
 
-						<Show when={!isCollapsed() && hasChildren()}>
+						<Show
+							when={
+								!isCollapsed() &&
+								(hasChildren() || creating()?.parentId === file().id)
+							}
+						>
 							<div class="file-tree-children">
+								<Show when={creating()?.parentId === file().id}>
+									{renderCreateRow(depth + 1)}
+								</Show>
 								{renderNodes(node.children, depth + 1)}
 							</div>
 						</Show>
@@ -438,94 +672,190 @@ export const FileTree = () => {
 		</For>
 	);
 
+	const triggerUpload = () => {
+		setActiveMenu(null);
+		uploadInputRef?.click();
+	};
+
+	const newBtnTip = createTooltip({
+		tip: () => {
+			if (isHistory()) {
+				return "Cannot create or upload files while viewing history";
+			}
+			if (!s.canEdit()) {
+				return "Missing Edit redexes permission";
+			}
+			if (bookmark()?.state !== "Active") {
+				return "Bookmark is read-only";
+			}
+			return "New file, folder, or upload";
+		},
+	});
+
 	return (
 		<div class="script-file-tree">
 			<div class="file-tree-toolbar">
-				<span class="toolbar-title">Files</span>
-				<Show when={!isReadOnly()}>
-					<div class="toolbar-actions">
-						<button
-							type="button"
-							class="button small"
-							onClick={() => startCreate("file", null)}
-							title="New file"
-						>
-							+ File
-						</button>
-						<button
-							type="button"
-							class="button small"
-							onClick={() => startCreate("folder", null)}
-							title="New folder"
-						>
-							+ Folder
-						</button>
-						<button
-							type="button"
-							class="button small"
-							onClick={() => uploadInputRef.click()}
-							disabled={uploading()}
-							title="Upload files"
-						>
-							{uploading() ? "..." : "Upload"}
-						</button>
-						<input
-							type="file"
-							multiple
-							style="display:none"
-							ref={uploadInputRef}
-							onInput={handleUploadFiles}
-						/>
-					</div>
-				</Show>
-			</div>
-
-			<Show when={creating()}>
-				{(state) => (
-					<div class="file-create-row">
-						<input
-							type="text"
-							placeholder={
-								state().kind === "folder" ? "Folder name..." : "File name..."
+				<span class="file-toolbar-btn-wrap" ref={newBtnTip.content}>
+					<button
+						type="button"
+						class="button file-toolbar-btn"
+						aria-haspopup="menu"
+						aria-expanded={
+							!isReadOnly() &&
+							activeMenu()?.kind === "create" &&
+							Boolean(activeMenu()?.anchorEl)
+						}
+						disabled={uploading() || isReadOnly()}
+						onClick={(e) => {
+							if (isReadOnly()) return;
+							const current = activeMenu();
+							if (
+								current?.kind === "create" &&
+								current.anchorEl === e.currentTarget
+							) {
+								setActiveMenu(null);
+							} else {
+								setActiveMenu({
+									kind: "create",
+									anchor: e.currentTarget,
+									anchorEl: e.currentTarget,
+								});
 							}
-							value={newName()}
-							onInput={(e) => setNewName(e.currentTarget.value)}
-							onKeyDown={(e) => {
-								if (e.key === "Enter") commitCreate();
-								if (e.key === "Escape") setCreating(null);
-							}}
-							autofocus
+						}}
+					>
+						<Icon src={icAdd} alt="" color="currentColor" />
+						<span>{uploading() ? "Uploading…" : "New"}</span>
+						<Icon
+							class="file-toolbar-chevron"
+							src={icChevron}
+							alt=""
+							color="currentColor"
 						/>
-						<button
-							type="button"
-							class="button small primary"
-							onClick={commitCreate}
-						>
-							Add
-						</button>
-						<button
-							type="button"
-							class="button small"
-							onClick={() => setCreating(null)}
-						>
-							Cancel
-						</button>
-					</div>
-				)}
-			</Show>
+					</button>
+				</span>
+				<input
+					type="file"
+					multiple
+					style="display:none"
+					ref={uploadInputRef}
+					onInput={handleUploadFiles}
+				/>
+			</div>
 
 			<Show when={error()}>
 				{(msg) => <div class="file-tree-error">{msg()}</div>}
 			</Show>
 
-			<div class="file-tree-list">
+			<div
+				class="file-tree-list"
+				onContextMenu={(e) => {
+					if (isReadOnly()) return;
+					if (
+						(e.target as HTMLElement | null)?.closest(
+							".file-tree-row, input, button",
+						)
+					) {
+						return;
+					}
+					e.preventDefault();
+					e.stopPropagation();
+					setActiveMenu({
+						kind: "create",
+						anchor: virtualPoint(e.clientX, e.clientY),
+					});
+				}}
+			>
 				<Show
-					when={tree().length > 0}
-					fallback={<div class="file-tree-empty dim">No files yet</div>}
+					when={tree().length > 0 || creating()?.parentId === null}
+					fallback={
+						<div class="file-tree-empty dim">
+							{isHistory() && s.historyLoading()
+								? "Loading revision…"
+								: isHistory()
+									? "No files in this revision"
+									: "No files yet"}
+						</div>
+					}
 				>
+					<Show when={creating()?.parentId === null}>{renderCreateRow(0)}</Show>
 					{renderNodes(tree(), 0)}
 				</Show>
 			</div>
+
+			<Portal mount={document.getElementById("overlay") ?? document.body}>
+				<Show when={activeMenu()}>
+					{(menu) => {
+						const rowFile = () => {
+							const m = menu();
+							return m.kind === "row" ? m.file : null;
+						};
+						return (
+							<div class="contextmenu">
+								<div
+									ref={setMenuEl}
+									class="inner"
+									style={{
+										position: floating.strategy,
+										top: "0px",
+										left: "0px",
+										translate: `${floating.x ?? 0}px ${floating.y ?? 0}px`,
+									}}
+								>
+									<Show
+										when={rowFile()}
+										fallback={
+											<Menu>
+												<Item onClick={() => startCreate("file", null)}>
+													create file
+												</Item>
+												<Item onClick={() => startCreate("folder", null)}>
+													create folder
+												</Item>
+												<Item onClick={triggerUpload} disabled={uploading()}>
+													upload file
+												</Item>
+											</Menu>
+										}
+									>
+										{(f) => {
+											const isDir = () => f().content.type === "Directory";
+											const isEntrypoint = () =>
+												bookmark()?.entrypoint_id === f().id;
+											return (
+												<Menu>
+													<Show when={!isDir() && !isEntrypoint()}>
+														<Item onClick={() => handleSetEntrypoint(f())}>
+															set as entrypoint
+														</Item>
+													</Show>
+													<Item onClick={() => startCreate("file", f().id)}>
+														new child file
+													</Item>
+													<Show when={isDir()}>
+														<Item onClick={() => startCreate("folder", f().id)}>
+															new child folder
+														</Item>
+													</Show>
+													<Separator />
+													<Item onClick={() => startRename(f())}>rename</Item>
+													<Item onClick={() => handleMove(f())}>move…</Item>
+													<Separator />
+													<Item
+														color="danger"
+														onClick={() => handleDelete(f())}
+													>
+														delete
+													</Item>
+												</Menu>
+											);
+										}}
+									</Show>
+								</div>
+							</div>
+						);
+					}}
+				</Show>
+			</Portal>
 		</div>
 	);
 };
