@@ -1,6 +1,7 @@
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::voice::internal::SfuVoiceState;
 use common::v1::types::voice::messages::{SfuCommand, SignallingCommand, SignallingEvent};
+use dashmap::DashMap;
 use lamprey_backend_core::Error;
 use lamprey_backend_data_postgres::DbMessageUpdate;
 use std::sync::Arc;
@@ -40,6 +41,18 @@ impl VoiceStateHandleInner {
     pub fn sfu_id(&self) -> SfuId {
         self.sfu_id
     }
+}
+
+fn remove_voice_state(
+    states: &DashMap<UserId, VoiceStateHandle>,
+    user_id: UserId,
+    expected_connection: Option<ConnectionId>,
+) -> Option<VoiceStateHandle> {
+    states
+        .remove_if(&user_id, |_, state| {
+            expected_connection.is_none_or(|id| state.inner().connection_id == Some(id))
+        })
+        .map(|(_, state)| state)
 }
 
 impl ServiceVoice {
@@ -325,11 +338,31 @@ impl ServiceVoice {
 
     /// destroy (disconnect) a voice state
     pub async fn state_destroy(&self, channel_id: ChannelId, user_id: UserId) -> Result<()> {
+        self.state_destroy_inner(channel_id, user_id, None).await
+    }
+
+    pub(in crate::services) async fn state_destroy_for_connection(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+        connection_id: ConnectionId,
+    ) -> Result<()> {
+        self.state_destroy_inner(channel_id, user_id, Some(connection_id))
+            .await
+    }
+
+    async fn state_destroy_inner(
+        &self,
+        channel_id: ChannelId,
+        user_id: UserId,
+        expected_connection: Option<ConnectionId>,
+    ) -> Result<()> {
         let call = self
             .call_get(channel_id)
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownCall)))?;
 
-        let Some((_, handle)) = call.voice_states.remove(&user_id) else {
+        let Some(handle) = remove_voice_state(&call.voice_states, user_id, expected_connection)
+        else {
             return Ok(());
         };
 
@@ -468,4 +501,53 @@ impl ServiceVoice {
     //         }
     //     }
     // }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stale_connection_cannot_remove_replacement_voice_state() {
+        let states = DashMap::new();
+        let user_id = UserId::new();
+        let channel_id = ChannelId::new();
+        let state = |connection_id| {
+            Arc::new(VoiceStateHandleInner {
+                inner: VoiceState {
+                    user_id,
+                    channel_id,
+                    room_id: None,
+                    session_id: None,
+                    connection_id,
+                    joined_at: Time::now_utc(),
+                    mute: false,
+                    deaf: false,
+                    self_mute: false,
+                    self_deaf: false,
+                    self_video: false,
+                    screenshare: None,
+                    suppress: false,
+                    requested_to_speak_at: None,
+                },
+                state: VoiceStateState::Connected,
+                sfu_id: SfuId::new(),
+            })
+        };
+
+        let old = ConnectionId::new();
+        let new = ConnectionId::new();
+        states.insert(user_id, state(Some(old)));
+        let snapshot = states.get(&user_id).unwrap().value().clone();
+        let replacement = state(Some(new));
+        states.insert(user_id, Arc::clone(&replacement));
+
+        assert!(remove_voice_state(&states, user_id, snapshot.inner().connection_id).is_none());
+        let removed = remove_voice_state(&states, user_id, Some(new)).unwrap();
+        assert!(Arc::ptr_eq(&removed, &replacement));
+
+        states.insert(user_id, state(None));
+        assert!(remove_voice_state(&states, user_id, Some(old)).is_none());
+        assert!(remove_voice_state(&states, user_id, None).is_some());
+    }
 }

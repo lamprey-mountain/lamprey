@@ -1185,13 +1185,13 @@ impl Connection {
             srv.presence.disconnect(self.id, user_id);
             self.subscriptions.disconnect(user_id).await;
 
-            // Voice can use the sync transport or a dedicated stream. Only
-            // disconnect states that still belong to this connection.
+            // Voice can join over sync without a dedicated stream, so look up
+            // candidate channels by user and recheck ownership at removal.
             for state in srv.voice.state_list_by_user(user_id) {
                 if state.inner().connection_id == Some(self.id) {
                     let _ = srv
                         .voice
-                        .state_destroy(state.inner().channel_id, user_id)
+                        .state_destroy_for_connection(state.inner().channel_id, user_id, self.id)
                         .await;
                 }
             }
@@ -1250,9 +1250,14 @@ impl Connection {
             }
             StreamSubscription::Voice(channel_id) => {
                 self.streams.remove(&StreamSubscription::Voice(channel_id));
-                let _ = self
-                    .handle_voice_dispatch(channel_id, None, SignallingCommand::Disconnect)
-                    .await;
+                if let Some(user_id) = self.session.user_id() {
+                    let _ = self
+                        .globals
+                        .services()
+                        .voice
+                        .state_destroy_for_connection(channel_id, user_id, self.id)
+                        .await;
+                }
             }
             StreamSubscription::MemberList {
                 room_id,
