@@ -12,7 +12,7 @@ import {
 	syntaxHighlighting,
 } from "@codemirror/language";
 import { highlightSelectionMatches } from "@codemirror/search";
-import { Compartment, EditorState } from "@codemirror/state";
+import { Compartment, EditorState, Prec } from "@codemirror/state";
 import {
 	drawSelection,
 	dropCursor,
@@ -39,6 +39,7 @@ export type CodeEditorProps = {
 	fileName?: string;
 	onChange?: (val: string) => void;
 	onFlush?: () => void;
+	onDeploy?: () => void;
 };
 
 export const CodeEditor = (props: CodeEditorProps) => {
@@ -87,19 +88,28 @@ export const CodeEditor = (props: CodeEditorProps) => {
 			autocompletion(),
 			highlightActiveLine(),
 			highlightSelectionMatches(),
-			keymap.of([
-				...closeBracketsKeymap,
-				...defaultKeymap,
-				...historyKeymap,
-				{
-					key: "Mod-s",
-					preventDefault: true,
-					run() {
-						props.onFlush?.();
-						return true;
+			Prec.highest(
+				keymap.of([
+					{
+						key: "Mod-s",
+						preventDefault: true,
+						run() {
+							props.onFlush?.();
+							return true;
+						},
 					},
-				},
-			]),
+					{
+						key: "Mod-Enter",
+						preventDefault: true,
+						run() {
+							if (!props.onDeploy) return false;
+							props.onDeploy();
+							return true;
+						},
+					},
+				]),
+			),
+			keymap.of([...closeBracketsKeymap, ...defaultKeymap, ...historyKeymap]),
 			theme,
 			javascript(),
 			syntaxHighlighting(highlight),
@@ -134,6 +144,52 @@ export const CodeEditor = (props: CodeEditorProps) => {
 				EditorView.editable.of(!ro),
 				EditorState.readOnly.of(ro),
 			]),
+		});
+	});
+
+	return <div ref={editorRef!}></div>;
+};
+
+export type ReadOnlyCodeViewerProps = {
+	content: string;
+	fileName?: string;
+};
+
+export const ReadOnlyCodeViewer = (props: ReadOnlyCodeViewerProps) => {
+	let editorRef!: HTMLDivElement;
+	let view: EditorView | undefined;
+
+	onMount(() => {
+		view = new EditorView({
+			parent: editorRef,
+			doc: props.content,
+			extensions: [
+				drawSelection(),
+				lineNumbers(),
+				foldGutter(),
+				highlightSpecialChars(),
+				bracketMatching(),
+				highlightActiveLine(),
+				highlightSelectionMatches(),
+				theme,
+				javascript(),
+				syntaxHighlighting(highlight),
+				EditorView.editable.of(false),
+				EditorState.readOnly.of(true),
+			],
+		});
+		onCleanup(() => {
+			view?.destroy();
+			view = undefined;
+		});
+	});
+
+	createEffect(() => {
+		const next = props.content;
+		if (!view) return;
+		if (view.state.doc.toString() === next) return;
+		view.dispatch({
+			changes: { from: 0, to: view.state.doc.length, insert: next },
 		});
 	});
 

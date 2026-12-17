@@ -1,10 +1,11 @@
-import type { Bookmark, Redex } from "sdk";
+import type { Bookmark, ChangeDetail, Deploy, Redex } from "sdk";
 import {
 	type Accessor,
 	createContext,
 	createEffect,
 	createMemo,
 	createSignal,
+	on,
 	useContext,
 } from "solid-js";
 import { useApi } from "@/api";
@@ -24,7 +25,9 @@ export type ScriptPaneType =
 	  }
 	| { type: "script_inputs"; script_id: string }
 	| { type: "script_preview"; script_id: string }
-	| { type: "run_logs"; script_id: string; run_id: string };
+	| { type: "script_evals"; script_id: string }
+	| { type: "run_logs"; script_id: string; run_id: string }
+	| { type: "script_history"; script_id: string };
 
 type ScriptContextT = {
 	channel_id: string;
@@ -37,7 +40,29 @@ type ScriptContextT = {
 	activeBookmark: Accessor<Bookmark | undefined>;
 	activeFileId: Accessor<string | undefined>;
 	setActiveFileId: (id: string | undefined) => void;
+	selectedRunId: Accessor<string | undefined>;
+	setSelectedRunId: (id: string | undefined) => void;
 	canManage: Accessor<boolean>;
+	canEdit: Accessor<boolean>;
+	canDeploy: Accessor<boolean>;
+	canInspect: Accessor<boolean>;
+	deploying: Accessor<boolean>;
+	deployError: Accessor<string | null>;
+	setDeployError: (err: string | null) => void;
+	previewReloadSeq: Accessor<number>;
+	reloadPreviews: () => void;
+	deployActive: (options?: {
+		reloadPreviews?: boolean;
+	}) => Promise<Deploy | undefined>;
+	selectedHistoryChangeId: Accessor<string | undefined>;
+	setSelectedHistoryChangeId: (id: string | undefined) => void;
+	isViewingHistory: Accessor<boolean>;
+	historyChange: Accessor<ChangeDetail | undefined>;
+	historyLoading: Accessor<boolean>;
+	openHistoryAt: (changeId?: string) => void;
+	setOpenHistoryHandler: (handler: (changeId?: string) => void) => void;
+	toggleHistoryPane: () => void;
+	setToggleHistoryHandler: (handler: () => void) => void;
 	openFile: (fileId: string, bookmarkId?: string) => void;
 	setOpenFileHandler: (
 		handler: (fileId: string, bookmarkId?: string) => void,
@@ -67,9 +92,32 @@ export const createScriptContext = (
 	const [activeFileId, setActiveFileId] = createSignal<string | undefined>(
 		undefined,
 	);
+	const [selectedRunId, setSelectedRunId] = createSignal<string | undefined>(
+		undefined,
+	);
+	const [deploying, setDeploying] = createSignal(false);
+	const [deployError, setDeployError] = createSignal<string | null>(null);
+	const [previewReloadSeq, setPreviewReloadSeq] = createSignal(0);
+	const [pendingReloadDeployId, setPendingReloadDeployId] = createSignal<
+		string | null
+	>(null);
+	const [selectedHistoryChangeId, setSelectedHistoryChangeId] = createSignal<
+		string | undefined
+	>(undefined);
+	const [historyChange, setHistoryChange] = createSignal<
+		ChangeDetail | undefined
+	>(undefined);
+	const [historyLoading, setHistoryLoading] = createSignal(false);
+	const isViewingHistory = createMemo(() => Boolean(selectedHistoryChangeId()));
+
+	const reloadPreviews = () => {
+		setPreviewReloadSeq((n) => n + 1);
+	};
 
 	let openFileHandler: ((fileId: string, bookmarkId?: string) => void) | null =
 		null;
+	let openHistoryHandler: ((changeId?: string) => void) | null = null;
+	let toggleHistoryHandler: (() => void) | null = null;
 
 	const activeScript = createMemo(() => {
 		const id = activeScriptId();
@@ -82,6 +130,41 @@ export const createScriptContext = (
 	});
 
 	const canManage = createMemo(() => perms.has("RedexManage"));
+	const canEdit = createMemo(() => perms.has("RedexEdit"));
+	const canDeploy = createMemo(() => perms.has("RedexDeploy"));
+	const canInspect = createMemo(() => perms.has("RedexInspect"));
+
+	// Clear redex-scoped eval selection whenever switching redexes
+	createEffect(
+		on(
+			activeScriptId,
+			() => {
+				setSelectedRunId(undefined);
+				setSelectedHistoryChangeId(undefined);
+				setDeployError(null);
+				setPendingReloadDeployId(null);
+			},
+			{ defer: true },
+		),
+	);
+
+	// Reload all preview panes once an async deploy finishes validating
+	createEffect(() => {
+		const targetDeployId = pendingReloadDeployId();
+		if (!targetDeployId) return;
+		const deploy =
+			api.redexes.deploys.get(targetDeployId) ??
+			(activeScript()?.latest_deploy?.id === targetDeployId
+				? activeScript()?.latest_deploy
+				: undefined);
+		if (!deploy) return;
+		if (deploy.status.type === "Valid") {
+			setPendingReloadDeployId(null);
+			reloadPreviews();
+		} else if (deploy.status.type === "Invalid") {
+			setPendingReloadDeployId(null);
+		}
+	});
 
 	// Keep activeBookmarkId synced to activeScript.default_bookmark_id when script changes
 	createEffect(() => {
@@ -89,6 +172,7 @@ export const createScriptContext = (
 		if (!script) {
 			setActiveBookmarkId(undefined);
 			setActiveFileId(undefined);
+			setSelectedRunId(undefined);
 			return;
 		}
 
@@ -99,6 +183,7 @@ export const createScriptContext = (
 		if (!currentBmId || (currentBm && currentBm.repo_id !== script.repo_id)) {
 			setActiveBookmarkId(script.default_bookmark_id);
 			setActiveFileId(undefined);
+			setSelectedRunId(undefined);
 		}
 	});
 
@@ -126,6 +211,69 @@ export const createScriptContext = (
 		});
 	});
 
+	// Load frozen ChangeDetail snapshot whenever viewing a historical revision
+	let historyDetailSeq = 0;
+	createEffect(
+		on(
+			() => ({
+				repoId: activeScript()?.repo_id,
+				changeId: selectedHistoryChangeId(),
+			}),
+			async ({ repoId, changeId }) => {
+				const seq = ++historyDetailSeq;
+				setHistoryChange(undefined);
+				if (!repoId || !changeId) {
+					setHistoryLoading(false);
+					return;
+				}
+				setHistoryLoading(true);
+				try {
+					const detail = await api.repos.getChange(repoId, changeId);
+					if (seq !== historyDetailSeq) return;
+					setHistoryChange(detail);
+				} catch (err) {
+					if (seq !== historyDetailSeq) return;
+					console.error("Failed to load historical change:", err);
+				} finally {
+					if (seq === historyDetailSeq) setHistoryLoading(false);
+				}
+			},
+		),
+	);
+
+	const deployActive = async (options?: {
+		reloadPreviews?: boolean;
+	}): Promise<Deploy | undefined> => {
+		const scr = activeScript();
+		if (!scr || !canDeploy() || deploying() || isViewingHistory())
+			return undefined;
+		const bmId = activeBookmarkId() ?? scr.default_bookmark_id;
+
+		setDeploying(true);
+		setDeployError(null);
+		try {
+			// Bookmark deploys flush live edits server-side as ChangeSource::Deploy.
+			const created = await api.redexes.deploy(scr.id, {
+				source: { type: "Bookmark", bookmark_id: bmId },
+			});
+			if (options?.reloadPreviews && activeScriptId() === scr.id) {
+				if (created.status.type === "Valid") {
+					setPendingReloadDeployId(null);
+					reloadPreviews();
+				} else if (created.status.type === "Processing") {
+					setPendingReloadDeployId(created.id);
+				}
+			}
+			return created;
+		} catch (e) {
+			if (activeScriptId() === scr.id)
+				setDeployError(e instanceof Error ? e.message : "Deploy failed");
+			return undefined;
+		} finally {
+			setDeploying(false);
+		}
+	};
+
 	return {
 		channel_id,
 		room_id,
@@ -137,7 +285,39 @@ export const createScriptContext = (
 		activeBookmark,
 		activeFileId,
 		setActiveFileId,
+		selectedRunId,
+		setSelectedRunId,
 		canManage,
+		canEdit,
+		canDeploy,
+		canInspect,
+		deploying,
+		deployError,
+		setDeployError,
+		previewReloadSeq,
+		reloadPreviews,
+		deployActive,
+		selectedHistoryChangeId,
+		setSelectedHistoryChangeId,
+		isViewingHistory,
+		historyChange,
+		historyLoading,
+		openHistoryAt(changeId?: string) {
+			if (openHistoryHandler) {
+				openHistoryHandler(changeId);
+			} else if (changeId !== undefined) {
+				setSelectedHistoryChangeId(changeId);
+			}
+		},
+		setOpenHistoryHandler(handler) {
+			openHistoryHandler = handler;
+		},
+		toggleHistoryPane() {
+			toggleHistoryHandler?.();
+		},
+		setToggleHistoryHandler(handler) {
+			toggleHistoryHandler = handler;
+		},
 		openFile(fileId: string, bookmarkId?: string) {
 			if (bookmarkId && bookmarkId !== activeBookmarkId()) {
 				setActiveBookmarkId(bookmarkId);

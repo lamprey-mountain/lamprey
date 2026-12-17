@@ -14,7 +14,7 @@ export const theme = EditorView.theme(
 			caretColor: "#ff0000",
 		},
 		".cm-gutters": {
-			backgroundColor: "oklch(var(--color-bg1))",
+			backgroundColor: "oklch(var(--color-bg1-5))",
 			color: "oklch(var(--color-fg4))",
 			padding: "0 2px",
 		},
