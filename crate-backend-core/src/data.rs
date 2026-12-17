@@ -1081,10 +1081,9 @@ pub trait DataConfigInternal {
 }
 
 // TODO: split into multiple traits
-// TODO: rename to redex?
 #[async_trait]
-pub trait DataScript {
-    async fn script_create(
+pub trait DataRedex {
+    async fn redex_create(
         &mut self,
         redex_id: RedexId,
         shortname: &str,
@@ -1093,66 +1092,61 @@ pub trait DataScript {
         format: RedexFormat,
         creator_id: UserId,
     ) -> Result<()>;
-    async fn script_update_format(&mut self, script_id: RedexId, format: RedexFormat)
-    -> Result<()>;
-    async fn script_delete(&mut self, script_id: RedexId) -> Result<()>;
-    async fn script_get(&mut self, script_id: RedexId) -> Result<Option<Redex>>;
-    async fn script_get_by_shortname(&mut self, shortname: &str) -> Result<Option<Redex>>;
-    async fn script_list_by_channel(
+    async fn redex_update_format(&mut self, redex_id: RedexId, format: RedexFormat) -> Result<()>;
+    async fn redex_delete(&mut self, redex_id: RedexId) -> Result<()>;
+    async fn redex_get(&mut self, redex_id: RedexId) -> Result<Option<Redex>>;
+    async fn redex_get_by_shortname(&mut self, shortname: &str) -> Result<Option<Redex>>;
+    async fn redex_list_by_channel(
         &mut self,
         channel_id: ChannelId,
         pagination: PaginationQuery<RedexId>,
     ) -> Result<PaginationResponse<Redex>>;
 
-    async fn script_deploy_create(&mut self, deploy: &Deploy) -> Result<()>;
-    async fn script_deploy_update(
+    async fn redex_deploy_create(&mut self, deploy: &Deploy) -> Result<()>;
+    async fn redex_deploy_update(
         &mut self,
         deploy_id: DeployId,
         status: RedexStatus,
         metadata: RedexMetadata,
         handlers: &[RedexHandler],
     ) -> Result<()>;
-    async fn script_deploy_delete(&mut self, script_id: RedexId, deploy_id: DeployId)
-    -> Result<()>;
-    async fn script_deploy_get(
+    async fn redex_deploy_delete(&mut self, redex_id: RedexId, deploy_id: DeployId) -> Result<()>;
+    async fn redex_deploy_get(
         &mut self,
-        script_id: RedexId,
+        redex_id: RedexId,
         deploy_id: DeployId,
     ) -> Result<Option<Deploy>>;
-    async fn script_deploy_get_latest_valid(
+    async fn redex_deploy_get_latest_valid(&mut self, redex_id: RedexId) -> Result<Option<Deploy>>;
+    async fn redex_deploy_list(
         &mut self,
-        script_id: RedexId,
-    ) -> Result<Option<Deploy>>;
-    async fn script_deploy_list(
-        &mut self,
-        script_id: RedexId,
+        redex_id: RedexId,
         pagination: PaginationQuery<DeployId>,
     ) -> Result<PaginationResponse<Deploy>>;
 
-    async fn script_log_insert(&mut self, run_id: EvalId, entry: &EvalLogEntry) -> Result<()>;
-    async fn script_log_insert_batch(
+    async fn redex_log_insert(&mut self, eval_id: EvalId, entry: &EvalLogEntry) -> Result<()>;
+    async fn redex_log_insert_batch(
         &mut self,
-        run_id: EvalId,
+        eval_id: EvalId,
         entries: &[EvalLogEntry],
     ) -> Result<()>;
-    async fn script_log_list(
+    async fn redex_log_list(
         &mut self,
-        run_id: EvalId,
+        eval_id: EvalId,
         pagination: PaginationQuery<u64>,
     ) -> Result<PaginationResponse<EvalLogEntry>>;
 
-    async fn script_run_create(&mut self, run: &Eval) -> Result<()>;
-    async fn script_run_get(&mut self, run_id: EvalId) -> Result<Option<Eval>>;
-    async fn script_run_list(
+    async fn redex_eval_create(&mut self, eval: &Eval) -> Result<()>;
+    async fn redex_eval_get(&mut self, eval_id: EvalId) -> Result<Option<Eval>>;
+    async fn redex_eval_list(
         &mut self,
-        script_id: RedexId,
+        redex_id: RedexId,
         pagination: PaginationQuery<EvalId>,
     ) -> Result<PaginationResponse<Eval>>;
-    async fn script_run_mark_started(&mut self, run_id: EvalId) -> Result<Option<Time>>;
-    async fn script_run_finish(&mut self, run_id: EvalId, outcome: EvalOutcome) -> Result<bool>;
-    async fn script_run_update_input(
+    async fn redex_eval_mark_started(&mut self, eval_id: EvalId) -> Result<Option<Time>>;
+    async fn redex_eval_finish(&mut self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool>;
+    async fn redex_eval_update_input(
         &mut self,
-        run_id: EvalId,
+        eval_id: EvalId,
         input: &EvalInputSummary,
     ) -> Result<()>;
 }

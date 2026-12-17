@@ -107,36 +107,36 @@ pub(super) struct GlobalsEvalStore(pub(super) Globals);
 impl EvalStore for GlobalsEvalStore {
     async fn get_redex(&self, redex_id: RedexId) -> Result<Option<Redex>> {
         let mut rd = self.0.begin_read().await?;
-        rd.script_get(redex_id).await
+        rd.redex_get(redex_id).await
     }
 
     async fn delete_redex(&self, redex_id: RedexId) -> Result<()> {
         let mut txn = self.0.begin().await?;
-        txn.script_delete(redex_id).await?;
+        txn.redex_delete(redex_id).await?;
         txn.commit().await?;
         Ok(())
     }
 
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
         let mut rd = self.0.begin_read().await?;
-        rd.script_deploy_get(redex_id, deploy_id).await
+        rd.redex_deploy_get(redex_id, deploy_id).await
     }
 
     async fn get_latest_valid_deploy(&self, redex_id: RedexId) -> Result<Option<Deploy>> {
         let mut rd = self.0.begin_read().await?;
-        rd.script_deploy_get_latest_valid(redex_id).await
+        rd.redex_deploy_get_latest_valid(redex_id).await
     }
 
     async fn create_deploy(&self, deploy: &Deploy) -> Result<()> {
         let mut txn = self.0.begin().await?;
-        txn.script_deploy_create(deploy).await?;
+        txn.redex_deploy_create(deploy).await?;
         txn.commit().await?;
         Ok(())
     }
 
     async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
         let mut txn = self.0.begin().await?;
-        txn.script_deploy_delete(redex_id, deploy_id).await?;
+        txn.redex_deploy_delete(redex_id, deploy_id).await?;
         txn.commit().await?;
         Ok(())
     }
@@ -148,12 +148,12 @@ impl EvalStore for GlobalsEvalStore {
         manual_trigger: bool,
     ) -> Result<()> {
         let mut rd = self.0.begin_read().await?;
-        if rd.script_get(redex_id).await?.is_none() {
+        if rd.redex_get(redex_id).await?.is_none() {
             return Err(Error::ApiError(ApiError::from_code(
                 ErrorCode::UnknownRedex,
             )));
         }
-        if rd.script_deploy_get(redex_id, deploy_id).await?.is_none() {
+        if rd.redex_deploy_get(redex_id, deploy_id).await?.is_none() {
             let code = if manual_trigger {
                 ErrorCode::RedexNotDeployed
             } else {
@@ -176,40 +176,40 @@ impl EvalStore for GlobalsEvalStore {
 
     async fn create_eval(&self, eval: &Eval) -> Result<()> {
         let mut txn = self.0.begin().await?;
-        txn.script_run_create(eval).await?;
+        txn.redex_eval_create(eval).await?;
         txn.commit().await?;
         Ok(())
     }
 
     async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>> {
         let mut rd = self.0.begin_read().await?;
-        rd.script_run_get(eval_id).await
+        rd.redex_eval_get(eval_id).await
     }
 
     async fn mark_started(&self, eval_id: EvalId) -> Result<Option<Time>> {
         let mut txn = self.0.begin().await?;
-        let started_at = txn.script_run_mark_started(eval_id).await?;
+        let started_at = txn.redex_eval_mark_started(eval_id).await?;
         txn.commit().await?;
         Ok(started_at)
     }
 
     async fn finish_eval(&self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
         let mut txn = self.0.begin().await?;
-        let updated = txn.script_run_finish(eval_id, outcome).await?;
+        let updated = txn.redex_eval_finish(eval_id, outcome).await?;
         txn.commit().await?;
         Ok(updated)
     }
 
     async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()> {
         let mut txn = self.0.begin().await?;
-        txn.script_run_update_input(eval_id, input).await?;
+        txn.redex_eval_update_input(eval_id, input).await?;
         txn.commit().await?;
         Ok(())
     }
 
     async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()> {
         let mut txn = self.0.begin().await?;
-        txn.script_log_insert_batch(eval_id, entries).await?;
+        txn.redex_log_insert_batch(eval_id, entries).await?;
         txn.commit().await?;
         Ok(())
     }

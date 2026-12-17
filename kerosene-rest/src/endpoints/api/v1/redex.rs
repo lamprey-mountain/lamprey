@@ -66,7 +66,7 @@ pub async fn list(req: Req<routes::redex_list::Endpoint>) -> Result<routes::rede
         .begin_read()
         .await
         .cast_internal()?
-        .script_list_by_channel(body.channel_id, body.pagination.clone())
+        .redex_list_by_channel(body.channel_id, body.pagination.clone())
         .await
         .map_err(map_doc_err)?;
 
@@ -197,7 +197,7 @@ pub async fn deploy_list(
         .begin_read()
         .await
         .cast_internal()?
-        .script_deploy_list(body.redex_id, body.pagination.clone())
+        .redex_deploy_list(body.redex_id, body.pagination.clone())
         .await
         .map_err(map_doc_err)?;
 
@@ -220,7 +220,7 @@ pub async fn deploy_get(
         .begin_read()
         .await
         .cast_internal()?
-        .script_deploy_get(body.redex_id, body.deploy_id)
+        .redex_deploy_get(body.redex_id, body.deploy_id)
         .await
         .map_err(map_doc_err)?
         .ok_or_else(|| ApiError::from_code(ErrorCode::UnknownDeploy))?;
@@ -302,7 +302,7 @@ pub async fn eval_list(
         .begin_read()
         .await
         .cast_internal()?
-        .script_run_list(body.redex_id, body.pagination.clone())
+        .redex_eval_list(body.redex_id, body.pagination.clone())
         .await
         .map_err(map_doc_err)?;
 
@@ -325,7 +325,7 @@ pub async fn eval_get(
         .begin_read()
         .await
         .cast_internal()?
-        .script_run_get(body.eval_id)
+        .redex_eval_get(body.eval_id)
         .await
         .map_err(map_doc_err)?
         .filter(|e| e.redex_id == body.redex_id)
@@ -369,14 +369,14 @@ pub async fn eval_log(
 
     let mut rd = req.globals().begin_read().await.cast_internal()?;
     let eval = rd
-        .script_run_get(body.eval_id)
+        .redex_eval_get(body.eval_id)
         .await
         .map_err(map_doc_err)?
         .filter(|e| e.redex_id == body.redex_id)
         .ok_or_else(|| ApiError::from_code(ErrorCode::NotFound))?;
 
     let logs = rd
-        .script_log_list(eval.id, body.pagination.clone())
+        .redex_log_list(eval.id, body.pagination.clone())
         .await
         .map_err(map_doc_err)?;
 
@@ -441,7 +441,7 @@ async fn load_and_authorize_redex<E: common::util::routes::Endpoint>(
         .begin_read()
         .await
         .cast_internal()?
-        .script_get(redex_id)
+        .redex_get(redex_id)
         .await
         .map_err(map_doc_err)?
         .ok_or_else(|| ApiError::from_code(ErrorCode::UnknownRedex))?;
