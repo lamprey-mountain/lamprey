@@ -95,7 +95,22 @@ impl PlaintextRenderer {
                     .collect::<Vec<String>>()
                     .join("\n"),
             },
-            Block::Table(_table) => String::new(), // TODO: render table to plaintext
+            Block::Table(table) => table
+                .header()
+                .into_iter()
+                .chain(table.body())
+                .map(|row| {
+                    row.cells()
+                        .map(|cell| {
+                            cell.children()
+                                .map(|i| self.render_inline(i))
+                                .collect::<String>()
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\t")
+                })
+                .collect::<Vec<_>>()
+                .join("\n"),
         }
     }
 

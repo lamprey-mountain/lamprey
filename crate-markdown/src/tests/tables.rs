@@ -23,3 +23,9 @@ fn test_table_with_formatting() {
         "<table><thead><tr><th><strong>bold</strong></th><th><em>italic</em></th></tr></thead><tbody><tr><td><code>code</code></td><td><s>strike</s></td></tr></tbody></table>"
     );
 }
+
+#[test]
+fn plain_text_preserves_table_cells_in_order() {
+    let doc = Parser::new().parse("| a | b |\n|---|---|\n| 1 | 2 |");
+    assert_eq!(doc.to_plain(), "a\tb\n1\t2");
+}
