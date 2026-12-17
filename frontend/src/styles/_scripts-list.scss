@@ -1,0 +1,87 @@
+@use "./util.scss" as *;
+
+.script-list {
+	.redex-filters {
+		.redex-search-container {
+			min-width: 200px;
+			flex: 1;
+
+			.redex-search-editor {
+				flex: 1;
+				min-width: 0;
+				padding: 4px 26px 4px 6px;
+
+				.cm-search-chip {
+					background: $bg-150;
+					padding: 1px 0;
+					box-decoration-break: clone;
+				}
+
+				.cm-search-chip-key {
+					padding-left: 4px;
+					border-radius: 4px 0 0 4px;
+					color: $fg-400;
+				}
+
+				.cm-search-chip-value {
+					padding-right: 4px;
+					border-radius: 0 4px 4px 0;
+					color: $color-blue;
+				}
+
+				.cm-search-chip-negated.cm-search-chip-value {
+					color: $color-orange;
+				}
+
+				.cm-search-key-pending {
+					color: $fg-400;
+				}
+
+				.cm-search-key-pending-negated {
+					color: $color-orange;
+				}
+			}
+
+			&:has(.redex-search-clear) .redex-search-editor {
+				padding-right: 46px;
+			}
+
+			.redex-search-clear {
+				position: absolute;
+				right: 24px;
+				display: inline-flex;
+				align-items: center;
+				justify-content: center;
+				width: 18px;
+				height: 18px;
+				color: $fg-500;
+				cursor: pointer;
+
+				.icon2 {
+					width: 12px;
+					height: 12px;
+				}
+
+				&:hover {
+					color: $fg-100;
+				}
+			}
+		}
+	}
+}
+
+.search-autocomplete.redex-search-autocomplete {
+	width: 100%;
+	height: auto;
+	max-height: 280px;
+
+	.filters-list .filter-item {
+		grid-template-areas:
+			"label"
+			"description";
+		grid-template-columns: minmax(0, 1fr);
+		grid-template-rows: auto auto;
+		gap: 2px;
+		padding: 5px 8px;
+	}
+}
