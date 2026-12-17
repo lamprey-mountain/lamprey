@@ -26,6 +26,7 @@ import {
 	createCornerSplitController,
 } from "./CornerSplitGrip";
 import { createPaneDragController } from "./PaneDragMove";
+import { createPaneRightDragResizeController } from "./PaneRightDragResize";
 import {
 	addChildToParent,
 	canSplitAxis,
@@ -322,6 +323,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		closeAll() {
 			cornerSplit.cancel();
 			paneDrag.cancel();
+			rightDragResize.cancel();
 			setMaximizedPaneId(null);
 			commitRoot(undefined);
 		},
@@ -447,6 +449,22 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 				setMaximizedPaneId(null);
 				commitRoot(moved);
 			}
+		},
+	});
+
+	const rightDragResize = createPaneRightDragResizeController<P>({
+		paneElements,
+		getRoot: () => root(),
+		getNodeSize,
+		getNodeRatio,
+		isDisabled: () => maximizedPaneId() !== null || leafCount() <= 1,
+		resizePx: (id, px) => data.resize(id, px),
+		resizeRatios: (updates) => {
+			batch(() => {
+				for (const u of updates) {
+					setPaneRatios(u.id, u.ratio);
+				}
+			});
 		},
 	});
 
@@ -681,6 +699,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		onCleanup(() => {
 			cornerSplit.cancel();
 			paneDrag.cancel();
+			rightDragResize.cancel();
 		});
 
 		onMount(() => {
@@ -689,6 +708,15 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 			onCleanup(() => listeners.abort());
 			cornerSplit.mount(signal);
 			paneDrag.mount(signal);
+			rightDragResize.mount(signal);
+			containerRef?.addEventListener(
+				"pointerdown",
+				rightDragResize.onPointerDown,
+				{
+					capture: true,
+					signal,
+				},
+			);
 			const keybinds = createKeybinds({
 				"Ctrl-Space": (e) => {
 					const currentMax = maximizedPaneId();
@@ -732,7 +760,11 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 				<div
 					ref={containerRef}
 					class="pane-container"
-					data-pane-cursor={paneDrag.cursor() ?? cornerSplit.cursor()}
+					data-pane-cursor={
+						rightDragResize.cursor() ??
+						paneDrag.cursor() ??
+						cornerSplit.cursor()
+					}
 					classList={{ "has-maximized": maximizedPaneId() !== null }}
 					onMouseEnter={() => {
 						pointerInside = true;
