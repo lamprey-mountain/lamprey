@@ -2,6 +2,8 @@
 mod flush_tests;
 mod history;
 mod merge;
+#[cfg(test)]
+mod perm_tests;
 
 use std::collections::{HashMap, HashSet};
 

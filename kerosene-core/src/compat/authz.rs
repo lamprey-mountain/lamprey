@@ -413,3 +413,121 @@ impl AuthCheck {
         }
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use lamprey::v1::types::metadata::Metadata;
+    use lamprey::v1::types::redex::{
+        Eval, EvalInputSummary, EvalLogEntry, EvalLogLevel, EvalLogSource, Redex, RedexFormat,
+    };
+    use lamprey::v1::types::util::Time;
+    use lamprey::v1::types::{
+        BookmarkId, ChannelId, ConnectionId, DeployId, EvalId, MessageSync, Permission, RedexId,
+        RepoId, UserId,
+    };
+
+    use super::AuthCheck;
+
+    fn sample_redex(channel_id: ChannelId) -> Redex {
+        Redex {
+            id: RedexId::new(),
+            shortname: "demo12345678".to_string(),
+            channel_id,
+            repo_id: RepoId::new(),
+            default_bookmark_id: BookmarkId::new(),
+            format: RedexFormat::Javascript,
+            creator_id: UserId::new(),
+            created_at: Time::now_utc(),
+            deleted_at: None,
+            latest_deploy: None,
+            permissions: vec![],
+            handlers: vec![],
+        }
+    }
+
+    fn sample_eval(redex_id: RedexId) -> Eval {
+        Eval {
+            id: EvalId::new(),
+            redex_id,
+            deploy_id: DeployId::new(),
+            created_at: Time::now_utc(),
+            started_at: None,
+            result: None,
+            input: EvalInputSummary::Manual {
+                id: "trigger".to_string(),
+                user_id: UserId::new(),
+            },
+        }
+    }
+
+    #[test]
+    fn redex_metadata_sync_uses_channel_view_and_eval_sync_requires_redex_inspect() {
+        let channel_id = ChannelId::new();
+        let redex = sample_redex(channel_id);
+        let redex_id = redex.id;
+        let eval = sample_eval(redex_id);
+
+        assert!(matches!(
+            AuthCheck::for_message(&MessageSync::RedexCreate {
+                redex: redex.clone(),
+            }),
+            AuthCheck::Channel(cid) if cid == channel_id
+        ));
+        assert!(matches!(
+            AuthCheck::for_message(&MessageSync::RedexUpdate {
+                redex: redex.clone(),
+            }),
+            AuthCheck::Channel(cid) if cid == channel_id
+        ));
+        assert!(matches!(
+            AuthCheck::for_message(&MessageSync::RedexDelete {
+                channel_id,
+                redex_id,
+            }),
+            AuthCheck::Channel(cid) if cid == channel_id
+        ));
+
+        #[allow(deprecated)]
+        let inspect_messages = [
+            MessageSync::EvalCreate {
+                channel_id,
+                eval: eval.clone(),
+            },
+            MessageSync::EvalUpdate {
+                channel_id,
+                eval: eval.clone(),
+            },
+            MessageSync::EvalLogCreate {
+                channel_id,
+                eval_id: eval.id,
+                entry: EvalLogEntry {
+                    id: 0,
+                    created_at: Time::now_utc(),
+                    level: EvalLogLevel::Info,
+                    source: EvalLogSource::Runtime,
+                    content: "hi".to_string(),
+                    attributes: Metadata::default(),
+                },
+            },
+            MessageSync::RedexChannelMetrics {
+                channel_id,
+                memory_usage: 0,
+            },
+            MessageSync::RedexSubscribed {
+                channel_id,
+                redex_id,
+                connection_id: ConnectionId::new(),
+            },
+        ];
+
+        for msg in inspect_messages {
+            assert!(
+                matches!(
+                    AuthCheck::for_message(&msg),
+                    AuthCheck::ChannelPerm(cid, Permission::RedexInspect) if cid == channel_id
+                ),
+                "expected RedexInspect gate for {msg:?}"
+            );
+        }
+    }
+}
