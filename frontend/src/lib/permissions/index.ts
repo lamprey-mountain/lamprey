@@ -552,6 +552,20 @@ export const permissions: Array<Perm> = [
 		moderator: true,
 	},
 	{
+		id: "RedexDeploy",
+		group: "redex",
+		overwrite_group: "redex",
+		types: ["Room", "Scripts", "Category"],
+		moderator: true,
+	},
+	{
+		id: "RedexEdit",
+		group: "redex",
+		overwrite_group: "redex",
+		types: ["Room", "Scripts", "Category"],
+		moderator: false,
+	},
+	{
 		id: "RedexInspect",
 		group: "redex",
 		overwrite_group: "redex",

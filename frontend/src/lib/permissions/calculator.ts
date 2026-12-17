@@ -127,6 +127,8 @@ export const ADMIN_PERMS: Permission[] = [
 	"MessageRemove",
 	"ReactionAdd",
 	"ReactionManage",
+	"RedexDeploy",
+	"RedexEdit",
 	"RedexInspect",
 	"RedexManage",
 	"RoleApply",

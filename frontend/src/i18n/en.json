@@ -405,11 +405,19 @@
 		},
 		"RedexManage": {
 			"name": "Manage redexes",
-			"description": "Can create, edit, and delete redexes, and stop evals"
+			"description": "Can create, configure, and delete redexes, delete deploys, and stop evals"
+		},
+		"RedexDeploy": {
+			"name": "Deploy redexes",
+			"description": "Can deploy and roll back redexes"
+		},
+		"RedexEdit": {
+			"name": "Edit redexes",
+			"description": "Can edit redex source files, branches, and commits"
 		},
 		"RedexInspect": {
 			"name": "Inspect redexes",
-			"description": "Can view redex logs, traces, metrics, and other debugging info"
+			"description": "Can view redex evals, logs, traces, metrics, and other debugging info"
 		}
 	},
 	"permission_overwrites": {
@@ -567,11 +575,19 @@
 		},
 		"RedexManage": {
 			"name": "Manage redexes",
-			"description": "Can create, edit, and delete redexes, and stop evals in this channel"
+			"description": "Can create, configure, and delete redexes, delete deploys, and stop evals in this channel"
+		},
+		"RedexDeploy": {
+			"name": "Deploy redexes",
+			"description": "Can deploy and roll back redexes in this channel"
+		},
+		"RedexEdit": {
+			"name": "Edit redexes",
+			"description": "Can edit redex source files, branches, and commits in this channel"
 		},
 		"RedexInspect": {
 			"name": "Inspect redexes",
-			"description": "Can view redex logs, traces, metrics, and other debugging info in this channel"
+			"description": "Can view redex evals, logs, traces, metrics, and other debugging info in this channel"
 		}
 	},
 	"permissions_group": {
