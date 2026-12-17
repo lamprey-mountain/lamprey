@@ -153,7 +153,7 @@ pub async fn deploy_create(
 
     let body = req.inner();
     let (redex, room_id) =
-        load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexManage)).await?;
+        load_and_authorize_redex(&req, body.redex_id, Some(Permission::RedexDeploy)).await?;
 
     let deploy = req
         .services()

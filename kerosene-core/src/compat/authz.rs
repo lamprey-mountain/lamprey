@@ -391,11 +391,13 @@ impl AuthCheck {
             MessageSync::RedexCreate { redex } => AuthCheck::Channel(redex.channel_id),
             MessageSync::RedexUpdate { redex } => AuthCheck::Channel(redex.channel_id),
             MessageSync::RedexDelete { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::EvalCreate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::EvalUpdate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::EvalLogCreate { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::RedexChannelMetrics { channel_id, .. } => AuthCheck::Channel(*channel_id),
-            MessageSync::RedexSubscribed { channel_id, .. } => AuthCheck::Channel(*channel_id),
+            MessageSync::EvalCreate { channel_id, .. }
+            | MessageSync::EvalUpdate { channel_id, .. }
+            | MessageSync::EvalLogCreate { channel_id, .. }
+            | MessageSync::RedexChannelMetrics { channel_id, .. }
+            | MessageSync::RedexSubscribed { channel_id, .. } => {
+                AuthCheck::ChannelPerm(*channel_id, Permission::RedexInspect)
+            }
             MessageSync::InteractionCreate {
                 interaction,
                 user_id,

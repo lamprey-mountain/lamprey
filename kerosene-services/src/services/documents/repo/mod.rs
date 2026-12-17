@@ -279,7 +279,7 @@ impl ServiceDocuments {
     /// verify that `user_id` can mutate a bookmark
     ///
     /// when `require_manage_for_others` is true, modifying another user's non-default bookmark
-    /// requires `ThreadManage` (channel repos) or `RedexManage` (redex repos).
+    /// requires `ThreadManage` for channel repos or `RedexManage` for redex repos
     pub async fn authorize_bookmark_edit(
         &self,
         user_id: UserId,
@@ -1575,14 +1575,17 @@ impl ServiceDocuments {
     }
 }
 
-fn ensure_repo_edit_perm(
+pub(super) fn ensure_repo_edit_perm(
     owner: &RepoOwner,
     perms: &mut Permissions2<CheckPermissions>,
 ) -> Result<()> {
-    let can_edit = perms.has(Permission::DocumentEdit)
-        || (matches!(owner, RepoOwner::Redex { .. }) && perms.has(Permission::RedexManage));
-    if !can_edit {
-        perms.needs(Permission::DocumentEdit).check()?;
+    match owner {
+        RepoOwner::Channel { .. } => {
+            perms.needs(Permission::DocumentEdit).check()?;
+        }
+        RepoOwner::Redex { .. } => {
+            perms.needs(Permission::RedexEdit).check()?;
+        }
     }
     Ok(())
 }

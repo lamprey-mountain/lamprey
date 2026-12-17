@@ -503,10 +503,6 @@ impl ServiceRedexes {
 
                 let change_id = if !bookmark.state.is_immutable() {
                     srv.documents
-                        .authorize_bookmark_edit(user_id, redex.repo_id, bookmark_id, true)
-                        .await?;
-
-                    srv.documents
                         .flush_bookmark(
                             bookmark_id,
                             ChangeSource::Deploy,

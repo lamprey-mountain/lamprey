@@ -13,9 +13,7 @@ use common::v1::types::document::{
 };
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::repo::{ChangeSource, RepoOwner};
-use common::v1::types::{
-    BookmarkId, ConnectionId, DocumentId, MediaId, Permission, RepoId, UserId,
-};
+use common::v1::types::{BookmarkId, ConnectionId, DocumentId, MediaId, RepoId, UserId};
 use dashmap::DashMap;
 use futures::StreamExt;
 use futures::stream::FuturesUnordered;
@@ -28,7 +26,7 @@ use yrs::{Doc, GetString, ReadTxn, StateVector, Transact, Update};
 
 use crate::prelude::*;
 use crate::services::documents::actor::DocumentActor;
-use crate::services::documents::repo::RepoOwnerExt;
+use crate::services::documents::repo::{RepoOwnerExt, ensure_repo_edit_perm};
 use crate::services::documents::util::{DOCUMENT_ROOT_NAME, MAX_PLAIN_DOCUMENT_BYTES};
 
 pub use actor::DocumentHandle;
@@ -153,7 +151,7 @@ impl ServiceDocuments {
     /// authorize a user to view or edit a `DocumentId`
     ///
     /// resolves document -> bookmark -> repo -> owning channel, enforcing private bookmark
-    /// visibility, `read_only`, and `DocumentEdit` (or `RedexManage` for redexes).
+    /// visibility, `read_only`, and `DocumentEdit` for channel docs or `RedexEdit` for redexes
     pub async fn authorize_document(
         &self,
         user_id: UserId,
@@ -183,12 +181,7 @@ impl ServiceDocuments {
                 )));
             }
 
-            let can_edit = perms.has(Permission::DocumentEdit)
-                || (matches!(info.repo_owner, RepoOwner::Redex { .. })
-                    && perms.has(Permission::RedexManage));
-            if !can_edit {
-                perms.needs(Permission::DocumentEdit).check()?;
-            }
+            ensure_repo_edit_perm(&info.repo_owner, &mut perms)?;
         } else {
             perms.check()?;
         }
