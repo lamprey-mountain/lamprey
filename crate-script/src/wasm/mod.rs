@@ -6,7 +6,7 @@ use std::time::Instant;
 
 use crate::{
     Error, ExecutionHandle, Executor, Limits, RedexSnapshot, Result,
-    engine::{ExecutionEvent, ScriptExtracted},
+    engine::{EventReceiver, ExecutionEvent, ScriptExtracted, event_channel},
 };
 use async_trait::async_trait;
 use common::v1::types::{
@@ -55,7 +55,7 @@ pub struct WasmHandle {
     run: Arc<Eval>,
     engine: Engine,
     stop_signal: Arc<AtomicBool>,
-    events: broadcast::Receiver<Arc<ExecutionEvent>>,
+    events: EventReceiver,
     ext_recv: Shared<oneshot::Receiver<ScriptExtracted>>,
     term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
 }
@@ -106,7 +106,7 @@ impl WasmManager {
 impl Executor for WasmExecutor {
     /// spawn this script
     async fn spawn(&self, input: EvalInput, eval_id: EvalId) -> Result<Box<dyn ExecutionHandle>> {
-        let (events_tx, events_rx) = broadcast::channel(1024);
+        let (events_tx, events_rx) = event_channel();
         let (ext_tx, ext_rx) = oneshot::channel();
         let (term_tx, term_rx) = oneshot::channel();
 
@@ -129,7 +129,7 @@ impl Executor for WasmExecutor {
         let max_wall = self.limits.max_cpu_wall;
         let state = WasmState {
             _table: ResourceTable::new(),
-            sender: events_tx.clone(),
+            sender: events_tx.log_sender(),
             redex_id,
         };
         let mut store = Store::new(&engine, state);
@@ -276,10 +276,7 @@ impl ExecutionHandle for WasmHandle {
     }
 
     async fn poll(&mut self) -> Result<Arc<ExecutionEvent>> {
-        self.events.recv().await.map_err(|e| match e {
-            broadcast::error::RecvError::Lagged(skipped) => Error::BroadcastLagged(skipped),
-            broadcast::error::RecvError::Closed => Error::BroadcastRecv(e.to_string()),
-        })
+        self.events.recv().await
     }
 
     async fn done(&self) -> Result<ScriptExtracted> {

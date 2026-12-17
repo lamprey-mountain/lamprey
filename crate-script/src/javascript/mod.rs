@@ -27,7 +27,7 @@ use tracing::error;
 
 use crate::{
     Error, ExecutionHandle, Executor, RedexSnapshot, Result,
-    engine::{ExecutionEvent, ScriptExtracted},
+    engine::{EventReceiver, EventSender, ExecutionEvent, ScriptExtracted, event_channel},
     javascript::{
         glue::register::ScriptRegistry,
         loader::{ModuleLoader, ModuleResolver},
@@ -68,7 +68,7 @@ pub struct JsExecutionHandle {
     run: Arc<Eval>,
     stop_signal: Arc<AtomicBool>,
     stop_notify: Arc<Notify>,
-    events: broadcast::Receiver<Arc<ExecutionEvent>>,
+    events: EventReceiver,
     ext_recv: Shared<oneshot::Receiver<StdResult<ScriptExtracted, Arc<Error>>>>,
     term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
 }
@@ -238,7 +238,7 @@ impl Executor for JsExecutor {
         let context = rquickjs::AsyncContext::full(&rt).await?;
 
         // new events channel per run too
-        let (events_sender, events_receiver) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
+        let (events_sender, events_receiver) = event_channel();
         let (ext_send, ext_recv) = oneshot::channel();
         let (term_tx, term_rx) = oneshot::channel();
 
@@ -381,7 +381,7 @@ async fn exec_inner(
     context: &rquickjs::AsyncContext,
     script_id: RedexId,
     input: EvalInput,
-    events_sender: broadcast::Sender<Arc<ExecutionEvent>>,
+    events_sender: EventSender,
     script: Arc<JsCompiledDeploy>,
     deadline: Instant,
     stop_signal: &AtomicBool,
@@ -391,11 +391,9 @@ async fn exec_inner(
 
     context
         .with(|ctx| -> Result<()> {
-            setup_environment(&ctx, events_sender.clone(), script_id)?;
+            setup_environment(&ctx, events_sender.log_sender(), script_id)?;
 
-            events_sender
-                .send(Arc::new(ExecutionEvent::Started))
-                .map_err(|e| Error::BroadcastSend(e.to_string()))?;
+            events_sender.send(Arc::new(ExecutionEvent::Started))?;
 
             // SAFETY: the bytecode was compiled ourselves in `load`
             let raw_module = unsafe { rquickjs::Module::load(ctx.clone(), &script.bytecode)? };
@@ -480,7 +478,7 @@ async fn run_handlers<'js>(
     module: rquickjs::Module<'js, rquickjs::module::Evaluated>,
     eval_promise: Promise<'js>,
     input: EvalInput,
-    events_sender: &broadcast::Sender<Arc<ExecutionEvent>>,
+    events_sender: &EventSender,
 ) -> Result<ScriptExtracted> {
     settle_module(&ctx, eval_promise).await?;
 
@@ -606,9 +604,7 @@ async fn run_handlers<'js>(
                 }
                 let response = builder.body(response.body).unwrap();
 
-                events_sender
-                    .send(Arc::new(ExecutionEvent::HttpResponse(response)))
-                    .map_err(|e| Error::BroadcastSend(e.to_string()))?;
+                events_sender.send(Arc::new(ExecutionEvent::HttpResponse(response)))?;
             }
         }
         EvalInput::Event { event } => {
@@ -635,9 +631,7 @@ async fn run_handlers<'js>(
         }
     }
 
-    events_sender
-        .send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)))
-        .map_err(|e| Error::BroadcastSend(e.to_string()))?;
+    events_sender.send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)))?;
 
     Ok(extracted)
 }
@@ -654,10 +648,7 @@ impl ExecutionHandle for JsExecutionHandle {
     }
 
     async fn poll(&mut self) -> Result<Arc<ExecutionEvent>> {
-        self.events.recv().await.map_err(|e| match e {
-            broadcast::error::RecvError::Lagged(skipped) => Error::BroadcastLagged(skipped),
-            broadcast::error::RecvError::Closed => Error::BroadcastRecv(e.to_string()),
-        })
+        self.events.recv().await
     }
 
     async fn done(&self) -> Result<ScriptExtracted> {
