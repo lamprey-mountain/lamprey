@@ -10,7 +10,10 @@ use common::v1::types::{ChannelId, DeployId, EvalId, MessageSync, RedexId, UserI
 use futures::FutureExt;
 use http::Request;
 use lamprey_script::engine::ExecutionEvent;
-use lamprey_script::{Error as ScriptError, ExecutionHandle, Executor, Result as ScriptResult};
+use lamprey_script::{
+    Engine, Error as ScriptError, ExecutionHandle, Executor, Limits, RedexSnapshot,
+    Result as ScriptResult,
+};
 use tokio::sync::{Notify, broadcast, oneshot};
 use tokio::task::yield_now;
 use tokio::time::{advance, pause, sleep, timeout};
@@ -897,4 +900,69 @@ async fn batch_stop_signals_all_targets_and_shares_single_deadline() {
         store.get(stuck_id).and_then(|e| e.outcome()),
         Some(EvalOutcome::Succeeded)
     ));
+}
+
+#[tokio::test]
+async fn js_log_burst_persists_started_at_for_completed_eval() {
+    let owned = Globals::new_for_test(test_config());
+    let store = Arc::new(MockEvalStore::default());
+    let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+    let redex_id = RedexId::new();
+    let deploy_id = DeployId::new();
+    let engine = Engine::new(Limits::strict()).unwrap();
+    let script = r#"
+        export default { name: "burst-logger" };
+
+        export function register(ctl) {
+            ctl.onTrigger().id("burst").run(() => {
+                for (let i = 0; i < 1500; i++) {
+                    log.info("burst-" + i);
+                }
+            });
+        }
+    "#;
+    let exec = engine
+        .load_js(
+            redex_id,
+            deploy_id,
+            RedexSnapshot::single_file("index.js", script),
+        )
+        .await
+        .expect("load_js succeeds");
+
+    let handle = srv
+        .spawn_loaded(
+            ChannelId::new(),
+            redex_id,
+            deploy_id,
+            exec,
+            EvalInput::Manual {
+                id: "burst".to_string(),
+                user_id: UserId::new(),
+            },
+        )
+        .await
+        .expect("spawn_loaded succeeds");
+    let eval_id = handle.eval().id;
+
+    timeout(Duration::from_secs(5), async {
+        loop {
+            if store.get(eval_id).is_some_and(|e| e.is_terminal())
+                && !srv.handles.contains_key(&eval_id)
+            {
+                break;
+            }
+            yield_now().await;
+        }
+    })
+    .await
+    .expect("eval finishes and cleans up");
+
+    let eval = store.get(eval_id).expect("eval stored");
+    assert!(
+        eval.started_at.is_some(),
+        "started_at must be persisted even after >1024 synchronous logs"
+    );
+    assert_eq!(eval.outcome(), Some(EvalOutcome::Succeeded));
 }
