@@ -223,6 +223,67 @@ impl EvalStore for GlobalsEvalStore {
     }
 }
 
+pub(super) async fn stop_and_await_targets(
+    store: &dyn EvalStore,
+    targets: Vec<StopTarget>,
+) -> Result<()> {
+    if targets.is_empty() {
+        return Ok(());
+    }
+
+    for target in &targets {
+        target.handle.stop();
+    }
+
+    let mut waiters = Vec::with_capacity(targets.len());
+    let mut closed_ids = Vec::new();
+    for target in targets {
+        let (reply_tx, reply_rx) = oneshot::channel();
+        if target.stop_tx.send(reply_tx).is_ok() {
+            waiters.push((target.eval_id, reply_rx));
+        } else {
+            closed_ids.push(target.eval_id);
+        }
+    }
+
+    let mut first_err: Option<Error> = None;
+    for (eval_id, reply_rx) in waiters {
+        let outcome = match reply_rx.await {
+            Ok(res) => res,
+            Err(_) => reconcile_closed_stop(store, eval_id).await,
+        };
+        if let Err(err) = outcome
+            && first_err.is_none()
+        {
+            first_err = Some(err);
+        }
+    }
+
+    for eval_id in closed_ids {
+        if let Err(err) = reconcile_closed_stop(store, eval_id).await
+            && first_err.is_none()
+        {
+            first_err = Some(err);
+        }
+    }
+
+    match first_err {
+        Some(err) => Err(err),
+        None => Ok(()),
+    }
+}
+
+async fn reconcile_closed_stop(store: &dyn EvalStore, eval_id: EvalId) -> Result<()> {
+    match store.get_eval(eval_id).await? {
+        Some(eval) if eval.status.is_terminal() => Ok(()),
+        Some(eval) => Err(Error::Internal(format!(
+            "eval {eval_id} persistence owner exited in non-terminal status {:?}",
+            eval.status
+        ))),
+        None => Err(Error::NotFound),
+    }
+}
+
 fn send_redex_stream(
     redex_txs: &DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>,
     redex_id: RedexId,
@@ -475,69 +536,11 @@ impl ServiceRedexes {
         target.handle.stop();
         let (reply_tx, reply_rx) = oneshot::channel();
         if target.stop_tx.send(reply_tx).is_err() {
-            return self.reconcile_closed_stop(target.eval_id).await;
+            return reconcile_closed_stop(&*self.store, target.eval_id).await;
         }
         match reply_rx.await {
             Ok(res) => res,
-            Err(_) => self.reconcile_closed_stop(target.eval_id).await,
-        }
-    }
-
-    pub(super) async fn stop_and_await_targets(&self, targets: Vec<StopTarget>) -> Result<()> {
-        if targets.is_empty() {
-            return Ok(());
-        }
-
-        for target in &targets {
-            target.handle.stop();
-        }
-
-        let mut waiters = Vec::with_capacity(targets.len());
-        let mut closed_ids = Vec::new();
-        for target in targets {
-            let (reply_tx, reply_rx) = oneshot::channel();
-            if target.stop_tx.send(reply_tx).is_ok() {
-                waiters.push((target.eval_id, reply_rx));
-            } else {
-                closed_ids.push(target.eval_id);
-            }
-        }
-
-        let mut first_err: Option<Error> = None;
-        for (eval_id, reply_rx) in waiters {
-            let outcome = match reply_rx.await {
-                Ok(res) => res,
-                Err(_) => self.reconcile_closed_stop(eval_id).await,
-            };
-            if let Err(err) = outcome
-                && first_err.is_none()
-            {
-                first_err = Some(err);
-            }
-        }
-
-        for eval_id in closed_ids {
-            if let Err(err) = self.reconcile_closed_stop(eval_id).await
-                && first_err.is_none()
-            {
-                first_err = Some(err);
-            }
-        }
-
-        match first_err {
-            Some(err) => Err(err),
-            None => Ok(()),
-        }
-    }
-
-    async fn reconcile_closed_stop(&self, eval_id: EvalId) -> Result<()> {
-        match self.store.get_eval(eval_id).await? {
-            Some(eval) if eval.status.is_terminal() => Ok(()),
-            Some(eval) => Err(Error::Internal(format!(
-                "eval {eval_id} persistence owner exited in non-terminal status {:?}",
-                eval.status
-            ))),
-            None => Err(Error::NotFound),
+            Err(_) => reconcile_closed_stop(&*self.store, target.eval_id).await,
         }
     }
 
