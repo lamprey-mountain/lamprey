@@ -36,5 +36,5 @@ pub(crate) mod prelude {
     pub type Ref<T> = std::sync::Arc<T>;
 
     /// the type of a string's length
-    pub type Len = u16;
+    pub type Len = u32;
 }

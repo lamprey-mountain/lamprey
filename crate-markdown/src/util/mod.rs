@@ -42,15 +42,15 @@ impl From<(Len, Len)> for Span {
 impl From<TextRange> for Span {
     fn from(value: TextRange) -> Self {
         Self {
-            start: u32::from(value.start()) as Len,
-            end: u32::from(value.end()) as Len,
+            start: value.start().into(),
+            end: value.end().into(),
         }
     }
 }
 
 impl From<Span> for TextRange {
     fn from(value: Span) -> Self {
-        TextRange::new((value.start as u32).into(), (value.end as u32).into())
+        TextRange::new(value.start.into(), value.end.into())
     }
 }
 

@@ -64,3 +64,13 @@ fn test_edit_outside_of_bounds() {
     assert_eq!(parsed.to_markdown(), "hello friend");
     assert_eq!(parsed.to_html(), "<p>hello friend</p>");
 }
+
+#[test]
+fn edit_after_multibyte_text_crossing_64_kib() {
+    let mut source = "a".repeat(65535);
+    source.push_str("éx");
+    let mut doc = Parser::new().parse(&source);
+    doc.edit((65537, 65538).into(), "y");
+    assert_eq!(doc.source_len(), 65538);
+    assert!(doc.to_markdown().ends_with("éy"));
+}

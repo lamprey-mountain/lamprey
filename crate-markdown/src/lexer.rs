@@ -45,8 +45,8 @@ pub enum TokenKind {
     #[token("**")]  Asterisk2,
     #[token("*")]   Asterisk1,
 
-    #[regex("`+", |lex| lex.slice().len() as u16)]
-    Backticks(u16),
+    #[regex("`+", |lex| lex.slice().len() as Len)]
+    Backticks(Len),
 
     #[regex(r"[\p{Emoji_Presentation}\u{200d}\u{fe0f}]+", priority = 3)]
     UnicodeEmoji,

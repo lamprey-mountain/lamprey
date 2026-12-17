@@ -63,3 +63,13 @@ fn test_emphasis() {
     assert_eq!(parsed.to_markdown(), "hello *world*");
     assert_eq!(parsed.to_plain(), "hello world");
 }
+
+#[test]
+fn source_length_does_not_wrap_at_64_kib() {
+    for n in [65535, 65536, 65537] {
+        let source = "x".repeat(n);
+        let doc = Parser::new().parse(&source);
+        assert_eq!(doc.source_len() as usize, n);
+        assert_eq!(doc.to_markdown().len(), n);
+    }
+}
