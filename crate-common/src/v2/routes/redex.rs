@@ -158,7 +158,7 @@ pub mod redex_trigger {
         pub redex_id: RedexId,
 
         #[json]
-        pub run: EvalCreateManual,
+        pub eval: EvalCreateManual,
     }
 
     pub struct Response {
@@ -166,7 +166,7 @@ pub mod redex_trigger {
         pub status: StatusCode,
 
         #[json]
-        pub run: Eval,
+        pub eval: Eval,
     }
 }
 
