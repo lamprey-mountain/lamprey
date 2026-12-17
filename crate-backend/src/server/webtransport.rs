@@ -328,9 +328,9 @@ async fn handle_stream_inner(send: SendStream, recv: RecvStream, state: WtState)
             handle.attach_member_list(transport, room_id, thread_id, ranges);
         }
 
-        MessageClient::ScriptSubscribe {
+        MessageClient::RedexSubscribe {
             channel_id,
-            script_id,
+            redex_id,
         } => {
             let handle = shared
                 .connection
@@ -350,7 +350,7 @@ async fn handle_stream_inner(send: SendStream, recv: RecvStream, state: WtState)
             };
 
             let transport = Box::new(WrapperTransport::new(send, recv));
-            handle.attach_script(transport, channel_id, script_id);
+            handle.attach_redex(transport, channel_id, redex_id);
         }
 
         MessageClient::RoomSubscribe { room_id } => {

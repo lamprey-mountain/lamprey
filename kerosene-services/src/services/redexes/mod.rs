@@ -189,7 +189,7 @@ impl ServiceRedexes {
                 drop(rd);
                 self.broadcast_room(
                     full_redex.channel_id,
-                    MessageSync::ScriptUpdate { script: full_redex },
+                    MessageSync::RedexUpdate { redex: full_redex },
                 )
                 .await;
             }
@@ -201,7 +201,7 @@ impl ServiceRedexes {
     /// create a new redex with its owning files repo and default production bookmark
     ///
     /// commits redex, repo, and any initial files atomically in one transaction. if `req.files`
-    /// is non-empty, triggers an initial deploy before broadcasting `ScriptCreate`.
+    /// is non-empty, triggers an initial deploy before broadcasting `RedexCreate`.
     pub async fn create_redex(
         &self,
         user_id: UserId,
@@ -273,7 +273,7 @@ impl ServiceRedexes {
                 Some(change_id) => DeploySource::Change { change_id },
                 None => DeploySource::Bookmark { bookmark_id },
             };
-            // Suppress intermediate ScriptUpdate so clients receive ScriptCreate first with the final deploy
+            // Suppress intermediate RedexUpdate so clients receive RedexCreate first with the final deploy
             self.deploy_internal(
                 user_id,
                 redex_id,
@@ -296,8 +296,8 @@ impl ServiceRedexes {
 
         self.broadcast_room(
             channel_id,
-            MessageSync::ScriptCreate {
-                script: redex.clone(),
+            MessageSync::RedexCreate {
+                redex: redex.clone(),
             },
         )
         .await;
@@ -331,8 +331,8 @@ impl ServiceRedexes {
 
         self.broadcast_room(
             updated.channel_id,
-            MessageSync::ScriptUpdate {
-                script: updated.clone(),
+            MessageSync::RedexUpdate {
+                redex: updated.clone(),
             },
         )
         .await;
@@ -389,7 +389,7 @@ impl ServiceRedexes {
             store
                 .broadcast_room(
                     channel_id,
-                    MessageSync::ScriptDelete {
+                    MessageSync::RedexDelete {
                         channel_id,
                         redex_id,
                     },

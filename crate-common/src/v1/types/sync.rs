@@ -120,11 +120,11 @@ pub enum MessageClient {
         cursor_tail: Option<DocumentPosition>,
     },
 
-    /// subscribe to a script
+    /// subscribe to a redex
     // TODO: remove
-    ScriptSubscribe {
+    RedexSubscribe {
         channel_id: ChannelId,
-        script_id: RedexId,
+        redex_id: RedexId,
     },
 
     /// subscribe to some resources
@@ -168,11 +168,11 @@ pub struct SyncSubscription {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub documents: Option<Vec<SyncSubscribeDocument>>,
 
-    /// the scripts to subscribe to
+    /// the redexes to subscribe to
     #[schema(required = false, max_length = 8)]
     #[validate(length(max = 8))]
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub scripts: Option<Vec<SyncSubscribeScript>>,
+    pub redexes: Option<Vec<SyncSubscribeRedex>>,
     // TODO: more subscriptions
     // /// the user profiles to subscribe to
     // #[schema(required = false, max_length = 8)]
@@ -192,10 +192,10 @@ pub struct SyncSubscription {
 
 #[record]
 #[derive(PartialEq, Eq)]
-pub struct SyncSubscribeScript {
+pub struct SyncSubscribeRedex {
     pub channel_id: ChannelId,
     // TODO: re-add redex id to subscribe to specific redexes
-    // pub script_id: RedexId,
+    // pub redex_id: RedexId,
 }
 
 #[record]
@@ -970,49 +970,49 @@ pub enum MessageSync {
         delta: FlumeDeltaCanonical,
     },
 
-    ScriptCreate {
-        script: Redex,
+    RedexCreate {
+        redex: Redex,
     },
 
-    ScriptUpdate {
-        script: Redex,
+    RedexUpdate {
+        redex: Redex,
     },
 
-    ScriptDelete {
+    RedexDelete {
         channel_id: ChannelId,
         redex_id: RedexId,
     },
 
-    ScriptRunCreate {
+    EvalCreate {
         channel_id: ChannelId,
-        run: Eval,
+        eval: Eval,
     },
 
-    ScriptRunUpdate {
+    EvalUpdate {
         channel_id: ChannelId,
-        run: Eval,
+        eval: Eval,
     },
 
-    /// receive logs from a script
+    /// receive logs from an eval
     ///
-    /// must be subscribed to the script
-    ScriptLogCreate {
+    /// must be subscribed to the redex channel
+    EvalLogCreate {
         channel_id: ChannelId,
-        run_id: EvalId,
+        eval_id: EvalId,
         entry: EvalLogEntry,
     },
 
-    /// metrics for the channel a script is in
+    /// metrics for the channel a redex is in
     ///
-    /// must be subscribed to the script
+    /// must be subscribed to the redex channel
     // HACK: this api design is a bit dubious, will clean it up later
-    ScriptChannelMetrics {
+    RedexChannelMetrics {
         channel_id: ChannelId,
         memory_usage: usize,
     },
 
-    /// client is now subscribed to a script
-    ScriptSubscribed {
+    /// client is now subscribed to a redex channel
+    RedexSubscribed {
         channel_id: ChannelId,
 
         #[deprecated = "this doesn't exist anymore and will always be nil!"]
@@ -1087,7 +1087,7 @@ export_models!(
     MessageClient,
     ConnectionProperties,
     SyncSubscription,
-    SyncSubscribeScript,
+    SyncSubscribeRedex,
     SyncSubscribeDocument,
     SyncResume,
     MessageEnvelope,

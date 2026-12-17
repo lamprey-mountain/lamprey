@@ -767,7 +767,7 @@ async fn stop_times_out_on_caller_side_while_owner_blocked_in_active_barrier() {
         .unwrap()
         .iter()
         .filter_map(|(_, msg)| match msg {
-            MessageSync::ScriptRunUpdate { run, .. } if run.id == eval_id => run.outcome(),
+            MessageSync::EvalUpdate { eval, .. } if eval.id == eval_id => eval.outcome(),
             _ => None,
         })
         .collect();

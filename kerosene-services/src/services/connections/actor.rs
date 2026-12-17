@@ -4,7 +4,7 @@ use common::{
     v1::types::{
         ChannelId, DocumentId, MemberListOp, MessageClient, MessageEnvelope, MessagePayload,
         MessageSync, RedexId, RoomId, Session, SyncSubscribeDocument, SyncSubscribeMemberList,
-        SyncSubscribeScript, SyncSubscription, UserId,
+        SyncSubscribeRedex, SyncSubscription, UserId,
         document::{DocumentPosition, DocumentStateVector, DocumentUpdate},
         voice::{VoiceStateUpdate, messages::SignallingCommand},
     },
@@ -110,7 +110,7 @@ enum StreamSubscription {
         room_id: Option<RoomId>,
         channel_id: Option<ChannelId>,
     },
-    Script(ChannelId),
+    Redex(ChannelId),
     Room(RoomId),
     Channel(ChannelId),
 }
@@ -148,9 +148,9 @@ pub enum StreamAttach {
         initial_ranges: Vec<(u64, u64)>,
     },
 
-    Script {
+    Redex {
         channel_id: ChannelId,
-        script_id: RedexId,
+        redex_id: RedexId,
     },
 
     Room {
@@ -521,7 +521,7 @@ impl Connection {
                                 SyncSubscription {
                                     member_lists: Some(member_lists),
                                     documents: None,
-                                    scripts: None,
+                                    redexes: None,
                                 },
                                 user_id,
                             )
@@ -539,16 +539,16 @@ impl Connection {
                             });
                         stream.transport = Some(transport);
                     }
-                    StreamAttach::Script {
+                    StreamAttach::Redex {
                         channel_id,
-                        script_id: _,
+                        redex_id: _,
                     } => {
                         let user_id = self.session.user_id().ok_or(Error::UnauthSession)?;
 
                         self.subscriptions
                             .set_subscription(
                                 SyncSubscription {
-                                    scripts: Some(vec![SyncSubscribeScript { channel_id }]),
+                                    redexes: Some(vec![SyncSubscribeRedex { channel_id }]),
                                     documents: None,
                                     member_lists: None,
                                 },
@@ -558,7 +558,7 @@ impl Connection {
 
                         let stream = self
                             .streams
-                            .entry(StreamSubscription::Script(channel_id))
+                            .entry(StreamSubscription::Redex(channel_id))
                             .or_insert_with(|| ConnectionStream {
                                 queue: ConnectionQueue::new(MAX_QUEUE_LEN),
                                 transport: None,
@@ -766,7 +766,7 @@ impl Connection {
                         SyncSubscription {
                             member_lists: Some(member_lists),
                             documents: None,
-                            scripts: None,
+                            redexes: None,
                         },
                         user_id,
                     )
@@ -797,7 +797,7 @@ impl Connection {
                                 state_vector,
                             }]),
                             member_lists: None,
-                            scripts: None,
+                            redexes: None,
                         },
                         user_id,
                     )
@@ -815,16 +815,16 @@ impl Connection {
                 self.handle_document_presence(document_id, cursor_head, cursor_tail)
                     .await?
             }
-            MessageClient::ScriptSubscribe {
+            MessageClient::RedexSubscribe {
                 channel_id,
-                script_id: _,
+                redex_id: _,
             } => {
                 let user_id = self.session.user_id().ok_or(Error::UnauthSession)?;
 
                 self.subscriptions
                     .set_subscription(
                         SyncSubscription {
-                            scripts: Some(vec![SyncSubscribeScript { channel_id }]),
+                            redexes: Some(vec![SyncSubscribeRedex { channel_id }]),
                             documents: None,
                             member_lists: None,
                         },
@@ -1214,9 +1214,9 @@ impl Connection {
                         self.subscriptions
                             .remove_member_list_subscription(room_id, channel_id);
                     }
-                    StreamSubscription::Script(channel_id) => {
-                        self.streams.remove(&StreamSubscription::Script(channel_id));
-                        self.subscriptions.remove_script_subscription(channel_id);
+                    StreamSubscription::Redex(channel_id) => {
+                        self.streams.remove(&StreamSubscription::Redex(channel_id));
+                        self.subscriptions.remove_redex_subscription(channel_id);
                     }
                     StreamSubscription::Room(room_id) => {
                         self.streams.remove(&StreamSubscription::Room(room_id));
@@ -1330,9 +1330,9 @@ impl Connection {
                 self.subscriptions
                     .remove_member_list_subscription(room_id, channel_id);
             }
-            StreamSubscription::Script(channel_id) => {
-                self.streams.remove(&StreamSubscription::Script(channel_id));
-                self.subscriptions.remove_script_subscription(channel_id);
+            StreamSubscription::Redex(channel_id) => {
+                self.streams.remove(&StreamSubscription::Redex(channel_id));
+                self.subscriptions.remove_redex_subscription(channel_id);
             }
             StreamSubscription::Room(room_id) => {
                 self.streams.remove(&StreamSubscription::Room(room_id));
@@ -1409,19 +1409,19 @@ impl ConnectionHandle {
         );
     }
 
-    /// attach a dedicated script transport
-    pub fn attach_script(
+    /// attach a dedicated redex transport
+    pub fn attach_redex(
         &self,
         transport: Box<dyn Transport>,
         channel_id: ChannelId,
-        script_id: RedexId,
+        redex_id: RedexId,
     ) {
         self.attach_inner(
             transport,
             0,
-            StreamAttach::Script {
+            StreamAttach::Redex {
                 channel_id,
-                script_id,
+                redex_id,
             },
         );
     }
@@ -1461,10 +1461,10 @@ fn get_stream_for_sync(sync: &MessageSync) -> StreamSubscription {
 
         MessageSync::VoiceDispatch { channel_id, .. } => StreamSubscription::Voice(*channel_id),
 
-        MessageSync::ScriptLogCreate { channel_id, .. }
-        | MessageSync::ScriptSubscribed { channel_id, .. }
-        | MessageSync::ScriptChannelMetrics { channel_id, .. } => {
-            StreamSubscription::Script(*channel_id)
+        MessageSync::EvalLogCreate { channel_id, .. }
+        | MessageSync::RedexSubscribed { channel_id, .. }
+        | MessageSync::RedexChannelMetrics { channel_id, .. } => {
+            StreamSubscription::Redex(*channel_id)
         }
 
         MessageSync::ChannelTyping { room_id, .. } => {

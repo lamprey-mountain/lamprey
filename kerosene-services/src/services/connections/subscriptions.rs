@@ -85,7 +85,7 @@ impl ConnectionSubscriptions {
         }
     }
 
-    pub fn remove_script_subscription(&mut self, _channel_id: ChannelId) {}
+    pub fn remove_redex_subscription(&mut self, _channel_id: ChannelId) {}
 
     async fn subscribe_document(
         &mut self,
@@ -186,7 +186,7 @@ impl ConnectionSubscriptions {
         }
 
         // v1 sync protocol does not support redex subscriptions (use v2 StreamHeader::Redex)
-        let _ = subscription.scripts;
+        let _ = subscription.redexes;
 
         // member list subscriptions
         if let Some(member_lists) = subscription.member_lists {
