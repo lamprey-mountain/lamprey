@@ -1,6 +1,5 @@
 mod persistence;
 
-use std::sync::OnceLock;
 use std::time::Duration;
 
 use async_trait::async_trait;
@@ -16,12 +15,13 @@ use common::v1::types::{
 use dashmap::DashMap;
 use kerosene_core::error::{ApiError, ErrorCode};
 use lamprey_backend_data_postgres::DbChangeFileContent;
-use lamprey_script::engine::{AnyExecutionHandle, ExecutionEvent, ScriptExtracted};
+use lamprey_script::engine::{
+    AnyExecutionHandle, EventReceiver, ExecutionEvent, ScriptExtracted, event_channel,
+};
 use lamprey_script::{
     Error as ScriptError, ExecutionHandle, Executor, RedexSnapshot, RedexSnapshotFile,
     Result as ScriptResult,
 };
-use tokio::sync::broadcast::error::RecvError;
 use tokio::sync::{broadcast, mpsc, oneshot, watch};
 use tokio::time::{Instant, timeout, timeout_at};
 use tracing::warn;
@@ -352,9 +352,7 @@ fn send_redex_stream(
 /// wraps an execution handle so callers read from the single pre-spawn event receiver
 struct ForwardedExecutionHandle {
     inner: AnyExecutionHandle,
-    events: broadcast::Receiver<Arc<ExecutionEvent>>,
-    http_response: Arc<OnceLock<Arc<ExecutionEvent>>>,
-    delivered_http_response: bool,
+    events: EventReceiver,
 }
 
 #[async_trait]
@@ -368,32 +366,7 @@ impl ExecutionHandle for ForwardedExecutionHandle {
     }
 
     async fn poll(&mut self) -> ScriptResult<Arc<ExecutionEvent>> {
-        match self.events.recv().await {
-            Ok(ev) => {
-                if matches!(&*ev, ExecutionEvent::HttpResponse(_)) {
-                    self.delivered_http_response = true;
-                }
-                Ok(ev)
-            }
-            Err(RecvError::Lagged(skipped)) => {
-                if !self.delivered_http_response
-                    && let Some(resp) = self.http_response.get()
-                {
-                    self.delivered_http_response = true;
-                    return Ok(Arc::clone(resp));
-                }
-                Err(ScriptError::BroadcastLagged(skipped))
-            }
-            Err(RecvError::Closed) => {
-                if !self.delivered_http_response
-                    && let Some(resp) = self.http_response.get()
-                {
-                    self.delivered_http_response = true;
-                    return Ok(Arc::clone(resp));
-                }
-                Err(ScriptError::BroadcastRecv(RecvError::Closed.to_string()))
-            }
-        }
+        self.events.recv().await
     }
 
     async fn done(&self) -> ScriptResult<ScriptExtracted> {
@@ -408,8 +381,6 @@ impl ExecutionHandle for ForwardedExecutionHandle {
         Box::new(Self {
             inner: self.inner.clone(),
             events: self.events.resubscribe(),
-            http_response: Arc::clone(&self.http_response),
-            delivered_http_response: self.delivered_http_response,
         })
     }
 }
@@ -776,13 +747,10 @@ impl ServiceRedexes {
             },
         );
 
-        let (caller_tx, caller_rx) = broadcast::channel::<Arc<ExecutionEvent>>(1024);
-        let http_response: Arc<OnceLock<Arc<ExecutionEvent>>> = Arc::new(OnceLock::new());
+        let (caller_tx, caller_rx) = event_channel();
         let caller_handle: AnyExecutionHandle = Box::new(ForwardedExecutionHandle {
             inner: handle.clone(),
             events: caller_rx,
-            http_response: Arc::clone(&http_response),
-            delivered_http_response: false,
         });
 
         let initial_input = handle.eval().input.clone();
@@ -840,7 +808,6 @@ impl ServiceRedexes {
                         let _ = caller_tx.send(Arc::clone(&event));
                     }
                     ExecutionEvent::HttpResponse(response) => {
-                        let _ = http_response.set(Arc::clone(&event));
                         let _ = caller_tx.send(Arc::clone(&event));
 
                         let headers = response
