@@ -105,6 +105,7 @@ export function createDropdown<T>(props: {
 	enableWheel?: boolean;
 	placement?: Placement;
 	tabNavigatesOptions?: boolean;
+	fitContent?: boolean;
 }) {
 	const [shown, setShown] = createSignal(false);
 	const [inputEl, setInputEl] = createSignal<HTMLInputElement>();
@@ -128,7 +129,8 @@ export function createDropdown<T>(props: {
 				},
 			}),
 		],
-		placement: props.placement ?? "bottom",
+		placement:
+			props.placement ?? (props.fitContent ? "bottom-start" : "bottom"),
 	});
 
 	const selector = createSelect<T>();
@@ -313,7 +315,18 @@ export function createDropdown<T>(props: {
 					/>
 					<div
 						class="dropdown-chevron-wrapper"
-						onClick={() => setShown(!shown())}
+						onMouseDown={(e) => {
+							e.preventDefault();
+						}}
+						onClick={() => {
+							if (shown()) {
+								setShown(false);
+							} else {
+								inputEl()?.focus();
+								setShown(true);
+								selector.setFilter("");
+							}
+						}}
 					>
 						<ChevronDown />
 					</div>
@@ -327,7 +340,15 @@ export function createDropdown<T>(props: {
 									"z-index": 999999,
 									position: position.strategy,
 									translate: `${position.x}px ${position.y}px`,
-									width: `${containerEl()?.offsetWidth || 0}px`,
+									...(props.fitContent
+										? {
+												"min-width": `${containerEl()?.offsetWidth || 0}px`,
+												width: "max-content",
+												"max-width": "min(320px, 90vw)",
+											}
+										: {
+												width: `${containerEl()?.offsetWidth || 0}px`,
+											}),
 								}}
 							>
 								<ul>
@@ -581,6 +602,7 @@ export type DropdownProps<T> = {
 	placeholder?: string;
 	enableWheel?: boolean; // FIXME: this causes a lot of issues and accidental retriggerings
 	placement?: Placement;
+	fitContent?: boolean;
 };
 
 // TODO: typescript, onSelect should be T instead of T | null if required is true
@@ -597,6 +619,7 @@ export function Dropdown<T>(props: VoidProps<DropdownProps<T>>) {
 		placeholder: props.placeholder,
 		enableWheel: props.enableWheel,
 		placement: props.placement,
+		fitContent: props.fitContent,
 	});
 
 	return <dropdown.View style={props.style} />;
