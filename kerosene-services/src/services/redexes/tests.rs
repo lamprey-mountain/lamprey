@@ -66,6 +66,7 @@ pub(super) struct MockEvalStore {
     pub(super) fail_next_stop_updates: Mutex<usize>,
     pub(super) fail_next_exited_updates: Mutex<usize>,
     pub(super) fail_next_crashed_updates: Mutex<usize>,
+    pub(super) commit_then_fail_next_terminal_updates: Mutex<usize>,
     pub(super) create_broadcast_gate: Mutex<BarrierGate>,
     pub(super) active_broadcast_gate: Mutex<BarrierGate>,
     pub(super) active_post_commit_gate: Mutex<BarrierGate>,
@@ -247,6 +248,15 @@ impl EvalStore for MockEvalStore {
             eval.status = status.clone();
             if status.is_terminal() {
                 eval.stopped_at = Some(Time::now_utc());
+            }
+        }
+        if status.is_terminal() {
+            let mut remaining = self.commit_then_fail_next_terminal_updates.lock().unwrap();
+            if *remaining > 0 {
+                *remaining = remaining.saturating_sub(1);
+                return Err(Error::Internal(format!(
+                    "injected post-commit I/O error after {status:?}"
+                )));
             }
         }
         if matches!(status, EvalStatus::Active) {

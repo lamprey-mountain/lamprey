@@ -1,8 +1,9 @@
 use std::sync::Arc;
+use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use common::v1::types::redex::{Eval, EvalInput, EvalStatus, RedexMetadata};
+use common::v1::types::redex::{Eval, EvalCreateManual, EvalInput, EvalStatus, RedexMetadata};
 use common::v1::types::util::Time;
 use common::v1::types::{ChannelId, DeployId, EvalId, MessageSync, RedexId, UserId};
 use futures::FutureExt;
@@ -16,7 +17,7 @@ use tokio::time::{advance, pause, timeout};
 
 use super::deploy_delete_tests::seed_redex_and_valid_deploy;
 use super::eval::{EvalWatchState, STOP_CONFIRM_TIMEOUT};
-use super::tests::{MockEvalStore, MockHandle, test_config};
+use super::tests::{BlockingTriggerExecutor, MockEvalStore, MockHandle, test_config};
 use super::{RedexStreamEvent, RedexSubscription, ServiceRedexes};
 use crate::globals::Globals;
 
@@ -474,4 +475,237 @@ async fn unresponsive_worker_past_timeout_fails_force_delete_and_retains_ownersh
 
     let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
     assert!(matches!(stream_statuses.last(), Some(EvalStatus::Exited)));
+}
+
+struct ImmediateExitedExecutor {
+    redex_id: RedexId,
+    deploy_id: DeployId,
+}
+
+#[async_trait]
+impl Executor for ImmediateExitedExecutor {
+    async fn spawn(
+        &self,
+        input: EvalInput,
+        eval_id: EvalId,
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
+        let (tx, rx) = broadcast::channel(16);
+        let eval = Arc::new(Eval {
+            id: eval_id,
+            redex_id: self.redex_id,
+            deploy_id: self.deploy_id,
+            created_at: Time::now_utc(),
+            stopped_at: None,
+            status: EvalStatus::Creating,
+            input: input.into(),
+        });
+        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+        let _ = tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)));
+        drop(tx);
+        Ok(Box::new(MockHandle::completed(
+            eval,
+            rx,
+            EvalStatus::Exited,
+        )))
+    }
+}
+
+struct SpawnErrExecutor;
+
+#[async_trait]
+impl Executor for SpawnErrExecutor {
+    async fn spawn(
+        &self,
+        _input: EvalInput,
+        _eval_id: EvalId,
+    ) -> ScriptResult<Box<dyn ExecutionHandle>> {
+        Err(ScriptError::Other("injected spawn failure".to_string()))
+    }
+}
+
+#[tokio::test]
+async fn commit_then_error_terminal_writes_publish_once_to_all_sinks() {
+    // Case 1: synchronous trigger Exited write commits in storage then returns Err.
+    {
+        let owned = Globals::new_for_test(test_config());
+        let store = Arc::new(MockEvalStore::default());
+        *store.commit_then_fail_next_terminal_updates.lock().unwrap() = 1;
+        let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+        let channel_id = ChannelId::new();
+        let redex_id = RedexId::new();
+        let deploy_id = DeployId::new();
+        let mut sub = srv.subscribe_redex(redex_id);
+
+        let eval = srv
+            .trigger_loaded(
+                channel_id,
+                redex_id,
+                deploy_id,
+                Box::new(ImmediateExitedExecutor {
+                    redex_id,
+                    deploy_id,
+                }),
+                UserId::new(),
+                EvalCreateManual {
+                    run_async: false,
+                    trigger_id: "job".to_string(),
+                },
+            )
+            .await
+            .expect("commit-then-error Exited write must reconcile cleanly");
+
+        assert!(matches!(eval.status, EvalStatus::Exited));
+        assert!(eval.stopped_at.is_some());
+
+        let stream_statuses = drain_stream_statuses(&mut sub, eval.id).await;
+        let stream_terminals: Vec<_> = stream_statuses.iter().filter(|s| s.is_terminal()).collect();
+        assert_eq!(
+            stream_terminals.len(),
+            1,
+            "stream must receive exactly one terminal event: {stream_statuses:?}"
+        );
+        assert!(matches!(stream_terminals[0], EvalStatus::Exited));
+
+        let room_statuses = collect_room_statuses(&store, eval.id);
+        let room_terminals: Vec<_> = room_statuses.iter().filter(|s| s.is_terminal()).collect();
+        assert_eq!(
+            room_terminals.len(),
+            1,
+            "room must receive exactly one terminal event: {room_statuses:?}"
+        );
+        assert!(matches!(room_terminals[0], EvalStatus::Exited));
+    }
+
+    // Case 2: stop_eval Stopped write commits in storage then returns Err.
+    {
+        let owned = Globals::new_for_test(test_config());
+        let store = Arc::new(MockEvalStore::default());
+        let srv = Arc::new(ServiceRedexes::new_with_store(
+            owned.handle(),
+            None,
+            store.clone(),
+        ));
+
+        let channel_id = ChannelId::new();
+        let redex_id = RedexId::new();
+        let deploy_id = DeployId::new();
+        let mut sub = srv.subscribe_redex(redex_id);
+
+        let started = Arc::new(Notify::new());
+        let exec = Box::new(BlockingTriggerExecutor {
+            redex_id,
+            deploy_id,
+            started: Arc::clone(&started),
+            release: Arc::new(Notify::new()),
+            stopped: Arc::new(AtomicBool::new(false)),
+            terminal_on_release: EvalStatus::Exited,
+        });
+
+        let (handle, mut eval_rx) = srv
+            .spawn_loaded_watched(channel_id, redex_id, deploy_id, exec, EvalInput::Extraction)
+            .await
+            .expect("spawn_loaded_watched succeeds");
+        let eval_id = handle.eval().id;
+
+        timeout(Duration::from_secs(2), started.notified())
+            .await
+            .expect("worker active");
+        timeout(Duration::from_secs(2), async {
+            loop {
+                if let Some(row) = store.get(eval_id)
+                    && matches!(row.status, EvalStatus::Active)
+                {
+                    break;
+                }
+                yield_now().await;
+            }
+        })
+        .await
+        .expect("Active committed");
+
+        *store.commit_then_fail_next_terminal_updates.lock().unwrap() = 1;
+        srv.stop_eval(redex_id, eval_id)
+            .await
+            .expect("commit-then-error Stopped write must reconcile cleanly");
+
+        let watch_eval = match eval_rx.borrow_and_update().clone() {
+            EvalWatchState::Snapshot(eval) => eval,
+            other => panic!("expected terminal Snapshot on watch, got {other:?}"),
+        };
+        assert!(matches!(watch_eval.status, EvalStatus::Stopped));
+        assert!(watch_eval.stopped_at.is_some());
+
+        let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
+        let stream_terminals: Vec<_> = stream_statuses.iter().filter(|s| s.is_terminal()).collect();
+        assert_eq!(
+            stream_terminals.len(),
+            1,
+            "stream must receive exactly one Stopped event: {stream_statuses:?}"
+        );
+        assert!(matches!(stream_terminals[0], EvalStatus::Stopped));
+
+        let room_statuses = collect_room_statuses(&store, eval_id);
+        let room_terminals: Vec<_> = room_statuses.iter().filter(|s| s.is_terminal()).collect();
+        assert_eq!(
+            room_terminals.len(),
+            1,
+            "room must receive exactly one Stopped event: {room_statuses:?}"
+        );
+        assert!(matches!(room_terminals[0], EvalStatus::Stopped));
+    }
+
+    // Case 3: spawn failure Crashed write commits in storage then returns Err.
+    {
+        let owned = Globals::new_for_test(test_config());
+        let store = Arc::new(MockEvalStore::default());
+        *store.commit_then_fail_next_terminal_updates.lock().unwrap() = 1;
+        let srv = ServiceRedexes::new_with_store(owned.handle(), None, store.clone());
+
+        let channel_id = ChannelId::new();
+        let redex_id = RedexId::new();
+        let deploy_id = DeployId::new();
+        let mut sub = srv.subscribe_redex(redex_id);
+
+        let err = match srv
+            .spawn_loaded(
+                channel_id,
+                redex_id,
+                deploy_id,
+                Box::new(SpawnErrExecutor),
+                EvalInput::Extraction,
+            )
+            .await
+        {
+            Ok(_) => panic!("spawn_loaded must propagate spawn error"),
+            Err(err) => err,
+        };
+        assert!(
+            err.to_string().contains("injected spawn failure"),
+            "spawn error should not be masked by recovered Crashed write: {err}"
+        );
+
+        let eval_id = *store.evals.lock().unwrap().keys().next().unwrap();
+        let persisted = store.get(eval_id).expect("eval row persisted");
+        assert!(matches!(persisted.status, EvalStatus::Crashed));
+        assert!(persisted.stopped_at.is_some());
+
+        let stream_statuses = drain_stream_statuses(&mut sub, eval_id).await;
+        let stream_terminals: Vec<_> = stream_statuses.iter().filter(|s| s.is_terminal()).collect();
+        assert_eq!(
+            stream_terminals.len(),
+            1,
+            "stream must receive exactly one Crashed event on recovered spawn failure: {stream_statuses:?}"
+        );
+        assert!(matches!(stream_terminals[0], EvalStatus::Crashed));
+
+        let room_statuses = collect_room_statuses(&store, eval_id);
+        let room_terminals: Vec<_> = room_statuses.iter().filter(|s| s.is_terminal()).collect();
+        assert_eq!(
+            room_terminals.len(),
+            1,
+            "room must receive exactly one Crashed event on recovered spawn failure: {room_statuses:?}"
+        );
+        assert!(matches!(room_terminals[0], EvalStatus::Crashed));
+    }
 }

@@ -31,7 +31,7 @@ use crate::services::documents::util::content_from_snapshot;
 
 use self::persistence::{
     BoundedLogQueue, LifecycleEvent, PersistenceWorker, TerminalPersistOutcome,
-    load_or_build_terminal_eval, persist_terminal_status,
+    load_or_build_terminal_eval, persist_terminal_status, publish_terminal_notifications,
 };
 #[cfg(test)]
 pub(super) use self::persistence::{
@@ -693,23 +693,33 @@ impl ServiceRedexes {
                         let failed_eval =
                             load_or_build_terminal_eval(&*self.store, eval, EvalStatus::Crashed)
                                 .await;
-                        self.broadcast_redex_stream(
+                        publish_terminal_notifications(
+                            &*self.store,
+                            &self.redex_txs,
+                            channel_id,
                             redex_id,
-                            RedexStreamEvent::EvalUpdate {
-                                eval: Box::new(failed_eval.clone()),
-                            },
-                        );
-                        self.store
-                            .broadcast_room(
-                                channel_id,
-                                MessageSync::ScriptRunUpdate {
-                                    channel_id,
-                                    run: failed_eval,
-                                },
-                            )
-                            .await;
+                            failed_eval,
+                        )
+                        .await;
                     }
-                    TerminalPersistOutcome::AlreadyTerminal(_) => {}
+                    TerminalPersistOutcome::AlreadyTerminal(Some(recovered)) => {
+                        publish_terminal_notifications(
+                            &*self.store,
+                            &self.redex_txs,
+                            channel_id,
+                            redex_id,
+                            recovered,
+                        )
+                        .await;
+                    }
+                    TerminalPersistOutcome::AlreadyTerminal(None) => {
+                        warn!(
+                            "eval {eval_id} spawn failed ({err}) and Crashed status could not be confirmed in storage"
+                        );
+                        return Err(Error::Internal(format!(
+                            "eval {eval_id} spawn failed ({err}) and failed to confirm Crashed status in storage"
+                        )));
+                    }
                     TerminalPersistOutcome::Failed(persist_err) => {
                         warn!(
                             "eval {eval_id} spawn failed ({err}) and failed to persist Crashed status: {persist_err}"
