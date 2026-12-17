@@ -171,3 +171,42 @@ pub async fn gc(globals: Globals, targets: &[AdminCollectGarbageTarget]) -> Resu
 
     Ok(())
 }
+
+#[cfg(all(test, target_os = "linux"))]
+#[test]
+fn jemalloc_process_metrics() {
+    use figment::Figment;
+    use kerosene_core::observability;
+    use lamprey_backend::metrics::register_process_metrics;
+    use std::hint::black_box;
+    use tikv_jemalloc_ctl::{epoch, stats};
+
+    // Exercise the binary's global allocator and the real Prometheus exporter.
+    let mut config: Config = Figment::from(Toml::string(include_str!("../../config.dev.toml")))
+        .extract()
+        .unwrap();
+    config.otel.enabled = false;
+    observability::init(&config).unwrap();
+    register_process_metrics();
+    let registry = observability::prometheus_registry().unwrap();
+    let allocation = black_box(vec![0u8; 4 * 1024 * 1024]);
+    let before = epoch::read().unwrap();
+    let metrics = registry.gather();
+    let allocated = stats::allocated::read().unwrap();
+    assert!(allocated >= allocation.len());
+    for (name, bytes) in [
+        ("jemalloc_allocated_bytes", allocated),
+        ("jemalloc_active_bytes", stats::active::read().unwrap()),
+        ("jemalloc_resident_bytes", stats::resident::read().unwrap()),
+    ] {
+        let family = metrics.iter().find(|m| m.name() == name).expect(name);
+        assert_eq!(family.get_metric().len(), 1);
+        assert_eq!(
+            family.get_metric()[0].get_gauge().value(),
+            bytes as f64,
+            "{name}"
+        );
+    }
+    registry.gather();
+    assert_eq!(epoch::read().unwrap(), before + 1);
+}

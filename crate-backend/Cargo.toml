@@ -115,4 +115,5 @@ e2ee = []
 webtransport = ["dep:wtransport", "dep:matchit", "kerosene-services/webtransport", "kerosene-rest/webtransport"]
 
 [target.'cfg(target_os = "linux")'.dependencies]
+tikv-jemalloc-ctl = { workspace = true, features = ["stats"] }
 tikv-jemallocator = { workspace = true }

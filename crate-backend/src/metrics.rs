@@ -3,16 +3,81 @@ use std::sync::atomic::Ordering;
 use std::time::Duration;
 
 use opentelemetry::{KeyValue, global};
+#[cfg(target_os = "linux")]
+use prometheus::process_collector::ProcessCollector;
 use sqlx::PgPool;
+#[cfg(target_os = "linux")]
+use tikv_jemalloc_ctl::{epoch, stats};
 use tracing::warn;
 
 use crate::prelude::*;
 
 /// register process metrics with the prometheus registry
 pub fn register_process_metrics() {
+    #[cfg(target_os = "linux")]
     if let Some(registry) = kerosene_core::observability::prometheus_registry() {
-        let collector = prometheus::process_collector::ProcessCollector::for_self();
+        let collector = ProcessCollector::for_self();
         let _ = registry.register(Box::new(collector));
+        register_jemalloc_metrics();
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn jemalloc_bytes() -> Option<[usize; 3]> {
+    epoch::advance().ok()?;
+    Some([
+        stats::allocated::read().ok()?,
+        stats::active::read().ok()?,
+        stats::resident::read().ok()?,
+    ])
+}
+
+#[cfg(target_os = "linux")]
+fn register_jemalloc_metrics() {
+    use std::{sync::Mutex, time::Instant};
+
+    // Share one epoch across gauge callbacks and concurrent scrapes, even on failure.
+    #[derive(Default)]
+    struct Sample {
+        refreshed: Option<Instant>,
+        bytes: Option<[usize; 3]>,
+    }
+
+    let sample = Arc::new(Mutex::new(Sample::default()));
+    let meter = global::meter("lamprey-backend");
+    let gauges = [
+        (
+            "jemalloc.allocated",
+            "Bytes allocated to the application by jemalloc",
+        ),
+        ("jemalloc.active", "Bytes in active jemalloc pages"),
+        (
+            "jemalloc.resident",
+            "Estimated resident bytes in jemalloc mappings, not process RSS",
+        ),
+    ];
+    for (index, (name, description)) in gauges.into_iter().enumerate() {
+        let sample = sample.clone();
+        let _ = meter
+            .u64_observable_gauge(name)
+            .with_unit("By")
+            .with_description(description)
+            .with_callback(move |observer| {
+                let Ok(mut sample) = sample.lock() else {
+                    return;
+                };
+                if sample
+                    .refreshed
+                    .is_none_or(|time| time.elapsed() >= Duration::from_secs(5))
+                {
+                    sample.bytes = jemalloc_bytes();
+                    sample.refreshed = Some(Instant::now());
+                }
+                if let Some(bytes) = sample.bytes {
+                    observer.observe(bytes[index] as u64, &[]);
+                }
+            })
+            .build();
     }
 }
 
