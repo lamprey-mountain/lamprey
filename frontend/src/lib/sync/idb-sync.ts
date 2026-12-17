@@ -268,13 +268,6 @@ export async function applySyncToDb(
 		case "MediaUpdate":
 			await idbPut(db, "media", event.media);
 			break;
-		case "ScriptCreate":
-		case "ScriptUpdate":
-			await idbPut(db, "script", event.script);
-			break;
-		case "ScriptDelete":
-			await idbDelete(db, "script", event.redex_id);
-			break;
 		case "RedexCreate":
 		case "RedexUpdate":
 			await idbPut(db, "script", event.redex);
@@ -296,10 +289,6 @@ export async function applySyncToDb(
 		case "EvalCreate":
 		case "EvalUpdate":
 			await idbPut(db, "script_run", event.eval);
-			break;
-		case "ScriptRunCreate":
-		case "ScriptRunUpdate":
-			await idbPut(db, "script_run", event.run);
 			break;
 	}
 }

@@ -21,23 +21,23 @@ export class RedexLogsService extends BaseService<StoredEvalLogEntry> {
 		return [id.slice(0, sep), Number(id.slice(sep + 1))];
 	}
 
-	private logsByRun = new ReactiveMap<string, number[]>();
+	private logsByEval = new ReactiveMap<string, number[]>();
 	private _listed = new Set<string>();
 	private _listPromises = new Map<string, Promise<void>>();
 
-	private processLogs(runId: string, items: EvalLogEntry[]) {
+	private processLogs(evalId: string, items: EvalLogEntry[]) {
 		const stored: StoredEvalLogEntry[] = items.map((item) => ({
 			...item,
-			eval_id: runId,
+			eval_id: evalId,
 		}));
 		const lineIds = stored.map((item) => item.id);
 
-		const existing = this.logsByRun.get(runId) ?? [];
+		const existing = this.logsByEval.get(evalId) ?? [];
 		const merged = Array.from(new Set([...existing, ...lineIds])).sort(
 			(a, b) => a - b,
 		);
 
-		this.logsByRun.set(runId, merged);
+		this.logsByEval.set(evalId, merged);
 		this.upsertBulk(stored);
 	}
 
@@ -80,8 +80,8 @@ export class RedexLogsService extends BaseService<StoredEvalLogEntry> {
 		return promise;
 	}
 
-	getLogsForRun(eval_id: string): EvalLogEntry[] {
-		const lineIds = this.logsByRun.get(eval_id);
+	getLogsForEval(eval_id: string): EvalLogEntry[] {
+		const lineIds = this.logsByEval.get(eval_id);
 		if (!lineIds) return [];
 		return lineIds
 			.map((lineId) => this.cache.get(makeLogCacheKey(eval_id, lineId)))
@@ -90,7 +90,7 @@ export class RedexLogsService extends BaseService<StoredEvalLogEntry> {
 
 	override clear() {
 		super.clear();
-		this.logsByRun.clear();
+		this.logsByEval.clear();
 		this._listed.clear();
 		this._listPromises.clear();
 	}

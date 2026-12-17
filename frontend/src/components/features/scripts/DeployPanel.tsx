@@ -24,7 +24,7 @@ export const DeployPanel = (props: { script: Redex | undefined }) => {
 	const deploys = createMemo<Deploy[]>(() => {
 		const scr = props.script;
 		if (!scr) return [];
-		return api.scripts.getDeploysForRedex(scr.id);
+		return api.redexes.getDeploysForRedex(scr.id);
 	});
 
 	const handleDeploy = async () => {
@@ -35,7 +35,7 @@ export const DeployPanel = (props: { script: Redex | undefined }) => {
 		setDeploying(true);
 		setError(null);
 		try {
-			await api.scripts.deploy(scr.id, {
+			await api.redexes.deploy(scr.id, {
 				source: { type: "Bookmark", bookmark_id: bmId },
 			});
 		} catch (e) {
@@ -59,7 +59,7 @@ export const DeployPanel = (props: { script: Redex | undefined }) => {
 		setDeploying(true);
 		setError(null);
 		try {
-			await api.scripts.deploy(scr.id, {
+			await api.redexes.deploy(scr.id, {
 				source: { type: "Deploy", deploy_id: deploy.id },
 			});
 		} catch (e) {
@@ -76,7 +76,7 @@ export const DeployPanel = (props: { script: Redex | undefined }) => {
 
 		setError(null);
 		try {
-			await api.scripts.deleteDeploy(scr.id, deploy.id);
+			await api.redexes.deleteDeploy(scr.id, deploy.id);
 		} catch (e) {
 			setError(e instanceof Error ? e.message : "Delete deploy failed");
 		}

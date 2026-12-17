@@ -113,9 +113,9 @@ export class RootStore {
 	preferences: PreferencesService;
 	harvest: HarvestService;
 	flumes: FlumeService;
-	scripts: RedexesService;
-	scriptRuns: RedexEvalsService;
-	scriptLogs: RedexLogsService;
+	redexes: RedexesService;
+	redexEvals: RedexEvalsService;
+	redexLogs: RedexLogsService;
 	streams: StreamManager | undefined;
 	voiceStates: ReactiveMap<string, VoiceState>;
 	typing: ReactiveMap<string, Set<string>>;
@@ -212,9 +212,9 @@ export class RootStore {
 		this.threads = new ThreadsService(this, getDb);
 		this.users = new UsersService(this, getDb);
 		this.webhooks = new WebhooksService(this, getDb);
-		this.scripts = new RedexesService(this, getDb);
-		this.scriptRuns = new RedexEvalsService(this, getDb);
-		this.scriptLogs = new RedexLogsService(this, getDb);
+		this.redexes = new RedexesService(this, getDb);
+		this.redexEvals = new RedexEvalsService(this, getDb);
+		this.redexLogs = new RedexLogsService(this, getDb);
 		this.streams = new StreamManager(this.client as WebtransportClient);
 
 		this.voiceStates = new ReactiveMap();
@@ -595,31 +595,22 @@ export class RootStore {
 			this.media.upsert(msg.media);
 		} else if (msg.type === "MediaUpdate") {
 			this.media.upsert(msg.media);
-		} else if (msg.type === "ScriptCreate" || msg.type === "ScriptUpdate") {
-			this.scripts.upsert(msg.script);
-		} else if (msg.type === "ScriptDelete") {
-			this.scripts.cache.delete(msg.redex_id);
 		} else if (msg.type === "RedexCreate" || msg.type === "RedexUpdate") {
-			this.scripts.upsert(msg.redex);
+			this.redexes.upsert(msg.redex);
 		} else if (msg.type === "RedexDelete") {
-			this.scripts.cache.delete(msg.redex_id);
+			this.redexes.cache.delete(msg.redex_id);
 		} else if (msg.type === "DeployCreate" || msg.type === "DeployUpdate") {
-			this.scripts.upsertDeploy(msg.deploy);
-			const script = this.scripts.cache.get(msg.redex_id);
-			if (script) {
-				this.scripts.upsert({ ...script, latest_deploy: msg.deploy });
+			this.redexes.upsertDeploy(msg.deploy);
+			const redex = this.redexes.cache.get(msg.redex_id);
+			if (redex) {
+				this.redexes.upsert({ ...redex, latest_deploy: msg.deploy });
 			}
 		} else if (msg.type === "DeployDelete") {
-			this.scripts.removeDeploy(msg.deploy_id);
+			this.redexes.removeDeploy(msg.deploy_id);
 		} else if (msg.type === "EvalCreate" || msg.type === "EvalUpdate") {
-			this.scriptRuns.upsert(msg.eval);
-		} else if (
-			msg.type === "ScriptRunCreate" ||
-			msg.type === "ScriptRunUpdate"
-		) {
-			this.scriptRuns.upsert(msg.run);
-		} else if (msg.type === "ScriptLogCreate") {
-			this.scriptLogs.appendLog(msg.run_id, msg.entry);
+			this.redexEvals.upsert(msg.eval);
+		} else if (msg.type === "EvalLogCreate") {
+			this.redexLogs.appendLog(msg.eval_id, msg.entry);
 		} else if (msg.type === "RelationshipUpsert") {
 			this.relationships.upsertRelationship(
 				msg.target_user_id,

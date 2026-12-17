@@ -107,7 +107,7 @@ export class RedexesService extends BaseService<Redex> {
 		return data;
 	}
 
-	async deleteScript(redex_id: string): Promise<void> {
+	async delete(redex_id: string): Promise<void> {
 		await this.retryWithBackoff(() =>
 			this.client.http.DELETE("/api/v1/redex/{redex_id}", {
 				params: { path: { redex_id } },

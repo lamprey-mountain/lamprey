@@ -73,11 +73,11 @@ describe("RedexLogsService", () => {
 		await svc.list("redex1", "runB");
 
 		assert.deepEqual(
-			svc.getLogsForRun("runA").map((l) => l.content),
+			svc.getLogsForEval("runA").map((l) => l.content),
 			["from A"],
 		);
 		assert.deepEqual(
-			svc.getLogsForRun("runB").map((l) => l.content),
+			svc.getLogsForEval("runB").map((l) => l.content),
 			["from B"],
 		);
 
@@ -85,22 +85,22 @@ describe("RedexLogsService", () => {
 		responses.runA = [entry(1, "from A"), entry(2, "from A line 2")];
 		await svc.list("redex1", "runA");
 		assert.deepEqual(
-			svc.getLogsForRun("runA").map((l) => l.content),
+			svc.getLogsForEval("runA").map((l) => l.content),
 			["from A", "from A line 2"],
 		);
 		assert.deepEqual(
-			svc.getLogsForRun("runB").map((l) => l.content),
+			svc.getLogsForEval("runB").map((l) => l.content),
 			["from B"],
 		);
 
 		// Live appendLog with colliding line id does not overwrite the other run
 		svc.appendLog("runB", entry(2, "from B line 2"));
 		assert.deepEqual(
-			svc.getLogsForRun("runA").map((l) => l.content),
+			svc.getLogsForEval("runA").map((l) => l.content),
 			["from A", "from A line 2"],
 		);
 		assert.deepEqual(
-			svc.getLogsForRun("runB").map((l) => l.content),
+			svc.getLogsForEval("runB").map((l) => l.content),
 			["from B", "from B line 2"],
 		);
 
@@ -118,7 +118,7 @@ describe("RedexLogsService", () => {
 		svc.appendLog("runA", entry(11, "line 11"));
 
 		assert.deepEqual(
-			svc.getLogsForRun("runA").map((l) => l.id),
+			svc.getLogsForEval("runA").map((l) => l.id),
 			[0, 1, 2, 10, 11],
 		);
 	});

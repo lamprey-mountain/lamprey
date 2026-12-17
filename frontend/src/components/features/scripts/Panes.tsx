@@ -139,7 +139,7 @@ export const ScriptCode = (props: {
 	const s = useScript();
 	const getUrl = getGetUrl();
 
-	const script = () => api.scripts.cache.get(props.pane.data.script_id);
+	const script = () => api.redexes.cache.get(props.pane.data.script_id);
 
 	const bookmarkId = () => {
 		const active = s.activeBookmarkId();
@@ -305,17 +305,17 @@ export const ScriptInputs = (props: {
 	const api = useApi();
 	const scriptId = () => props.pane.data.script_id;
 
-	const script = api.scripts.use(() => scriptId());
+	const script = api.redexes.use(() => scriptId());
 
 	const httpUrl = useHttpUrl(() => script()?.shortname);
 
 	createEffect(() => {
-		api.scriptRuns.ensureListed(scriptId());
+		api.redexEvals.ensureListed(scriptId());
 	});
 
 	// show newest evals first
 	const runs = createMemo(() =>
-		[...api.scriptRuns.cache.values()]
+		[...api.redexEvals.cache.values()]
 			.filter((r) => r.redex_id === scriptId())
 			.toSorted(
 				(a, b) =>
@@ -335,7 +335,7 @@ export const ScriptInputs = (props: {
 	};
 
 	const trigger = async (inputId: string) => {
-		await api.scriptRuns.trigger(scriptId(), {
+		await api.redexEvals.trigger(scriptId(), {
 			async: true,
 			trigger_id: inputId,
 		});
@@ -463,7 +463,7 @@ export const ScriptInputs = (props: {
 					<tbody>
 						<For each={runIds()}>
 							{(runId) => {
-								const run = () => api.scriptRuns.cache.get(runId);
+								const run = () => api.redexEvals.cache.get(runId);
 								const httpRequest = () => {
 									const current = run();
 									if (current?.input.type === "Http")
@@ -578,7 +578,7 @@ export const ScriptPreview = (props: {
 	const api = useApi();
 	const scriptId = () => props.pane.data.script_id;
 
-	const script = api.scripts.use(() => scriptId());
+	const script = api.redexes.use(() => scriptId());
 	const baseUrl = useHttpUrl(() => script()?.shortname);
 	const httpUrl = createMemo(() => {
 		const hasHttpHandler = script()?.handlers.some(
@@ -774,10 +774,10 @@ export const RunLogs = (props: {
 
 	const [logResource] = createResource(
 		() => (runId() ? ([scriptId(), runId()] as const) : undefined),
-		([sid, rid]) => api.scriptLogs.ensureListed(sid, rid),
+		([sid, rid]) => api.redexLogs.ensureListed(sid, rid),
 	);
 
-	const runInfo = api.scriptRuns.use(() =>
+	const runInfo = api.redexEvals.use(() =>
 		runId() ? `${scriptId()}:${runId()}` : undefined,
 	);
 
@@ -791,11 +791,11 @@ export const RunLogs = (props: {
 		void info.started_at;
 		void info.result;
 
-		api.scriptLogs.list(sid, rid).catch(() => {});
+		api.redexLogs.list(sid, rid).catch(() => {});
 
 		if (!info.result) {
 			const timer = setInterval(() => {
-				api.scriptLogs.list(sid, rid).catch(() => {});
+				api.redexLogs.list(sid, rid).catch(() => {});
 			}, 2000);
 			onCleanup(() => clearInterval(timer));
 		}
@@ -896,8 +896,8 @@ export const RunLogs = (props: {
 
 	const filteredLogs = () => {
 		const levels = enabledLevels();
-		const filtered = api.scriptLogs
-			.getLogsForRun(runId())
+		const filtered = api.redexLogs
+			.getLogsForEval(runId())
 			.filter((entry) => levels.has(entry.level));
 		const fake = fakeHttpLogs();
 		if (!fake) return filtered;
@@ -917,9 +917,9 @@ export const RunLogs = (props: {
 
 	const handleStop = async () => {
 		if (!runId()) return;
-		await api.scriptRuns.stop(scriptId(), runId());
-		api.scriptRuns.fetch(`${scriptId()}:${runId()}`).catch(() => {});
-		api.scriptLogs.list(scriptId(), runId()).catch(() => {});
+		await api.redexEvals.stop(scriptId(), runId());
+		api.redexEvals.fetch(`${scriptId()}:${runId()}`).catch(() => {});
+		api.redexLogs.list(scriptId(), runId()).catch(() => {});
 	};
 
 	const formatAttrsSummary = (attrs?: Record<string, unknown>) => {

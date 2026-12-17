@@ -73,7 +73,7 @@ export const createScriptContext = (
 
 	const activeScript = createMemo(() => {
 		const id = activeScriptId();
-		return id ? api.scripts.cache.get(id) : undefined;
+		return id ? api.redexes.cache.get(id) : undefined;
 	});
 
 	const activeBookmark = createMemo(() => {
@@ -81,7 +81,7 @@ export const createScriptContext = (
 		return id ? api.repos.bookmarks.get(id) : undefined;
 	});
 
-	const canManage = createMemo(() => perms.has("ScriptManage"));
+	const canManage = createMemo(() => perms.has("RedexManage"));
 
 	// Keep activeBookmarkId synced to activeScript.default_bookmark_id when script changes
 	createEffect(() => {
@@ -110,7 +110,7 @@ export const createScriptContext = (
 		api.repos.listBookmarks(script.repo_id).catch((err) => {
 			console.error("Failed to list bookmarks:", err);
 		});
-		api.scripts.listDeploys(script.id).catch((err) => {
+		api.redexes.listDeploys(script.id).catch((err) => {
 			console.error("Failed to list deploys:", err);
 		});
 	});
