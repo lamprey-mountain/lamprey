@@ -116,7 +116,7 @@ pub mod redex_delete {
     path = "/redex/{redex_id}/deploy",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [RedexManage],
+    permissions = [RedexDeploy],
     response(OK, body = Redex, description = "Deploy redex success"),
 )]
 pub mod redex_deploy {
@@ -142,6 +142,7 @@ pub mod redex_deploy {
     path = "/redex/{redex_id}/trigger",
     tags = ["redex"],
     scopes = [Full],
+    permissions = [ChannelView],
     response(OK, body = Eval, description = "Redex eval finished"),
     response(ACCEPTED, body = Eval, description = "Redex eval started in background"),
 )]
@@ -235,7 +236,7 @@ pub mod redex_depends_update {
     path = "/redex/{redex_id}/eval",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ChannelView],
+    permissions = [RedexInspect],
     response(OK, body = PaginationResponse<Eval>, description = "List redex evals success"),
 )]
 pub mod redex_eval_list {

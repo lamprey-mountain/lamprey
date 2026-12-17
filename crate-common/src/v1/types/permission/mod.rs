@@ -295,11 +295,17 @@ define_permissions! {
     /// can forcibly make other users join and leave rooms and gdms. can join any room and gdm.
     RoomJoinForce,
 
-    /// can create, edit, and delete redexes. can also stop evals.
+    /// can create, configure, and delete redexes, delete deploys, and stop evals
     RedexManage,
 
-    /// can view redex logs, traces, metrics, and other debugging info
+    /// can view redex evals, logs, traces, metrics, and debugging info
     RedexInspect,
+
+    /// can edit redex source files, branches, and commits
+    RedexEdit,
+
+    /// can deploy and roll back redexes
+    RedexDeploy,
     // TODO: maybe add new EmojiCreate permission
     // like discord's expression create permission
 }

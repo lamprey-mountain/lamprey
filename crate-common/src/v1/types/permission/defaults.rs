@@ -68,6 +68,10 @@ pub const ADMIN_ROOM: &[Permission] = &[
     Permission::VoiceSpeak,
     Permission::VoiceVad,
     Permission::VoiceVideo,
+    Permission::RedexManage,
+    Permission::RedexInspect,
+    Permission::RedexEdit,
+    Permission::RedexDeploy,
 ];
 
 /// Which permissions are granted to someone with Admin in a thread

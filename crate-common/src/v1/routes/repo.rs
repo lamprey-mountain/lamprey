@@ -97,7 +97,7 @@ pub mod repo_bookmark_list {
     path = "/repo/{repo_id}/bookmark",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(CREATED, body = Bookmark, description = "ok"),
 )]
 pub mod repo_bookmark_create {
@@ -155,8 +155,7 @@ pub mod repo_bookmark_get {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
-    permissions_optional = [ThreadManage],
+    permissions_optional = [DocumentEdit, RedexEdit, ThreadManage, RedexManage],
     response(OK, body = Bookmark, description = "ok"),
 )]
 pub mod repo_bookmark_update {
@@ -189,8 +188,7 @@ pub mod repo_bookmark_update {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
-    permissions_optional = [ThreadManage],
+    permissions_optional = [DocumentEdit, RedexEdit, ThreadManage, RedexManage],
     response(NO_CONTENT, description = "ok"),
 )]
 pub mod repo_bookmark_delete {
@@ -215,8 +213,7 @@ pub mod repo_bookmark_delete {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}/sync",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
-    permissions_optional = [ThreadManage],
+    permissions_optional = [DocumentEdit, RedexEdit, ThreadManage, RedexManage],
     response(OK, body = Change, description = "ok"),
     response(CONFLICT, body = ApiError, description = "merge conflicts"),
 )]
@@ -251,8 +248,7 @@ pub mod repo_bookmark_sync {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}/merge",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
-    permissions_optional = [ThreadManage],
+    permissions_optional = [DocumentEdit, RedexEdit, ThreadManage, RedexManage],
     response(OK, body = Bookmark, description = "ok"),
     response(CONFLICT, body = ApiError, description = "merge conflicts"),
 )]
@@ -286,7 +282,7 @@ pub mod repo_bookmark_merge {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}/flush",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(CREATED, body = Change, description = "ok"),
 )]
 pub mod repo_bookmark_flush {
@@ -348,7 +344,7 @@ pub mod repo_file_list {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}/file",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(CREATED, body = File, description = "ok"),
 )]
 pub mod repo_file_create {
@@ -380,7 +376,7 @@ pub mod repo_file_create {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}/file/{file_id}",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(OK, body = File, description = "ok"),
 )]
 pub mod repo_file_update {
@@ -415,7 +411,7 @@ pub mod repo_file_update {
     path = "/repo/{repo_id}/bookmark/{bookmark_id}/file/{file_id}",
     tags = ["repo"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(NO_CONTENT, description = "ok"),
 )]
 pub mod repo_file_delete {

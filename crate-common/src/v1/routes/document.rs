@@ -68,7 +68,7 @@ pub mod document_crdt_diff {
     path = "/document/{document_id}/crdt",
     tags = ["document"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(NO_CONTENT, description = "ok"),
 )]
 pub mod document_crdt_apply {
@@ -119,7 +119,7 @@ pub mod document_content_get {
     path = "/document/{document_id}/content",
     tags = ["document"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(NO_CONTENT, description = "ok"),
 )]
 pub mod document_content_put {
@@ -149,7 +149,7 @@ pub mod document_content_put {
     path = "/document/{document_id}/media",
     tags = ["document"],
     scopes = [Full],
-    permissions = [DocumentEdit],
+    permissions_optional = [DocumentEdit, RedexEdit],
     response(NO_CONTENT, description = "successfully linked"),
 )]
 pub mod document_media_attach {

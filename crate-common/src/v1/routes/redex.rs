@@ -147,7 +147,7 @@ pub mod redex_delete {
     path = "/redex/{redex_id}/deploy",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [RedexManage],
+    permissions = [RedexDeploy],
     audit_log_events = ["RedexDeployCreate"],
     response(CREATED, body = Deploy, description = "Create deploy success"),
 )]
