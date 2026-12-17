@@ -209,25 +209,21 @@
 					background-color: $color-blue;
 				}
 
-				&[data-status="Creating"],
-				&[data-status="Waking"] {
+				&[data-status="Creating"] {
 					background-color: $color-teal;
-				}
-
-				&[data-status="Sleeping"] {
-					background-color: $color-yellow;
 				}
 
 				&[data-status="Crashed"] {
 					background-color: $color-red;
 				}
 
-				&[data-status="Borked"] {
+				&[data-status="Timeout"] {
 					background-color: $color-orange;
 				}
 
-				&[data-status="Exited"],
-				&[data-status="Stopped"] {
+				&[data-status="Succeeded"],
+				&[data-status="Killed"],
+				&[data-status="Replaced"] {
 					background-color: transparent;
 					opacity: 0;
 				}
@@ -335,20 +331,22 @@
 				color: $color-blue;
 			}
 
-			&[data-status="Exited"] {
-				color: $fg-400;
+			&[data-status="Creating"] {
+				color: $color-teal;
 			}
 
 			&[data-status="Crashed"] {
 				color: $color-red;
 			}
 
-			&[data-status="Borked"] {
+			&[data-status="Timeout"] {
 				color: $color-orange;
 			}
 
-			&[data-status="Creating"] {
-				color: $color-teal;
+			&[data-status="Succeeded"],
+			&[data-status="Killed"],
+			&[data-status="Replaced"] {
+				color: $fg-400;
 			}
 		}
 

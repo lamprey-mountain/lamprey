@@ -7,13 +7,6 @@ import type {
 } from "sdk";
 import { BaseService } from "../core/Service";
 
-const terminalStatuses = new Set<Eval["status"]>([
-	"Exited",
-	"Borked",
-	"Crashed",
-	"Stopped",
-]);
-
 export class RedexEvalsService extends BaseService<Eval> {
 	protected cacheName = "script_run";
 	private _listed = new Set<string>();
@@ -81,10 +74,16 @@ export class RedexEvalsService extends BaseService<Eval> {
 			}),
 		);
 
-		// the run may finish before the trigger request resolves, so don't
-		// overwrite a newer status with the creation-time snapshot
+		// the eval may start or finish before the trigger request resolves,
+		// so don't regress a newer snapshot back to the creation-time snapshot
 		const existing = this.cache.get(data.id);
-		if (!existing || !terminalStatuses.has(existing.status)) {
+		const isRegressing =
+			existing &&
+			(existing.result != null ||
+				(existing.started_at != null &&
+					data.started_at == null &&
+					data.result == null));
+		if (!isRegressing) {
 			this.upsert(data);
 		}
 

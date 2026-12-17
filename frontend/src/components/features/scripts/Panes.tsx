@@ -11,7 +11,7 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
-import type { EvalInputSummary, EvalLogEntry, RepoFile, ServerInfo } from "sdk";
+import type { Eval, EvalInputSummary, EvalLogEntry, EvalOutcome, RepoFile, ServerInfo } from "sdk";
 import { useApi } from "@/api";
 import { Duration } from "@/atoms/Duration";
 import { Icon } from "@/atoms/Icon";
@@ -58,6 +58,13 @@ const defaultLogLevels = new Set<LogLevel>([
 	"Warning",
 	"Error",
 ]);
+
+type EvalDisplayState = "Creating" | "Active" | EvalOutcome;
+
+const evalDisplayState = (eval_: Eval): EvalDisplayState => {
+	if (eval_.result) return eval_.result.outcome;
+	return eval_.started_at ? "Active" : "Creating";
+};
 
 const httpStatusClass = (status: number) => {
 	if (status >= 500) return "error";
@@ -483,7 +490,7 @@ export const ScriptInputs = (props: {
 										onKeyDown={(e) => handleRunKeyDown(e, runId)}
 									>
 										<td class="status-cell">
-											<span class="status-dot" data-status={run()?.status} />
+											<span class="status-dot" data-status={run() ? evalDisplayState(run()!) : undefined} />
 										</td>
 										<td class="input-cell">
 											<Switch>
@@ -774,16 +781,19 @@ export const RunLogs = (props: {
 		runId() ? `${scriptId()}:${runId()}` : undefined,
 	);
 
-	// Refresh logs via REST when eval status updates or while an eval is running
+	// Refresh logs via REST when eval lifecycle updates or while an eval is running
 	createEffect(() => {
 		const sid = scriptId();
 		const rid = runId();
-		const status = runInfo()?.status;
-		if (!sid || !rid || !status) return;
+		const info = runInfo();
+		if (!sid || !rid || !info) return;
+		// Track lifecycle transitions so log list refreshes on start and finish
+		void info.started_at;
+		void info.result;
 
 		api.scriptLogs.list(sid, rid).catch(() => {});
 
-		if (status === "Active" || status === "Creating") {
+		if (!info.result) {
 			const timer = setInterval(() => {
 				api.scriptLogs.list(sid, rid).catch(() => {});
 			}, 2000);
@@ -874,7 +884,7 @@ export const RunLogs = (props: {
 		const statusText = HTTP_STATUS_TEXT[r.response_status];
 		const responseEntry: DisplayLogEntry = {
 			id: -2,
-			created_at: run.stopped_at ?? run.created_at,
+			created_at: run.result?.ended_at ?? run.created_at,
 			level: "RESPONSE",
 			source: { type: "Runtime" },
 			content: `${r.response_status}${statusText ? ` ${statusText}` : ""}`,
@@ -943,12 +953,10 @@ export const RunLogs = (props: {
 				<Show when={runInfo()}>
 					{(run) => (
 						<div class="top">
-							<span class="status" data-status={run().status}>
-								{run().status}
+							<span class="status" data-status={evalDisplayState(run())}>
+								{evalDisplayState(run())}
 							</span>
-							<Show
-								when={run().status === "Active" || run().status === "Creating"}
-							>
+							<Show when={!run().result}>
 								<button type="button" onClick={handleStop}>
 									Stop
 								</button>
