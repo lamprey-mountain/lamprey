@@ -464,8 +464,7 @@ impl PersistenceWorker {
                     if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
                         && persisted.status.is_terminal()
                     {
-                        self.terminal_published = true;
-                        publish_terminal_if_pending(&self.eval_tx, persisted);
+                        self.publish_terminal(persisted).await;
                         return Ok(());
                     }
                 }
@@ -473,8 +472,7 @@ impl PersistenceWorker {
                     if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
                         && persisted.status.is_terminal()
                     {
-                        self.terminal_published = true;
-                        publish_terminal_if_pending(&self.eval_tx, persisted);
+                        self.publish_terminal(persisted).await;
                         return Ok(());
                     }
                     reply_stop_error(&mut self.stop_waiters, first_err);
@@ -504,8 +502,7 @@ impl PersistenceWorker {
                 Ok(())
             }
             TerminalPersistOutcome::AlreadyTerminal(Some(persisted)) => {
-                self.terminal_published = true;
-                publish_terminal_if_pending(&self.eval_tx, persisted);
+                self.publish_terminal(persisted).await;
                 Ok(())
             }
             TerminalPersistOutcome::AlreadyTerminal(None) => {
@@ -533,31 +530,24 @@ impl PersistenceWorker {
         if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
             && persisted.status.is_terminal()
         {
-            self.terminal_published = true;
-            publish_terminal_if_pending(&self.eval_tx, persisted);
+            self.publish_terminal(persisted).await;
             return Ok(());
         }
 
         match persist_terminal_status(&*self.store, self.eval_id, EvalStatus::Crashed).await {
             TerminalPersistOutcome::Transitioned => {
-                self.terminal_published = true;
-                let crashed_eval = self.build_or_load_terminal_eval(EvalStatus::Crashed).await;
-                send_redex_stream(
-                    &self.redex_txs,
-                    self.redex_id,
-                    RedexStreamEvent::EvalUpdate {
-                        eval: Box::new(crashed_eval.clone()),
-                    },
-                );
-                self.store
-                    .broadcast_room(
+                if !self.terminal_published {
+                    self.terminal_published = true;
+                    let crashed_eval = self.build_or_load_terminal_eval(EvalStatus::Crashed).await;
+                    publish_terminal_notifications(
+                        &*self.store,
+                        &self.redex_txs,
                         self.channel_id,
-                        MessageSync::ScriptRunUpdate {
-                            channel_id: self.channel_id,
-                            run: crashed_eval,
-                        },
+                        self.redex_id,
+                        crashed_eval,
                     )
                     .await;
+                }
                 let msg = format!(
                     "eval {} event stream closed before emitting a terminal status",
                     self.eval_id
@@ -567,8 +557,7 @@ impl PersistenceWorker {
                 Err(Error::Internal(msg))
             }
             TerminalPersistOutcome::AlreadyTerminal(Some(persisted)) => {
-                self.terminal_published = true;
-                publish_terminal_if_pending(&self.eval_tx, persisted);
+                self.publish_terminal(persisted).await;
                 Ok(())
             }
             TerminalPersistOutcome::AlreadyTerminal(None) => {
@@ -644,25 +633,19 @@ impl PersistenceWorker {
     }
 
     async fn publish_terminal(&mut self, updated_eval: Eval) {
+        if self.terminal_published {
+            return;
+        }
         self.terminal_published = true;
-        self.eval_tx
-            .send_replace(EvalWatchState::Snapshot(updated_eval.clone()));
-        send_redex_stream(
+        publish_terminal_if_pending(&self.eval_tx, updated_eval.clone());
+        publish_terminal_notifications(
+            &*self.store,
             &self.redex_txs,
+            self.channel_id,
             self.redex_id,
-            RedexStreamEvent::EvalUpdate {
-                eval: Box::new(updated_eval.clone()),
-            },
-        );
-        self.store
-            .broadcast_room(
-                self.channel_id,
-                MessageSync::ScriptRunUpdate {
-                    channel_id: self.channel_id,
-                    run: updated_eval,
-                },
-            )
-            .await;
+            updated_eval,
+        )
+        .await;
     }
 
     fn publish_failure(&mut self, msg: String) {
@@ -723,6 +706,32 @@ fn reply_stop_error(waiters: &mut Vec<PendingStopWaiter>, err: Error) {
             let _ = rest.reply.send(Err(Error::Internal(msg.clone())));
         }
     }
+}
+
+/// broadcast a confirmed terminal eval snapshot to stream and room sinks
+pub(super) async fn publish_terminal_notifications(
+    store: &dyn EvalStore,
+    redex_txs: &DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>,
+    channel_id: ChannelId,
+    redex_id: RedexId,
+    updated_eval: Eval,
+) {
+    send_redex_stream(
+        redex_txs,
+        redex_id,
+        RedexStreamEvent::EvalUpdate {
+            eval: Box::new(updated_eval.clone()),
+        },
+    );
+    store
+        .broadcast_room(
+            channel_id,
+            MessageSync::ScriptRunUpdate {
+                channel_id,
+                run: updated_eval,
+            },
+        )
+        .await;
 }
 
 /// load persisted terminal eval snapshot so timestamps match storage, with in-memory fallback
