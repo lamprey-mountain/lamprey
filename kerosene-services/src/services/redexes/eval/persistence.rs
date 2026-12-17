@@ -328,9 +328,9 @@ impl PersistenceWorker {
                     self.store
                         .broadcast_room(
                             self.channel_id,
-                            MessageSync::ScriptRunCreate {
+                            MessageSync::EvalCreate {
                                 channel_id: self.channel_id,
-                                run: created,
+                                eval: created,
                             },
                         )
                         .await;
@@ -598,9 +598,9 @@ impl PersistenceWorker {
         self.store
             .broadcast_room(
                 self.channel_id,
-                MessageSync::ScriptRunUpdate {
+                MessageSync::EvalUpdate {
                     channel_id: self.channel_id,
-                    run: updated_eval,
+                    eval: updated_eval,
                 },
             )
             .await;
@@ -700,9 +700,9 @@ pub(super) async fn publish_terminal_notifications(
     store
         .broadcast_room(
             channel_id,
-            MessageSync::ScriptRunUpdate {
+            MessageSync::EvalUpdate {
                 channel_id,
-                run: updated_eval,
+                eval: updated_eval,
             },
         )
         .await;

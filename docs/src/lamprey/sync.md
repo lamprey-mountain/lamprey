@@ -83,7 +83,7 @@ messages instead of a `Hello`:
 - `DocumentSubscribe`
 - `VoiceConnect`
 - `MemberListSubscribe`
-- `ScriptSubscribe`
+- `RedexSubscribe`
 - `RoomSubscribe`
 - `ChannelSubscribe`
 
@@ -165,7 +165,7 @@ the main sync stream tears down the whole connection.
 - `DocumentEdit`: send a document update; the client must be subscribed and
   have `DocumentEdit` permission.
 - `DocumentPresence`: update document cursor presence.
-- `ScriptSubscribe`: subscribe to a script channel.
+- `RedexSubscribe`: subscribe to a script channel.
 - `Subscribe`: replace member-list, document, and script subscriptions. each
   field is optional and holds at most 8 entries.
 - `RoomSubscribe` / `ChannelSubscribe`: open a dedicated webtransport stream.

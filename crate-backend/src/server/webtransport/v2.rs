@@ -90,19 +90,19 @@ fn redex_sync_to_dispatch(msg: MessageSync, authorized: bool) -> Option<Dispatch
         return None;
     }
     match msg {
-        MessageSync::ScriptCreate { script } => Some(
+        MessageSync::RedexCreate { redex } => Some(
             DispatchRedex::RedexCreate(DispatchRedexCreate {
-                redex: Box::new(script),
+                redex: Box::new(redex),
             })
             .into(),
         ),
-        MessageSync::ScriptUpdate { script } => Some(
+        MessageSync::RedexUpdate { redex } => Some(
             DispatchRedex::RedexUpdate(DispatchRedexUpdate {
-                redex: Box::new(script),
+                redex: Box::new(redex),
             })
             .into(),
         ),
-        MessageSync::ScriptDelete {
+        MessageSync::RedexDelete {
             channel_id,
             redex_id,
         } => Some(
@@ -926,7 +926,7 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
                             continue;
                         };
                         match sync.message {
-                            MessageSync::ScriptDelete { redex_id, .. }
+                            MessageSync::RedexDelete { redex_id, .. }
                                 if redex_id == init.redex_id =>
                             {
                                 break;
@@ -1326,21 +1326,21 @@ async fn broadcast_to_dispatch(
             })
             .into()
         }
-        msg @ (MessageSync::ScriptCreate { .. }
-        | MessageSync::ScriptUpdate { .. }
-        | MessageSync::ScriptDelete { .. }) => {
+        msg @ (MessageSync::RedexCreate { .. }
+        | MessageSync::RedexUpdate { .. }
+        | MessageSync::RedexDelete { .. }) => {
             let channel_id = match &msg {
-                MessageSync::ScriptCreate { script } | MessageSync::ScriptUpdate { script } => {
-                    script.channel_id
+                MessageSync::RedexCreate { redex } | MessageSync::RedexUpdate { redex } => {
+                    redex.channel_id
                 }
-                MessageSync::ScriptDelete { channel_id, .. } => *channel_id,
+                MessageSync::RedexDelete { channel_id, .. } => *channel_id,
                 _ => unreachable!(),
             };
             let authorized = can_view_redex_channel(&globals, user_id, channel_id).await;
             redex_sync_to_dispatch(msg, authorized)?
         }
         // live eval updates belong exclusively on authorized StreamHeader::Redex streams
-        MessageSync::ScriptRunCreate { .. } | MessageSync::ScriptRunUpdate { .. } => return None,
+        MessageSync::EvalCreate { .. } | MessageSync::EvalUpdate { .. } => return None,
         _ => return None,
     };
 
@@ -1392,8 +1392,8 @@ mod tests {
 
         assert!(
             redex_sync_to_dispatch(
-                MessageSync::ScriptCreate {
-                    script: redex.clone()
+                MessageSync::RedexCreate {
+                    redex: redex.clone()
                 },
                 false
             )
@@ -1401,8 +1401,8 @@ mod tests {
         );
         assert!(
             redex_sync_to_dispatch(
-                MessageSync::ScriptUpdate {
-                    script: redex.clone()
+                MessageSync::RedexUpdate {
+                    redex: redex.clone()
                 },
                 false
             )
@@ -1410,7 +1410,7 @@ mod tests {
         );
         assert!(
             redex_sync_to_dispatch(
-                MessageSync::ScriptDelete {
+                MessageSync::RedexDelete {
                     channel_id,
                     redex_id
                 },
@@ -1421,20 +1421,20 @@ mod tests {
 
         assert!(matches!(
             redex_sync_to_dispatch(
-                MessageSync::ScriptCreate {
-                    script: redex.clone()
+                MessageSync::RedexCreate {
+                    redex: redex.clone()
                 },
                 true
             ),
             Some(Dispatch::Redex(DispatchRedex::RedexCreate(_)))
         ));
         assert!(matches!(
-            redex_sync_to_dispatch(MessageSync::ScriptUpdate { script: redex }, true),
+            redex_sync_to_dispatch(MessageSync::RedexUpdate { redex }, true),
             Some(Dispatch::Redex(DispatchRedex::RedexUpdate(_)))
         ));
         assert!(matches!(
             redex_sync_to_dispatch(
-                MessageSync::ScriptDelete {
+                MessageSync::RedexDelete {
                     channel_id,
                     redex_id
                 },
@@ -1445,23 +1445,16 @@ mod tests {
 
         assert!(
             redex_sync_to_dispatch(
-                MessageSync::ScriptRunCreate {
+                MessageSync::EvalCreate {
                     channel_id,
-                    run: eval.clone()
+                    eval: eval.clone()
                 },
                 true,
             )
             .is_none()
         );
         assert!(
-            redex_sync_to_dispatch(
-                MessageSync::ScriptRunUpdate {
-                    channel_id,
-                    run: eval
-                },
-                true,
-            )
-            .is_none()
+            redex_sync_to_dispatch(MessageSync::EvalUpdate { channel_id, eval }, true).is_none()
         );
     }
 }

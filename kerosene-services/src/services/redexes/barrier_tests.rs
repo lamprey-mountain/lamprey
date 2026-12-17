@@ -149,7 +149,8 @@ fn collect_room_eval_stages(store: &MockEvalStore, eval_id: EvalId) -> Vec<EvalS
         .unwrap()
         .iter()
         .filter_map(|(_, msg)| match msg {
-            MessageSync::ScriptRunCreate { run, .. } | MessageSync::ScriptRunUpdate { run, .. }
+            MessageSync::EvalCreate { eval: run, .. }
+            | MessageSync::EvalUpdate { eval: run, .. }
                 if run.id == eval_id =>
             {
                 Some(eval_stage(run))
@@ -254,7 +255,7 @@ async fn room_create_barrier_never_delivers_creating_after_stopped() {
 
     timeout(Duration::from_secs(2), create_entered.notified())
         .await
-        .expect("ScriptRunCreate room broadcast held at barrier");
+        .expect("EvalCreate room broadcast held at barrier");
 
     let stop_wait = stop_called.notified();
     let srv_stop = Arc::clone(&srv);
@@ -268,7 +269,7 @@ async fn room_create_barrier_never_delivers_creating_after_stopped() {
 
     assert!(
         collect_room_eval_stages(&store, eval_id).is_empty(),
-        "room must not receive Stopped ahead of held ScriptRunCreate"
+        "room must not receive Killed ahead of held EvalCreate"
     );
 
     create_release.notify_one();

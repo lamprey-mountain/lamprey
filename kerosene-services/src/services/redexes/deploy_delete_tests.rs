@@ -664,7 +664,7 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
         "expected Killed persistence error, got {err}"
     );
 
-    // Tombstone, stream/lock cleanup, engine cache unload, and ScriptDelete room broadcast must all complete.
+    // Tombstone, stream/lock cleanup, engine cache unload, and RedexDelete room broadcast must all complete.
     assert!(
         store
             .get_redex(redex.id)
@@ -699,7 +699,7 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
         *ch == redex.channel_id
             && matches!(
                 msg,
-                MessageSync::ScriptDelete {
+                MessageSync::RedexDelete {
                     channel_id,
                     redex_id,
                 } if *channel_id == redex.channel_id && *redex_id == redex.id
@@ -707,7 +707,7 @@ async fn delete_redex_runs_post_commit_cleanup_when_stop_fails() {
     });
     assert!(
         saw_script_delete,
-        "room must receive ScriptDelete notification despite stop error"
+        "room must receive RedexDelete notification despite stop error"
     );
 
     timeout(Duration::from_secs(2), async {
@@ -870,7 +870,7 @@ async fn committed_delete_cleanup_completes_when_caller_aborts_mid_commit() {
         timeout(Duration::from_secs(2), async {
             loop {
                 let saw_delete = store.room_messages.lock().unwrap().iter().any(|(_, msg)| {
-                    matches!(msg, MessageSync::ScriptDelete { redex_id, .. } if *redex_id == redex.id)
+                    matches!(msg, MessageSync::RedexDelete { redex_id, .. } if *redex_id == redex.id)
                 });
                 let stopped = store
                     .get(eval_id)
@@ -952,7 +952,7 @@ async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
         assert!(!srv.redex_txs.contains_key(&redex.id));
         assert!(!srv.redex_locks.contains_key(&redex.id));
         assert!(store.room_messages.lock().unwrap().iter().any(|(_, msg)| {
-            matches!(msg, MessageSync::ScriptDelete { redex_id, .. } if *redex_id == redex.id)
+            matches!(msg, MessageSync::RedexDelete { redex_id, .. } if *redex_id == redex.id)
         }));
         wait_stream_closed(&mut sub).await;
         assert_deploy_evicted_from_engine_cache(&srv, redex.id, deploy.id).await;
@@ -988,13 +988,12 @@ async fn ambiguous_delete_error_reconciles_storage_before_cleanup() {
             Some((true, None))
         ));
         assert!(srv.handles.contains_key(&eval_id));
-        assert!(
-            !store
-                .room_messages
-                .lock()
-                .unwrap()
-                .iter()
-                .any(|(_, msg)| { matches!(msg, MessageSync::ScriptDelete { .. }) })
-        );
+        let deleted = store
+            .room_messages
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|(_, msg)| matches!(msg, MessageSync::RedexDelete { .. }));
+        assert!(!deleted);
     }
 }

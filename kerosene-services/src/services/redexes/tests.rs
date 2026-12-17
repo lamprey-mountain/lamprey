@@ -332,22 +332,18 @@ impl EvalStore for MockEvalStore {
     }
 
     async fn broadcast_room(&self, channel_id: ChannelId, msg: MessageSync) {
-        if matches!(msg, MessageSync::ScriptRunCreate { .. }) {
-            let gate = self.create_broadcast_gate.lock().unwrap().clone();
-            if let Some((entered, release)) = gate {
-                entered.notify_one();
-                release.notified().await;
+        let gate = match &msg {
+            MessageSync::EvalCreate { .. } => self.create_broadcast_gate.lock().unwrap().clone(),
+            MessageSync::EvalUpdate { eval, .. }
+                if eval.started_at.is_some() && !eval.is_terminal() =>
+            {
+                self.active_broadcast_gate.lock().unwrap().clone()
             }
-        }
-        if let MessageSync::ScriptRunUpdate { ref run, .. } = msg
-            && run.started_at.is_some()
-            && !run.is_terminal()
-        {
-            let gate = self.active_broadcast_gate.lock().unwrap().clone();
-            if let Some((entered, release)) = gate {
-                entered.notify_one();
-                release.notified().await;
-            }
+            _ => None,
+        };
+        if let Some((entered, release)) = gate {
+            entered.notify_one();
+            release.notified().await;
         }
         self.room_messages.lock().unwrap().push((channel_id, msg));
     }
@@ -395,35 +391,36 @@ impl MockHandle {
     }
 }
 
+async fn recv_mock_event(
+    rx: &mut broadcast::Receiver<Arc<ExecutionEvent>>,
+) -> ScriptResult<Arc<ExecutionEvent>> {
+    rx.recv().await.map_err(|e| match e {
+        RecvError::Lagged(skipped) => ScriptError::BroadcastLagged(skipped),
+        RecvError::Closed => ScriptError::BroadcastRecv(e.to_string()),
+    })
+}
+
 #[async_trait]
 impl ExecutionHandle for MockHandle {
     fn eval(&self) -> &Eval {
         &self.eval
     }
-
     fn stop(&self) {}
-
     async fn poll(&mut self) -> ScriptResult<Arc<ExecutionEvent>> {
-        self.events.recv().await.map_err(|e| match e {
-            RecvError::Lagged(skipped) => ScriptError::BroadcastLagged(skipped),
-            RecvError::Closed => ScriptError::BroadcastRecv(e.to_string()),
-        })
+        recv_mock_event(&mut self.events).await
     }
-
     async fn done(&self) -> ScriptResult<ScriptExtracted> {
         Ok(ScriptExtracted {
             metadata: RedexMetadata::new("mock".to_string()),
             inputs: vec![],
         })
     }
-
     async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.term_recv
             .clone()
             .await
             .map_err(|e| ScriptError::OneshotRecv(e.to_string()))
     }
-
     fn clone_box(&self) -> Box<dyn ExecutionHandle> {
         Box::new(MockHandle {
             eval: Arc::clone(&self.eval),
@@ -715,10 +712,7 @@ impl ExecutionHandle for ControlledHandle {
     }
 
     async fn poll(&mut self) -> ScriptResult<Arc<ExecutionEvent>> {
-        self.events.recv().await.map_err(|e| match e {
-            RecvError::Lagged(skipped) => ScriptError::BroadcastLagged(skipped),
-            RecvError::Closed => ScriptError::BroadcastRecv(e.to_string()),
-        })
+        recv_mock_event(&mut self.events).await
     }
 
     async fn done(&self) -> ScriptResult<ScriptExtracted> {

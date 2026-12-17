@@ -678,9 +678,9 @@ impl ServiceRedexes {
                 self.store
                     .broadcast_room(
                         channel_id,
-                        MessageSync::ScriptRunCreate {
+                        MessageSync::EvalCreate {
                             channel_id,
-                            run: eval.clone(),
+                            eval: eval.clone(),
                         },
                     )
                     .await;

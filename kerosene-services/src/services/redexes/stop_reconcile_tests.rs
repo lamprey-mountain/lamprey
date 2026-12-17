@@ -188,7 +188,8 @@ fn collect_room_outcomes(store: &MockEvalStore, eval_id: EvalId) -> Vec<Option<E
         .unwrap()
         .iter()
         .filter_map(|(_, msg)| match msg {
-            MessageSync::ScriptRunCreate { run, .. } | MessageSync::ScriptRunUpdate { run, .. }
+            MessageSync::EvalCreate { eval: run, .. }
+            | MessageSync::EvalUpdate { eval: run, .. }
                 if run.id == eval_id =>
             {
                 Some(run.outcome())
