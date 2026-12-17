@@ -7,7 +7,6 @@ use common::v1::types::{
     Room, RoomCreate, RoomId, RoomMemberOrigin, RoomMemberPut, RoomPatch, RoomType, UserId,
 };
 use common::v2::types::{AUTOMOD_USER_ID, DYNAMIC_APP_OWNER_ID, SERVER_ROOM_ID, SERVER_USER_ID};
-use dashmap::{DashMap, DashSet};
 use kerosene_core::error::ServerError;
 use kerosene_core::types::auth::{Auth5, Auth5Ext};
 use lamprey_backend_data_postgres::DbUserCreate;
@@ -25,7 +24,10 @@ use common::v2::types::media::MediaLinkType;
 
 pub mod actor;
 pub mod types;
+mod user_rooms;
 pub mod utils;
+
+use user_rooms::UserRooms;
 
 pub use actor::{RoomActor, RoomHandle};
 pub use types::{
@@ -39,7 +41,7 @@ pub struct ServiceRooms {
     pub(crate) actors: SyncCache<RoomId, RoomHandle>,
 
     // map of user to rooms they're in for presence/user updates
-    pub(crate) user_rooms: Arc<DashMap<UserId, DashSet<RoomId>>>,
+    user_rooms: UserRooms,
 }
 
 impl ServiceRooms {
@@ -59,7 +61,7 @@ impl ServiceRooms {
                     let _ = handle.actor_ref.kill();
                 })
                 .build(),
-            user_rooms: Arc::new(DashMap::new()),
+            user_rooms: UserRooms::default(),
         }
     }
 
@@ -131,11 +133,7 @@ impl ServiceRooms {
 
     /// load all rooms a user is in
     pub async fn load_all_for_user(&self, user_id: UserId) -> Vec<Result<Arc<RoomSnapshot>>> {
-        let mut room_ids: Vec<RoomId> = self
-            .user_rooms
-            .get(&user_id)
-            .map(|rooms| rooms.iter().map(|id| *id).collect())
-            .unwrap_or_default();
+        let mut room_ids = self.cached_room_ids(user_id);
 
         // supplement cache with database to ensure completeness
         // TODO: better error logging/handling
@@ -254,21 +252,21 @@ impl ServiceRooms {
 
     /// register a user as being in a room in the cache
     pub fn member_register(&self, user_id: UserId, room_id: RoomId) {
-        self.user_rooms
-            .entry(user_id)
-            .or_insert_with(DashSet::new)
-            .insert(room_id);
+        self.user_rooms.register(user_id, room_id);
     }
 
     /// unregister a user from a room in the cache
     pub fn member_unregister(&self, user_id: UserId, room_id: RoomId) {
-        if let Some(rooms) = self.user_rooms.get(&user_id) {
-            rooms.remove(&room_id);
-            if rooms.is_empty() {
-                drop(rooms);
-                self.user_rooms.remove(&user_id);
-            }
-        }
+        self.user_rooms.unregister(user_id, room_id);
+    }
+
+    pub(super) fn cached_room_ids(&self, user_id: UserId) -> Vec<RoomId> {
+        self.user_rooms.snapshot(user_id)
+    }
+
+    pub(super) fn prune_orphaned_memberships(&self) {
+        self.user_rooms
+            .retain(|room_id| self.actors.contains_key(room_id));
     }
 
     pub fn purge_cache(&self) {

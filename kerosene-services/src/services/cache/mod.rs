@@ -80,39 +80,9 @@ impl ServiceCache {
             let mut interval = tokio::time::interval(Duration::from_secs(3600)); // Run every hour
             loop {
                 interval.tick().await;
-                srv.cache.janitor_cleanup().await;
+                srv.rooms.prune_orphaned_memberships();
             }
         });
-    }
-
-    /// clean up orphaned user_rooms entries
-    async fn janitor_cleanup(&self) {
-        let mut to_remove = Vec::new();
-        let srv = self.state.services();
-        let actors = srv.rooms.actors.clone();
-
-        for entry in srv.rooms.user_rooms.iter() {
-            let (user_id, user_rooms) = entry.pair();
-            let mut orphaned = Vec::new();
-
-            for room_id in user_rooms.iter() {
-                if !actors.contains_key(&*room_id) {
-                    orphaned.push(*room_id);
-                }
-            }
-
-            for room_id in orphaned {
-                user_rooms.remove(&room_id);
-            }
-
-            if user_rooms.is_empty() {
-                to_remove.push(*user_id);
-            }
-        }
-
-        for user_id in to_remove {
-            srv.rooms.user_rooms.remove(&user_id);
-        }
     }
 
     pub fn load_room(
@@ -580,14 +550,7 @@ impl ServiceCache {
                 user_id,
                 presence: _,
             } => {
-                // Find all rooms this user is in and notify their actors
-                let rooms_to_notify = if let Some(rooms_set) = srv.rooms.user_rooms.get(user_id) {
-                    rooms_set.iter().map(|r| *r).collect::<Vec<_>>()
-                } else {
-                    Vec::new()
-                };
-
-                for room_id in rooms_to_notify {
+                for room_id in srv.rooms.cached_room_ids(*user_id) {
                     if let Some(handle) = srv.rooms.actors.get(&room_id) {
                         let _ = handle
                             .actor_ref
@@ -604,14 +567,7 @@ impl ServiceCache {
                     .insert(user.id, Arc::new((*user).clone()))
                     .await;
 
-                // Find all rooms this user is in and notify their actors
-                let rooms_to_notify = if let Some(rooms_set) = srv.rooms.user_rooms.get(&user.id) {
-                    rooms_set.iter().map(|r| *r).collect::<Vec<_>>()
-                } else {
-                    Vec::new()
-                };
-
-                for room_id in rooms_to_notify {
+                for room_id in srv.rooms.cached_room_ids(user.id) {
                     if let Some(handle) = srv.rooms.actors.get(&room_id) {
                         let _ = handle
                             .actor_ref
