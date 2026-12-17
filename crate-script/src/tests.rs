@@ -1,10 +1,14 @@
+use std::time::Duration;
+
 use bytes::Bytes;
 use common::{
-    v1::types::redex::{EvalInput, EvalStatus},
+    v1::types::redex::{EvalInput, EvalOutcome},
     v2::types::{DeployId, EvalId, FileId, RedexId, UserId},
 };
 
-use crate::{Engine, Limits, RedexSnapshot, RedexSnapshotFile, Result, engine::ExecutionEvent};
+use crate::{
+    Engine, Error, Limits, RedexSnapshot, RedexSnapshotFile, Result, engine::ExecutionEvent,
+};
 
 /// spawn an eval from a snapshot and collect logs + optional http response
 async fn run_snapshot(
@@ -24,7 +28,7 @@ async fn run_snapshot(
         match &*event {
             ExecutionEvent::Log(entry) => logs.push(entry.content.clone()),
             ExecutionEvent::HttpResponse(res) => response = Some(res.clone()),
-            ExecutionEvent::Status(status) if status.is_terminal() => break,
+            ExecutionEvent::Finished(_) => break,
             _ => {}
         }
     }
@@ -420,7 +424,7 @@ async fn poll_reports_lag_without_losing_terminal_status() {
     loop {
         match handle.poll().await {
             Ok(ev) => {
-                if matches!(&*ev, ExecutionEvent::Status(EvalStatus::Exited)) {
+                if matches!(&*ev, ExecutionEvent::Finished(EvalOutcome::Succeeded)) {
                     saw_exited = true;
                     break;
                 }
@@ -460,37 +464,28 @@ async fn stop_emits_stopped_status_instead_of_crashed() {
 
     handle.stop();
 
-    let mut statuses = Vec::new();
+    let mut outcomes = Vec::new();
     loop {
         match handle.poll().await {
             Ok(ev) => {
-                if let ExecutionEvent::Status(status) = &*ev {
-                    statuses.push(status.clone());
-                    if status.is_terminal() {
-                        break;
-                    }
+                if let ExecutionEvent::Finished(outcome) = &*ev {
+                    outcomes.push(*outcome);
+                    break;
                 }
             }
-            Err(crate::Error::BroadcastLagged(_)) => continue,
+            Err(Error::BroadcastLagged(_)) => continue,
             Err(_) => break,
         }
     }
 
-    assert!(
-        statuses.iter().any(|s| matches!(s, EvalStatus::Stopped)),
-        "expected Stopped status, got {statuses:?}"
-    );
-    assert!(
-        !statuses.iter().any(|s| matches!(s, EvalStatus::Crashed)),
-        "must not emit Crashed after stop(), got {statuses:?}"
-    );
+    assert_eq!(outcomes, vec![EvalOutcome::Killed]);
+    assert_eq!(handle.terminated().await.unwrap(), EvalOutcome::Killed);
 }
 
 #[cfg(feature = "wasm")]
 #[tokio::test]
 async fn wasm_stop_cancels_active_eval_without_panicking() {
     use common::v1::types::UserId;
-    use std::time::Duration;
 
     let wat = r#"
         (component
@@ -602,33 +597,180 @@ async fn wasm_stop_cancels_active_eval_without_panicking() {
 
     handle.stop();
 
-    let statuses = tokio::time::timeout(Duration::from_secs(2), async {
+    let outcomes = tokio::time::timeout(Duration::from_secs(2), async {
         let mut out = Vec::new();
         loop {
             match handle.poll().await {
                 Ok(ev) => {
-                    if let ExecutionEvent::Status(status) = &*ev {
-                        out.push(status.clone());
-                        if status.is_terminal() {
-                            break;
-                        }
+                    if let ExecutionEvent::Finished(outcome) = &*ev {
+                        out.push(*outcome);
+                        break;
                     }
                 }
-                Err(crate::Error::BroadcastLagged(_)) => continue,
+                Err(Error::BroadcastLagged(_)) => continue,
                 Err(_) => break,
             }
         }
         out
     })
     .await
-    .expect("timed out waiting for stopped status after WasmHandle::stop()");
+    .expect("timed out waiting for Killed outcome after WasmHandle::stop()");
 
+    assert_eq!(outcomes, vec![EvalOutcome::Killed]);
+    assert_eq!(handle.terminated().await.unwrap(), EvalOutcome::Killed);
+}
+
+#[tokio::test]
+async fn js_wall_timeout_emits_timeout_outcome() {
+    let limits = Limits {
+        max_memory: 8 * 1024 * 1024,
+        max_cpu_wall: Duration::from_millis(80),
+        max_cpu_process: Duration::from_secs(5),
+    };
+    let engine = Engine::new(limits).unwrap();
+    let script = r#"
+        export default { name: "timeout-wall" };
+
+        export function register(ctl) {
+            ctl.onTrigger().id("hang").run(async () => {
+                while (true) {
+                    await Promise.resolve();
+                }
+            });
+        }
+    "#;
+    let exec = engine
+        .load_js(
+            RedexId::new(),
+            DeployId::new(),
+            RedexSnapshot::single_file("index.js", script),
+        )
+        .await
+        .unwrap();
+
+    let mut handle = exec
+        .spawn(
+            EvalInput::Manual {
+                id: "hang".to_string(),
+                user_id: UserId::new(),
+            },
+            EvalId::new(),
+        )
+        .await
+        .unwrap();
+
+    let mut saw_started = false;
+    let mut final_outcome = None;
+    loop {
+        match handle.poll().await {
+            Ok(ev) => match &*ev {
+                ExecutionEvent::Started => saw_started = true,
+                ExecutionEvent::Finished(outcome) => {
+                    final_outcome = Some(*outcome);
+                    break;
+                }
+                _ => {}
+            },
+            Err(Error::BroadcastLagged(_)) => continue,
+            Err(_) => break,
+        }
+    }
+
+    assert!(saw_started, "expected Started event before Timeout");
+    assert_eq!(final_outcome, Some(EvalOutcome::Timeout));
+    assert_eq!(handle.terminated().await.unwrap(), EvalOutcome::Timeout);
+    assert!(matches!(handle.done().await, Err(Error::Timeout)));
+}
+
+#[tokio::test]
+async fn js_cpu_interrupt_emits_timeout_outcome() {
+    let limits = Limits {
+        max_memory: 8 * 1024 * 1024,
+        max_cpu_wall: Duration::from_secs(5),
+        max_cpu_process: Duration::from_millis(60),
+    };
+    let engine = Engine::new(limits).unwrap();
+    let script = r#"
+        export default { name: "timeout-spin" };
+
+        export function register(ctl) {
+            ctl.onTrigger().id("spin").run(() => {
+                while (true) {}
+            });
+        }
+    "#;
+    let exec = engine
+        .load_js(
+            RedexId::new(),
+            DeployId::new(),
+            RedexSnapshot::single_file("index.js", script),
+        )
+        .await
+        .unwrap();
+
+    let mut handle = exec
+        .spawn(
+            EvalInput::Manual {
+                id: "spin".to_string(),
+                user_id: UserId::new(),
+            },
+            EvalId::new(),
+        )
+        .await
+        .unwrap();
+
+    let mut final_outcome = None;
+    loop {
+        match handle.poll().await {
+            Ok(ev) => {
+                if let ExecutionEvent::Finished(outcome) = &*ev {
+                    final_outcome = Some(*outcome);
+                    break;
+                }
+            }
+            Err(Error::BroadcastLagged(_)) => continue,
+            Err(_) => break,
+        }
+    }
+
+    assert_eq!(final_outcome, Some(EvalOutcome::Timeout));
+    assert_eq!(handle.terminated().await.unwrap(), EvalOutcome::Timeout);
     assert!(
-        statuses.iter().any(|s| matches!(s, EvalStatus::Stopped)),
-        "expected Stopped status, got {statuses:?}"
-    );
-    assert!(
-        !statuses.iter().any(|s| matches!(s, EvalStatus::Crashed)),
-        "must not emit Crashed after stop(), got {statuses:?}"
+        matches!(handle.done().await, Err(Error::Timeout)),
+        "expected Error::Timeout from done() on CPU interrupt"
     );
 }
+
+#[tokio::test]
+async fn js_extraction_cpu_interrupt_done_returns_timeout() {
+    let limits = Limits {
+        max_memory: 8 * 1024 * 1024,
+        max_cpu_wall: Duration::from_secs(5),
+        max_cpu_process: Duration::from_millis(60),
+    };
+    let engine = Engine::new(limits).unwrap();
+    let script = r#"
+        while (true) {}
+        export default { name: "timeout-extract" };
+    "#;
+    let exec = engine
+        .load_js(
+            RedexId::new(),
+            DeployId::new(),
+            RedexSnapshot::single_file("index.js", script),
+        )
+        .await
+        .unwrap();
+
+    let handle = exec
+        .spawn(EvalInput::Extraction, EvalId::new())
+        .await
+        .unwrap();
+
+    assert_eq!(handle.terminated().await.unwrap(), EvalOutcome::Timeout);
+    assert!(
+        matches!(handle.done().await, Err(Error::Timeout)),
+        "expected Error::Timeout from done() on extraction CPU interrupt"
+    );
+}
+

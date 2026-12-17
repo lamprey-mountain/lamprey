@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use common::v1::types::{
     DeployId, EvalId, RedexId,
     redex::{
-        Eval, EvalInput, EvalLogEntry, EvalLogLevel, EvalLogSource, EvalStatus, RedexHandlerType,
+        Eval, EvalInput, EvalLogEntry, EvalLogLevel, EvalLogSource, EvalOutcome, RedexHandlerType,
         metadata::{License, Semver},
     },
     util::Time,
@@ -70,7 +70,7 @@ pub struct JsExecutionHandle {
     stop_notify: Arc<Notify>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
     ext_recv: Shared<oneshot::Receiver<StdResult<ScriptExtracted, Arc<Error>>>>,
-    term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+    term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
 }
 
 impl JsExecutionHandle {
@@ -207,9 +207,12 @@ impl Executor for JsExecutor {
 
         let stop_signal = Arc::new(AtomicBool::new(false));
         let stop_notify = Arc::new(Notify::new());
+        let timed_out = Arc::new(AtomicBool::new(false));
         let stop_signal_clone = stop_signal.clone();
         let stop_signal_task = stop_signal.clone();
         let stop_notify_task = stop_notify.clone();
+        let timed_out_interrupt = timed_out.clone();
+        let timed_out_task = timed_out.clone();
 
         let start_time_wall = Instant::now();
         let start_time_process = ProcessTime::now();
@@ -217,15 +220,14 @@ impl Executor for JsExecutor {
         let max_cpu_process = self.limits.max_cpu_process;
 
         rt.set_interrupt_handler(Some(Box::new(move || {
-            if start_time_wall.elapsed() > max_cpu_wall {
-                return true;
-            }
-
-            if start_time_process.elapsed() > max_cpu_process {
-                return true;
-            }
-
             if stop_signal_clone.load(Ordering::Acquire) {
+                return true;
+            }
+
+            if start_time_wall.elapsed() > max_cpu_wall
+                || start_time_process.elapsed() > max_cpu_process
+            {
+                timed_out_interrupt.store(true, Ordering::Release);
                 return true;
             }
 
@@ -248,8 +250,8 @@ impl Executor for JsExecutor {
             redex_id,
             deploy_id,
             created_at,
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.clone().into(),
         });
 
@@ -278,13 +280,28 @@ impl Executor for JsExecutor {
             )
             .await;
 
-            let final_status = match &extracted {
-                Ok(_) => EvalStatus::Exited,
+            let (outcome, extracted) = match extracted {
+                Ok(ext) => (EvalOutcome::Succeeded, Ok(ext)),
                 Err(err) => {
                     if stop_signal_task.load(Ordering::Acquire) {
                         let _ = events_sender
-                            .send(Arc::new(ExecutionEvent::Status(EvalStatus::Stopped)));
-                        EvalStatus::Stopped
+                            .send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Killed)));
+                        (EvalOutcome::Killed, Err(err))
+                    } else if matches!(err, Error::Timeout)
+                        || timed_out_task.load(Ordering::Acquire)
+                    {
+                        let log = EvalLogEntry {
+                            id: 0,
+                            created_at: Time::now_utc(),
+                            level: EvalLogLevel::Error,
+                            source: EvalLogSource::Runtime,
+                            content: Error::Timeout.to_string(),
+                            attributes: Default::default(),
+                        };
+                        let _ = events_sender.send(Arc::new(ExecutionEvent::Log(log)));
+                        let _ = events_sender
+                            .send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Timeout)));
+                        (EvalOutcome::Timeout, Err(Error::Timeout))
                     } else {
                         error!("eval runtime error: {:?}", err);
 
@@ -299,15 +316,15 @@ impl Executor for JsExecutor {
                         let _ = events_sender.send(Arc::new(ExecutionEvent::Log(log)));
 
                         let _ = events_sender
-                            .send(Arc::new(ExecutionEvent::Status(EvalStatus::Crashed)));
-                        EvalStatus::Crashed
+                            .send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Crashed)));
+                        (EvalOutcome::Crashed, Err(err))
                     }
                 }
             };
 
             // TODO: error handling
             let _ = ext_send.send(extracted.map_err(Arc::new));
-            let _ = term_tx.send(final_status);
+            let _ = term_tx.send(outcome);
         });
 
         let handle = JsExecutionHandle {
@@ -377,7 +394,7 @@ async fn exec_inner(
             setup_environment(&ctx, events_sender.clone(), script_id)?;
 
             events_sender
-                .send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)))
+                .send(Arc::new(ExecutionEvent::Started))
                 .map_err(|e| Error::BroadcastSend(e.to_string()))?;
 
             // SAFETY: the bytecode was compiled ourselves in `load`
@@ -428,10 +445,7 @@ async fn exec_inner(
                 stack: String::new(),
             }),
         },
-        Err(_) => Err(Error::RuntimeError {
-            message: "run timed out".to_string(),
-            stack: String::new(),
-        }),
+        Err(_) => Err(Error::Timeout),
     }
 }
 
@@ -622,7 +636,7 @@ async fn run_handlers<'js>(
     }
 
     events_sender
-        .send(Arc::new(ExecutionEvent::Status(EvalStatus::Exited)))
+        .send(Arc::new(ExecutionEvent::Finished(EvalOutcome::Succeeded)))
         .map_err(|e| Error::BroadcastSend(e.to_string()))?;
 
     Ok(extracted)
@@ -654,13 +668,14 @@ impl ExecutionHandle for JsExecutionHandle {
                     message: message.to_string(),
                     stack: stack.to_string(),
                 }),
+                Error::Timeout => Err(Error::Timeout),
                 _ => Err(Error::Other(err.to_string())),
             },
             Err(e) => Err(Error::OneshotRecv(e.to_string())),
         }
     }
 
-    async fn terminated(&self) -> Result<EvalStatus> {
+    async fn terminated(&self) -> Result<EvalOutcome> {
         self.term_recv
             .clone()
             .await

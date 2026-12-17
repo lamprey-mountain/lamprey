@@ -34,6 +34,9 @@ pub enum Error {
     #[error("runtime error: {message}")]
     RuntimeError { message: String, stack: String },
 
+    #[error("run timed out")]
+    Timeout,
+
     #[error("missing entrypoint: {0}")]
     MissingEntrypoint(String),
 

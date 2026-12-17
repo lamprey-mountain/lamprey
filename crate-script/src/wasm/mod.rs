@@ -12,7 +12,7 @@ use async_trait::async_trait;
 use common::v1::types::{
     DeployId, EvalId, RedexId,
     redex::{
-        Eval, EvalInput, EvalStatus,
+        Eval, EvalInput, EvalOutcome,
         metadata::{License, RedexMetadata, Semver},
     },
     util::Time,
@@ -57,7 +57,7 @@ pub struct WasmHandle {
     stop_signal: Arc<AtomicBool>,
     events: broadcast::Receiver<Arc<ExecutionEvent>>,
     ext_recv: Shared<oneshot::Receiver<ScriptExtracted>>,
-    term_recv: Shared<oneshot::Receiver<EvalStatus>>,
+    term_recv: Shared<oneshot::Receiver<EvalOutcome>>,
 }
 
 impl WasmManager {
@@ -118,12 +118,13 @@ impl Executor for WasmExecutor {
             redex_id,
             deploy_id,
             created_at,
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.clone().into(),
         });
 
         let stop_signal = Arc::new(AtomicBool::new(false));
+        let timed_out = Arc::new(AtomicBool::new(false));
         let engine = self.engine.clone();
         let max_wall = self.limits.max_cpu_wall;
         let state = WasmState {
@@ -134,12 +135,14 @@ impl Executor for WasmExecutor {
         let mut store = Store::new(&engine, state);
         store.set_epoch_deadline(1);
         let cb_stop = stop_signal.clone();
+        let cb_timeout = timed_out.clone();
         let started_at = Instant::now();
         store.epoch_deadline_callback(move |_store| {
             if cb_stop.load(Ordering::Acquire) {
                 return Err(wasmtime::Error::msg("wasm execution stopped"));
             }
             if started_at.elapsed() >= max_wall {
+                cb_timeout.store(true, Ordering::Release);
                 return Err(wasmtime::Error::msg("wasm wall time limit exceeded"));
             }
             Ok(UpdateDeadline::Continue(1))
@@ -148,6 +151,7 @@ impl Executor for WasmExecutor {
         let linker = self.linker.clone();
         let component = self.component.clone();
         let task_stop = stop_signal.clone();
+        let task_timeout = timed_out.clone();
         let watchdog_engine = engine.clone();
         let watchdog_done = Arc::new(AtomicBool::new(false));
         let watchdog_done_task = watchdog_done.clone();
@@ -159,7 +163,7 @@ impl Executor for WasmExecutor {
         });
 
         tokio::task::spawn_blocking(move || {
-            let _ = events_tx.send(Arc::new(ExecutionEvent::Status(EvalStatus::Active)));
+            let _ = events_tx.send(Arc::new(ExecutionEvent::Started));
 
             let result: wasmtime::Result<()> = (|| {
                 if task_stop.load(Ordering::Acquire) {
@@ -173,7 +177,7 @@ impl Executor for WasmExecutor {
                     })?;
 
                 let metadata = bindings.call_get_metadata(&mut store).map_err(|e| {
-                    if !task_stop.load(Ordering::Acquire) {
+                    if !task_stop.load(Ordering::Acquire) && !task_timeout.load(Ordering::Acquire) {
                         error!(?e, "Wasm get_metadata failed");
                     }
                     e
@@ -203,7 +207,9 @@ impl Executor for WasmExecutor {
                         let res = bindings
                             .call_handle_http(&mut store, "no_id?", &request.into())
                             .map_err(|e| {
-                                if !task_stop.load(Ordering::Acquire) {
+                                if !task_stop.load(Ordering::Acquire)
+                                    && !task_timeout.load(Ordering::Acquire)
+                                {
                                     error!(?e, "Wasm handle_http failed");
                                 }
                                 e
@@ -212,7 +218,9 @@ impl Executor for WasmExecutor {
                     }
                     EvalInput::Manual { id, .. } => {
                         bindings.call_handle_trigger(&mut store, &id).map_err(|e| {
-                            if !task_stop.load(Ordering::Acquire) {
+                            if !task_stop.load(Ordering::Acquire)
+                                && !task_timeout.load(Ordering::Acquire)
+                            {
                                 error!(?e, "Wasm handle_trigger failed");
                             }
                             e
@@ -231,16 +239,18 @@ impl Executor for WasmExecutor {
             watchdog_done.store(true, Ordering::Release);
             watchdog.abort();
 
-            let final_status = if result.is_ok() {
-                EvalStatus::Exited
+            let outcome = if result.is_ok() {
+                EvalOutcome::Succeeded
             } else if task_stop.load(Ordering::Acquire) {
-                EvalStatus::Stopped
+                EvalOutcome::Killed
+            } else if task_timeout.load(Ordering::Acquire) {
+                EvalOutcome::Timeout
             } else {
-                EvalStatus::Crashed
+                EvalOutcome::Crashed
             };
 
-            let _ = events_tx.send(Arc::new(ExecutionEvent::Status(final_status.clone())));
-            let _ = term_tx.send(final_status);
+            let _ = events_tx.send(Arc::new(ExecutionEvent::Finished(outcome)));
+            let _ = term_tx.send(outcome);
         });
 
         Ok(Box::new(WasmHandle {
@@ -279,7 +289,7 @@ impl ExecutionHandle for WasmHandle {
             .map_err(|e| Error::OneshotRecv(e.to_string()))
     }
 
-    async fn terminated(&self) -> Result<EvalStatus> {
+    async fn terminated(&self) -> Result<EvalOutcome> {
         self.term_recv
             .clone()
             .await
