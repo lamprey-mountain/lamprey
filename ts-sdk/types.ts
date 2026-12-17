@@ -92,7 +92,7 @@ export type Application = components["schemas"]["Application"] & {
 	version_id?: components["schemas"]["Id"];
 };
 export type RoomMemberOrigin = components["schemas"]["RoomMemberOrigin"];
-export type MessageSync = components["schemas"]["MessageSync"] | ScriptSync;
+export type MessageSync = components["schemas"]["MessageSync"] | RedexSync;
 export type MessageClient = components["schemas"]["MessageClient"];
 export type RoomBan = components["schemas"]["RoomBan"] & {
 	/** @description room id (client-side context, not in canonical schema) */
@@ -224,7 +224,8 @@ export type EvalInputSummary = components["schemas"]["EvalInputSummary"];
 export type EvalCreateManual = components["schemas"]["EvalCreateManual"];
 export type EvalLogEntry = components["schemas"]["EvalLogEntry"];
 export type Eval = components["schemas"]["Eval"];
-export type EvalStatus = components["schemas"]["EvalStatus"];
+export type EvalResult = components["schemas"]["EvalResult"];
+export type EvalOutcome = components["schemas"]["EvalOutcome"];
 
 export type DispatchRedex =
 	| { type: "RedexCreate"; redex: Redex }
@@ -267,19 +268,7 @@ export type RedexStreamEvent =
 	| { op: "EvalUpdate"; eval: Eval }
 	| { op: "LogCreate"; eval_id: EvalId; entry: EvalLogEntry };
 
-export type ScriptSync =
-	| { type: "ScriptCreate"; script: Redex }
-	| { type: "ScriptUpdate"; script: Redex }
-	| { type: "ScriptDelete"; redex_id: RedexId; channel_id: string }
-	| { type: "ScriptRunCreate"; run: Eval; channel_id: string }
-	| { type: "ScriptRunUpdate"; run: Eval; channel_id: string }
-	| {
-			type: "ScriptLogCreate";
-			entry: EvalLogEntry;
-			channel_id: string;
-			run_id: string;
-	  }
-	| DispatchRedex;
+export type RedexSync = DispatchRedex;
 
 export type RoomAnalyticsChannel = components["schemas"]["AnalyticsChannel"];
 export type RoomAnalyticsInvites = components["schemas"]["AnalyticsInvites"];
