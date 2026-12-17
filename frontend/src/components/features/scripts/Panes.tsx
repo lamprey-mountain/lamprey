@@ -1,4 +1,11 @@
 import { debounce } from "@solid-primitives/scheduled";
+import type {
+	Eval,
+	EvalInputSummary,
+	EvalLogEntry,
+	EvalOutcome,
+	RepoFile,
+} from "sdk";
 import {
 	createEffect,
 	createMemo,
@@ -11,7 +18,6 @@ import {
 	Show,
 	Switch,
 } from "solid-js";
-import type { Eval, EvalInputSummary, EvalLogEntry, EvalOutcome, RepoFile, ServerInfo } from "sdk";
 import { useApi } from "@/api";
 import { Duration } from "@/atoms/Duration";
 import { Icon } from "@/atoms/Icon";
@@ -35,12 +41,13 @@ import { type ScriptPane, type ScriptPaneType, useScript } from "./context";
 import { DeployPanel } from "./DeployPanel";
 import { FileTree } from "./FileTree";
 import { LazyCodeEditor } from "./LazyEditor";
+import { useHttpUrl } from "./useHttpUrl";
+
+export { useHttpUrl };
 
 type DisplayLogEntry = Omit<EvalLogEntry, "level"> & {
 	level: EvalLogEntry["level"] | "REQUEST" | "RESPONSE";
 };
-
-let serverInfoPromise: Promise<ServerInfo | null> | undefined;
 
 type LogLevel = EvalLogEntry["level"];
 
@@ -72,34 +79,6 @@ const httpStatusClass = (status: number) => {
 	if (status >= 300) return "redirect";
 	if (status >= 200) return "success";
 	return "unknown";
-};
-
-const useHttpUrl = (shortname: () => string | undefined) => {
-	const api = useApi();
-
-	const [serverInfo] = createResource(() => {
-		if (!serverInfoPromise) {
-			serverInfoPromise = api.client.http
-				.GET("/api/v1/server/@self")
-				.then(({ data }) => (data ?? null) as ServerInfo | null)
-				.catch((error) => {
-					serverInfoPromise = undefined;
-					throw error;
-				});
-		}
-
-		return serverInfoPromise;
-	});
-
-	return createMemo(() => {
-		const info = serverInfo();
-		const suffix = info?.features.redex?.suffix?.replace(/^\.+/, "");
-		const name = shortname();
-		if (!info || !suffix || !name) return;
-
-		const { protocol } = new URL(info.api_url);
-		return `${protocol}//${name}.${suffix}`;
-	});
 };
 
 const ManualEvalTrigger = (props: { label: string; user_id: string }) => {
@@ -273,8 +252,8 @@ export const ScriptCode = (props: {
 										{(m) => (
 											<>
 												<div class="dim">
-													Binary / Media asset · {m().content_type} ·{" "}
-													{m().size} bytes
+													Binary / Media asset · {m().content_type} · {m().size}{" "}
+													bytes
 												</div>
 												<div class="dim">Media ID: {m().id}</div>
 												<a
@@ -490,7 +469,12 @@ export const ScriptInputs = (props: {
 										onKeyDown={(e) => handleRunKeyDown(e, runId)}
 									>
 										<td class="status-cell">
-											<span class="status-dot" data-status={run() ? evalDisplayState(run()!) : undefined} />
+											<span
+												class="status-dot"
+												data-status={
+													run() ? evalDisplayState(run()!) : undefined
+												}
+											/>
 										</td>
 										<td class="input-cell">
 											<Switch>
