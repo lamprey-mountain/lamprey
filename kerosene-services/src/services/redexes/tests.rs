@@ -35,6 +35,12 @@ use crate::prelude::*;
 
 type BarrierGate = Option<(Arc<Notify>, Arc<Notify>)>;
 
+pub(super) enum DeleteHook {
+    Gate(Arc<Notify>, Arc<Notify>),
+    CommitThenFail,
+    FailBeforeCommit,
+}
+
 pub(super) fn test_config() -> Config {
     serde_json::from_value(serde_json::json!({
         "database_url": "postgres://postgres:postgres@127.0.0.1:5432/lamprey",
@@ -73,6 +79,8 @@ pub(super) struct MockEvalStore {
     pub(super) active_post_commit_gate: Mutex<BarrierGate>,
     pub(super) post_deploy_load_gate: Mutex<BarrierGate>,
     pub(super) log_insert_gate: Mutex<BarrierGate>,
+    pub(super) delete_redex_hook: Mutex<Option<DeleteHook>>,
+    pub(super) delete_deploy_hook: Mutex<Option<DeleteHook>>,
 }
 
 impl MockEvalStore {
@@ -103,6 +111,23 @@ impl MockEvalStore {
     }
 }
 
+async fn run_delete_hook(hook: Option<DeleteHook>, op: &str, commit: impl FnOnce()) -> Result<()> {
+    match hook {
+        Some(DeleteHook::FailBeforeCommit) => Err(Error::Internal(format!("pre-commit {op}"))),
+        Some(DeleteHook::Gate(entered, release)) => {
+            commit();
+            entered.notify_one();
+            release.notified().await;
+            Ok(())
+        }
+        Some(DeleteHook::CommitThenFail) => {
+            commit();
+            Err(Error::Internal(format!("post-commit {op}")))
+        }
+        None => Ok(commit()),
+    }
+}
+
 #[async_trait]
 impl EvalStore for MockEvalStore {
     async fn get_redex(&self, redex_id: RedexId) -> Result<Option<Redex>> {
@@ -116,12 +141,13 @@ impl EvalStore for MockEvalStore {
     }
 
     async fn delete_redex(&self, redex_id: RedexId) -> Result<()> {
-        if let Some(redex) = self.redexes.lock().unwrap().get_mut(&redex_id)
-            && redex.deleted_at.is_none()
-        {
-            redex.deleted_at = Some(Time::now_utc());
-        }
-        Ok(())
+        let hook = self.delete_redex_hook.lock().unwrap().take();
+        run_delete_hook(hook, "delete_redex", || {
+            if let Some(r) = self.redexes.lock().unwrap().get_mut(&redex_id) {
+                r.deleted_at.get_or_insert_with(Time::now_utc);
+            }
+        })
+        .await
     }
 
     async fn get_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<Option<Deploy>> {
@@ -155,12 +181,13 @@ impl EvalStore for MockEvalStore {
     }
 
     async fn delete_deploy(&self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
-        if let Some(deploy) = self.deploys.lock().unwrap().get_mut(&(redex_id, deploy_id))
-            && deploy.deleted_at.is_none()
-        {
-            deploy.deleted_at = Some(Time::now_utc());
-        }
-        Ok(())
+        let hook = self.delete_deploy_hook.lock().unwrap().take();
+        run_delete_hook(hook, "delete_deploy", || {
+            if let Some(d) = self.deploys.lock().unwrap().get_mut(&(redex_id, deploy_id)) {
+                d.deleted_at.get_or_insert_with(Time::now_utc);
+            }
+        })
+        .await
     }
 
     async fn ensure_deploy_live(

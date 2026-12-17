@@ -36,7 +36,10 @@ use tracing::warn;
 use crate::prelude::*;
 use crate::services::documents::ServiceDocuments;
 
-use self::eval::{ActiveEval, EvalStore, GlobalsEvalStore, stop_targets};
+use self::eval::{
+    ActiveEval, EvalStore, GlobalsEvalStore, collect_deploy_stop_targets,
+    collect_redex_stop_targets, stop_targets,
+};
 
 /// live event delivered on the redex stream
 #[derive(Clone, Debug)]
@@ -339,27 +342,40 @@ impl ServiceRedexes {
 
     /// soft-delete a redex, stop active evals, close live stream subscribers, and evict caches
     pub async fn delete_redex(&self, redex_id: RedexId) -> Result<Redex> {
-        let (redex, targets) = {
-            let lock = self.acquire_redex_lock(redex_id);
-            let _guard = lock.write().await;
-
-            let redex = self
-                .store
-                .get_redex(redex_id)
-                .await?
-                .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
-
-            self.store.delete_redex(redex_id).await?;
-            let targets = self.collect_redex_stop_targets(redex_id);
-            (redex, targets)
-        };
+        let guard = self.acquire_redex_lock(redex_id).write_owned().await;
+        let redex = self
+            .store
+            .get_redex(redex_id)
+            .await?
+            .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::UnknownRedex)))?;
 
         let store = Arc::clone(&self.store);
+        let handles = Arc::clone(&self.handles);
         let redex_txs = Arc::clone(&self.redex_txs);
         let redex_locks = Arc::clone(&self.redex_locks);
         let engine = self.engine.clone();
         let channel_id = redex.channel_id;
-        let cleanup = tokio::spawn(async move {
+
+        // Detach before issuing the store delete so caller cancellation during COMMIT cannot
+        // abandon post-commit target stop, cache eviction, or room notification cleanup.
+        let task = tokio::spawn(async move {
+            let delete_err = match store.delete_redex(redex_id).await {
+                Ok(()) => None,
+                Err(err) => match store.get_redex(redex_id).await {
+                    Ok(None) => Some(err),
+                    Ok(Some(_)) => return Err(err),
+                    Err(reconcile_err) => {
+                        warn!(
+                            "failed to reconcile redex {redex_id} after delete error ({err}): {reconcile_err}"
+                        );
+                        return Err(err);
+                    }
+                },
+            };
+
+            let targets = collect_redex_stop_targets(&handles, redex_id);
+            drop(guard);
+
             let stop_result = stop_targets(&*store, targets).await;
 
             // Drop the broadcast sender so active StreamHeader::Redex subscribers observe Closed
@@ -380,13 +396,21 @@ impl ServiceRedexes {
                 )
                 .await;
 
-            stop_result
+            if let Some(err) = delete_err {
+                if let Err(stop_err) = stop_result {
+                    warn!(
+                        "redex {redex_id} stop cleanup after ambiguous delete error also failed: {stop_err}"
+                    );
+                }
+                return Err(err);
+            }
+
+            stop_result?;
+            Ok(redex)
         });
 
-        cleanup
-            .await
-            .map_err(|err| Error::Internal(format!("redex delete cleanup task failed: {err}")))??;
-        Ok(redex)
+        task.await
+            .map_err(|err| Error::Internal(format!("redex delete task failed: {err}")))?
     }
 
     /// flush a bookmark or pin a change, extract handlers, and activate a deploy
@@ -546,29 +570,42 @@ impl ServiceRedexes {
         deploy_id: DeployId,
         force: bool,
     ) -> Result<()> {
-        let targets = {
-            let lock = self.acquire_redex_lock(redex_id);
-            let _guard = lock.write().await;
-
-            let exists = self.store.get_deploy(redex_id, deploy_id).await?.is_some();
-            if !exists {
-                return Err(Error::ApiError(ApiError::from_code(
-                    ErrorCode::UnknownDeploy,
-                )));
-            }
-
-            self.store.delete_deploy(redex_id, deploy_id).await?;
-
-            if force {
-                self.collect_deploy_stop_targets(redex_id, deploy_id)
-            } else {
-                Vec::new()
-            }
-        };
+        let guard = self.acquire_redex_lock(redex_id).write_owned().await;
+        let exists = self.store.get_deploy(redex_id, deploy_id).await?.is_some();
+        if !exists {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::UnknownDeploy,
+            )));
+        }
 
         let store = Arc::clone(&self.store);
+        let handles = Arc::clone(&self.handles);
         let engine = self.engine.clone();
-        let cleanup = tokio::spawn(async move {
+
+        // Detach before issuing the store delete so caller cancellation during COMMIT cannot
+        // abandon post-commit target stop, cache eviction, or redex update notification.
+        let task = tokio::spawn(async move {
+            let delete_err = match store.delete_deploy(redex_id, deploy_id).await {
+                Ok(()) => None,
+                Err(err) => match store.get_deploy(redex_id, deploy_id).await {
+                    Ok(None) => Some(err),
+                    Ok(Some(_)) => return Err(err),
+                    Err(reconcile_err) => {
+                        warn!(
+                            "failed to reconcile deploy {deploy_id} on redex {redex_id} after delete error ({err}): {reconcile_err}"
+                        );
+                        return Err(err);
+                    }
+                },
+            };
+
+            let targets = if force {
+                collect_deploy_stop_targets(&handles, redex_id, deploy_id)
+            } else {
+                Vec::new()
+            };
+            drop(guard);
+
             let stop_result = if force {
                 stop_targets(&*store, targets).await
             } else {
@@ -580,13 +617,21 @@ impl ServiceRedexes {
             }
 
             store.broadcast_redex_update(redex_id).await;
+
+            if let Some(err) = delete_err {
+                if let Err(stop_err) = stop_result {
+                    warn!(
+                        "deploy {deploy_id} force-stop cleanup after ambiguous delete error also failed: {stop_err}"
+                    );
+                }
+                return Err(err);
+            }
+
             stop_result
         });
 
-        cleanup.await.map_err(|err| {
-            Error::Internal(format!("deploy delete cleanup task failed: {err}"))
-        })??;
-        Ok(())
+        task.await
+            .map_err(|err| Error::Internal(format!("deploy delete task failed: {err}")))?
     }
 
     async fn extract_and_finalize_deploy(
