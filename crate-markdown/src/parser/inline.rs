@@ -1,3 +1,5 @@
+use unicode_segmentation::UnicodeSegmentation;
+
 use crate::lexer::Token;
 use crate::parser::ParseContext;
 use crate::prelude::*;
@@ -374,13 +376,16 @@ impl<'a> ParseContext<'a> {
 
                 // otherwise try to parse the token as text
                 _ => {
-                    let text = self.tokenizer.text(tok.span).to_string();
-                    let kind = match tok.kind {
-                        TokenKind::UnicodeEmoji => TextKind::UnicodeEmoji,
-                        _ => TextKind::Text,
-                        // TODO: handle more `TokenKind`s
-                    };
-                    self.builder.token(NodeKind::Text(kind).into(), &text);
+                    let text = self.tokenizer.text(tok.span);
+                    if tok.kind == TokenKind::UnicodeEmoji {
+                        for emoji in text.graphemes(true) {
+                            self.builder
+                                .token(NodeKind::Text(TextKind::UnicodeEmoji).into(), emoji);
+                        }
+                    } else {
+                        self.builder
+                            .token(NodeKind::Text(TextKind::Text).into(), text);
+                    }
                 }
             }
         }

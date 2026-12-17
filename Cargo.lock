@@ -4894,6 +4894,7 @@ dependencies = [
  "serde",
  "serde-wasm-bindgen",
  "tsify",
+ "unicode-segmentation",
  "url",
  "uuid",
  "wasm-bindgen",

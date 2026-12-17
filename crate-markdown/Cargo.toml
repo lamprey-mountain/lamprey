@@ -24,6 +24,7 @@ wasm-bindgen = { workspace = true, optional = true }
 serde = { workspace = true, features = ["derive"], optional = true }
 serde-wasm-bindgen = { workspace = true, optional = true }
 tsify = { workspace = true, default-features = false, features = ["js"], optional = true }
+unicode-segmentation = { workspace = true }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 uuid = { workspace = true, features = ["serde", "v7", "js"] }

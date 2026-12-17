@@ -77,3 +77,16 @@ fn link_destination_keeps_balanced_parentheses() {
     assert_eq!(links.len(), 1);
     assert_eq!(links[0].href(), url);
 }
+
+#[test]
+fn adjacent_emoji_count_separately() {
+    let doc = Parser::new().parse("😃😃");
+    assert_eq!(doc.tree().only_emoji(), Some(2));
+}
+
+#[test]
+fn joined_emoji_count_as_one_grapheme_each() {
+    let doc = Parser::new().parse("👩‍💻👨‍💻");
+    assert_eq!(doc.tree().only_emoji(), Some(2));
+    assert_eq!(doc.tree().iter_emoji().count(), 2);
+}
