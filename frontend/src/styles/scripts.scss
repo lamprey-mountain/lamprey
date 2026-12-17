@@ -3,6 +3,7 @@
 @use "./scripts-editor.scss";
 @use "./scripts-evals.scss";
 @use "./panes-split.scss";
+@use "./scripts-history.scss";
 
 .scripts {
 	display: flex;

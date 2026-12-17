@@ -20,6 +20,7 @@ import { type ScriptPane, useScript } from "./context";
 import { DeployInputsPane } from "./DeployInputsPane";
 import { EvalsPane, LogsPane } from "./EvalsLogsPane";
 import { FileTree } from "./FileTree";
+import { HistoryPane } from "./HistoryPane";
 import { LazyCodeEditor } from "./LazyEditor";
 import { useHttpUrl } from "./useHttpUrl";
 
@@ -27,6 +28,7 @@ export {
 	DeployInputsPane,
 	DeployInputsPane as ScriptInputs,
 	EvalsPane,
+	HistoryPane,
 	LogsPane,
 	LogsPane as RunLogs,
 	useHttpUrl,
