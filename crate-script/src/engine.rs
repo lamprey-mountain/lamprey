@@ -6,6 +6,8 @@ use common::v1::types::{
     DeployId, EvalId, FileId, RedexId,
     redex::{Eval, EvalInput, EvalLogEntry, EvalOutcome, RedexHandler, metadata::RedexMetadata},
 };
+use tokio::sync::broadcast;
+use tokio::sync::broadcast::error::{RecvError, TryRecvError};
 
 #[cfg(feature = "wasm")]
 use crate::wasm::WasmManager;
@@ -13,7 +15,7 @@ use crate::wasm::WasmManager;
 #[cfg(feature = "javascript")]
 use crate::javascript::JsManager;
 
-use crate::{Limits, Result};
+use crate::{Error, Limits, Result};
 
 /// a single frozen file or directory inode inside a [`RedexSnapshot`]
 #[derive(Debug, Clone)]
@@ -71,6 +73,25 @@ pub enum ExecutionEvent {
 }
 
 // TODO: use Arc instead of Box, remove Clone/clone_box hack
+const LIFECYCLE_CHANNEL_CAPACITY: usize = 16;
+const LOG_CHANNEL_CAPACITY: usize = 1024;
+
+/// splits execution events so log bursts cannot evict lifecycle milestones
+#[derive(Clone)]
+pub struct EventSender {
+    lifecycle: broadcast::Sender<Arc<ExecutionEvent>>,
+    logs: broadcast::Sender<Arc<ExecutionEvent>>,
+}
+
+/// receives execution events while preserving lifecycle delivery under log lag
+pub struct EventReceiver {
+    lifecycle: broadcast::Receiver<Arc<ExecutionEvent>>,
+    logs: broadcast::Receiver<Arc<ExecutionEvent>>,
+    pending_finished: Option<Arc<ExecutionEvent>>,
+    lifecycle_closed: bool,
+    logs_closed: bool,
+}
+
 pub type AnyExecutionHandle = Box<dyn ExecutionHandle>;
 
 /// a loaded script that is able to be run
@@ -234,6 +255,167 @@ impl ScriptExtracted {
             inputs: vec![],
         }
     }
+}
+
+impl EventSender {
+    /// send an execution event on the lifecycle or log channel
+    pub fn send(&self, event: Arc<ExecutionEvent>) -> Result<usize> {
+        let sender = if matches!(&*event, ExecutionEvent::Log(_)) {
+            &self.logs
+        } else {
+            &self.lifecycle
+        };
+        sender
+            .send(event)
+            .map_err(|e| Error::BroadcastSend(e.to_string()))
+    }
+
+    /// clone the lossy broadcast sender used for high-volume log entries
+    pub(crate) fn log_sender(&self) -> broadcast::Sender<Arc<ExecutionEvent>> {
+        self.logs.clone()
+    }
+}
+
+impl EventReceiver {
+    /// create a new receiver subscribed to future events on both channels
+    pub fn resubscribe(&self) -> Self {
+        Self {
+            lifecycle: self.lifecycle.resubscribe(),
+            logs: self.logs.resubscribe(),
+            pending_finished: None,
+            lifecycle_closed: false,
+            logs_closed: false,
+        }
+    }
+
+    /// receive the next execution event without letting log bursts evict lifecycle events
+    pub async fn recv(&mut self) -> Result<Arc<ExecutionEvent>> {
+        loop {
+            if self.pending_finished.is_some() {
+                if let Some(res) = self.try_drain_log() {
+                    return res;
+                }
+                return Ok(self.pending_finished.take().unwrap());
+            }
+
+            if !self.lifecycle_closed {
+                match self.lifecycle.try_recv() {
+                    Ok(ev) => {
+                        if matches!(&*ev, ExecutionEvent::Finished(_)) {
+                            self.pending_finished = Some(ev);
+                            continue;
+                        }
+                        return Ok(ev);
+                    }
+                    Err(TryRecvError::Lagged(skipped)) => {
+                        return Err(Error::BroadcastLagged(skipped));
+                    }
+                    Err(TryRecvError::Empty) => {}
+                    Err(TryRecvError::Closed) => {
+                        self.lifecycle_closed = true;
+                    }
+                }
+            }
+
+            if self.lifecycle_closed && self.logs_closed {
+                return Err(Error::BroadcastRecv("channel closed".to_string()));
+            }
+
+            if self.lifecycle_closed {
+                match self.logs.recv().await {
+                    Ok(ev) => return Ok(ev),
+                    Err(RecvError::Lagged(skipped)) => {
+                        return Err(Error::BroadcastLagged(skipped));
+                    }
+                    Err(RecvError::Closed) => {
+                        self.logs_closed = true;
+                        continue;
+                    }
+                }
+            }
+
+            if self.logs_closed {
+                match self.lifecycle.recv().await {
+                    Ok(ev) => {
+                        if matches!(&*ev, ExecutionEvent::Finished(_)) {
+                            self.pending_finished = Some(ev);
+                            continue;
+                        }
+                        return Ok(ev);
+                    }
+                    Err(RecvError::Lagged(skipped)) => {
+                        return Err(Error::BroadcastLagged(skipped));
+                    }
+                    Err(RecvError::Closed) => {
+                        self.lifecycle_closed = true;
+                        continue;
+                    }
+                }
+            }
+
+            tokio::select! {
+                biased;
+                res = self.lifecycle.recv() => match res {
+                    Ok(ev) => {
+                        if matches!(&*ev, ExecutionEvent::Finished(_)) {
+                            self.pending_finished = Some(ev);
+                            continue;
+                        }
+                        return Ok(ev);
+                    }
+                    Err(RecvError::Lagged(skipped)) => {
+                        return Err(Error::BroadcastLagged(skipped));
+                    }
+                    Err(RecvError::Closed) => {
+                        self.lifecycle_closed = true;
+                    }
+                },
+                res = self.logs.recv() => match res {
+                    Ok(ev) => return Ok(ev),
+                    Err(RecvError::Lagged(skipped)) => {
+                        return Err(Error::BroadcastLagged(skipped));
+                    }
+                    Err(RecvError::Closed) => {
+                        self.logs_closed = true;
+                    }
+                },
+            }
+        }
+    }
+
+    fn try_drain_log(&mut self) -> Option<Result<Arc<ExecutionEvent>>> {
+        if self.logs_closed {
+            return None;
+        }
+        match self.logs.try_recv() {
+            Ok(ev) => Some(Ok(ev)),
+            Err(TryRecvError::Lagged(skipped)) => Some(Err(Error::BroadcastLagged(skipped))),
+            Err(TryRecvError::Empty) => None,
+            Err(TryRecvError::Closed) => {
+                self.logs_closed = true;
+                None
+            }
+        }
+    }
+}
+
+/// create a paired execution event channel with isolated lifecycle and log buffers
+pub fn event_channel() -> (EventSender, EventReceiver) {
+    let (lifecycle_tx, lifecycle_rx) = broadcast::channel(LIFECYCLE_CHANNEL_CAPACITY);
+    let (logs_tx, logs_rx) = broadcast::channel(LOG_CHANNEL_CAPACITY);
+    (
+        EventSender {
+            lifecycle: lifecycle_tx,
+            logs: logs_tx,
+        },
+        EventReceiver {
+            lifecycle: lifecycle_rx,
+            logs: logs_rx,
+            pending_finished: None,
+            lifecycle_closed: false,
+            logs_closed: false,
+        },
+    )
 }
 
 fn path_of_indexed(by_id: &HashMap<FileId, &RedexSnapshotFile>, file_id: FileId) -> Option<String> {

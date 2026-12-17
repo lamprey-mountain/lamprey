@@ -774,3 +774,74 @@ async fn js_extraction_cpu_interrupt_done_returns_timeout() {
     );
 }
 
+#[tokio::test]
+async fn js_sync_log_burst_preserves_started_event() {
+    let engine = Engine::new(Limits::strict()).unwrap();
+    let script = r#"
+        export default { name: "burst-logger" };
+
+        export function register(ctl) {
+            ctl.onTrigger().id("burst").run(() => {
+                for (let i = 0; i < 1500; i++) {
+                    log.info("burst-" + i);
+                }
+            });
+        }
+    "#;
+    let exec = engine
+        .load_js(
+            RedexId::new(),
+            DeployId::new(),
+            RedexSnapshot::single_file("index.js", script),
+        )
+        .await
+        .unwrap();
+
+    let mut handle = exec
+        .spawn(
+            EvalInput::Manual {
+                id: "burst".to_string(),
+                user_id: UserId::new(),
+            },
+            EvalId::new(),
+        )
+        .await
+        .unwrap();
+
+    // wait until the eval finishes before polling so all 1500 logs are buffered
+    assert_eq!(handle.terminated().await.unwrap(), EvalOutcome::Succeeded);
+
+    let mut saw_started = false;
+    let mut saw_lagged = false;
+    let mut log_count = 0usize;
+    let mut final_outcome = None;
+    loop {
+        match handle.poll().await {
+            Ok(ev) => match &*ev {
+                ExecutionEvent::Started => saw_started = true,
+                ExecutionEvent::Log(_) => log_count += 1,
+                ExecutionEvent::Finished(outcome) => {
+                    final_outcome = Some(*outcome);
+                    break;
+                }
+                _ => {}
+            },
+            Err(Error::BroadcastLagged(_)) => saw_lagged = true,
+            Err(_) => break,
+        }
+    }
+
+    assert!(
+        saw_lagged,
+        "expected log broadcast channel to lag under 1500-line burst"
+    );
+    assert!(
+        saw_started,
+        "Started lifecycle event must never be evicted by log bursts"
+    );
+    assert_eq!(final_outcome, Some(EvalOutcome::Succeeded));
+    assert!(
+        log_count > 0,
+        "expected buffered tail logs to be drained before Finished"
+    );
+}
