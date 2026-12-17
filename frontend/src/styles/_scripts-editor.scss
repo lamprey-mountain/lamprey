@@ -11,32 +11,61 @@
 .script-bookmark-bar {
 	display: flex;
 	flex-direction: column;
-	gap: 6px;
-	padding: 8px;
-	border-bottom: 1px solid $sep-400;
-	background-color: $bg-300;
+	gap: 4px;
+	padding: 6px;
+	border-bottom: 1px solid $sep-300;
+	background-color: $bg-150;
 
 	.bookmark-select-row {
 		display: flex;
 		align-items: center;
-		gap: 6px;
 	}
 
-	.bookmark-select {
-		flex: 1;
-		min-width: 0;
+	.bookmark-selector-btn {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		width: 100%;
 		padding: 3px 6px;
 		background-color: $bg-200;
 		color: $fg-200;
-		border: 1px solid $sep-500;
+		border: 1px solid $sep-300;
 		border-radius: 2px;
-		font-size: 0.85rem;
-	}
+		font-size: 0.82rem;
+		cursor: pointer;
+		text-align: left;
 
-	.bookmark-actions {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 4px;
+		.icon2 {
+			width: 13px;
+			height: 13px;
+			flex: none;
+			color: $fg-400;
+		}
+
+		.bookmark-name {
+			flex: 1;
+			min-width: 0;
+			font-weight: 500;
+			@include truncate;
+		}
+
+		.bookmark-chevron {
+			width: 12px;
+			height: 12px;
+			color: $fg-500;
+			transition: transform 0.12s ease;
+		}
+
+		&.open .bookmark-chevron {
+			transform: rotate(180deg);
+		}
+
+		&:hover:not(:disabled),
+		&.open {
+			border-color: $sep-500;
+			background-color: $bg-300;
+			color: $fg-100;
+		}
 	}
 
 	.bookmark-fork-form {
@@ -44,28 +73,36 @@
 		flex-direction: column;
 		gap: 4px;
 		padding-top: 4px;
-		border-top: 1px solid $sep-400;
+		border-top: 1px solid $sep-300;
 
 		input[type="text"] {
 			padding: 3px 6px;
-			background-color: $bg-200;
-			color: $fg-200;
-			border: 1px solid $sep-500;
-			border-radius: 2px;
-			font-size: 0.85rem;
+			font-size: 0.82rem;
+		}
+
+		.fork-form-footer {
+			display: flex;
+			align-items: center;
+			justify-content: space-between;
+			gap: 6px;
 		}
 
 		.fork-private-toggle {
 			display: flex;
 			align-items: center;
-			gap: 6px;
-			font-size: 0.8rem;
+			gap: 5px;
+			font-size: 0.78rem;
 			color: $fg-300;
+		}
+
+		.fork-form-buttons {
+			display: flex;
+			gap: 4px;
 		}
 	}
 
 	.bookmark-status {
-		font-size: 0.78rem;
+		font-size: 0.76rem;
 		color: $fg-400;
 	}
 }
@@ -74,7 +111,7 @@
 .deploy-status-badge {
 	display: inline-flex;
 	align-items: center;
-	padding: 1px 6px;
+	padding: 1px 5px;
 	border-radius: 2px;
 	font-size: 0.72rem;
 	font-weight: 600;
@@ -87,9 +124,12 @@
 		color: $color-green;
 	}
 
-	&[data-status="Processing"],
 	&[data-state="Pinned"] {
 		color: $color-yellow;
+	}
+
+	&[data-status="Processing"] {
+		color: $fg-300;
 	}
 
 	&[data-status="Invalid"] {

@@ -1,6 +1,25 @@
+import { autoUpdate, flip, offset, shift } from "@floating-ui/dom";
 import type { Bookmark, MergeConflict, MergeFileResolution } from "sdk";
-import { createMemo, createSignal, For, Show } from "solid-js";
+import { useFloating } from "solid-floating-ui";
+import {
+	createMemo,
+	createSignal,
+	For,
+	onCleanup,
+	onMount,
+	Show,
+} from "solid-js";
+import { Portal } from "solid-js/web";
 import { useApi } from "@/api";
+import { Icon } from "@/atoms/Icon";
+import { useModals2 } from "@/contexts/modal";
+import { Item, Menu, Separator } from "@/menus/Parts";
+import {
+	icBranch,
+	icBranchDefault,
+	icBranchPrivate,
+	icChevron,
+} from "@/utils/icons";
 import { useScript } from "./context";
 import {
 	extractMergeConflicts,
@@ -10,6 +29,7 @@ import {
 export const BookmarkBar = () => {
 	const api = useApi();
 	const s = useScript();
+	const modals = useModals2();
 
 	const script = () => s.activeScript();
 	const activeBookmark = () => s.activeBookmark();
@@ -30,6 +50,9 @@ export const BookmarkBar = () => {
 		});
 	});
 
+	const [menuOpen, setMenuOpen] = createSignal(false);
+	const [triggerEl, setTriggerEl] = createSignal<HTMLButtonElement>();
+	const [menuEl, setMenuEl] = createSignal<HTMLElement>();
 	const [busy, setBusy] = createSignal(false);
 	const [statusMsg, setStatusMsg] = createSignal<string | null>(null);
 	const [forkOpen, setForkOpen] = createSignal(false);
@@ -42,18 +65,52 @@ export const BookmarkBar = () => {
 		targetBookmarkId: string;
 	} | null>(null);
 
+	const floating = useFloating(triggerEl, menuEl, {
+		whileElementsMounted: autoUpdate,
+		placement: "bottom-start",
+		middleware: [offset(2), flip({ padding: 8 }), shift({ padding: 8 })],
+	});
+
+	onMount(() => {
+		const onDocMouseDown = (e: MouseEvent) => {
+			if (!menuOpen()) return;
+			const target = e.target as Node;
+			if (triggerEl()?.contains(target) || menuEl()?.contains(target)) return;
+			setMenuOpen(false);
+		};
+		const onKeyDown = (e: KeyboardEvent) => {
+			if (e.key === "Escape" && menuOpen()) {
+				setMenuOpen(false);
+			}
+		};
+		window.addEventListener("mousedown", onDocMouseDown);
+		window.addEventListener("keydown", onKeyDown);
+		onCleanup(() => {
+			window.removeEventListener("mousedown", onDocMouseDown);
+			window.removeEventListener("keydown", onKeyDown);
+		});
+	});
+
 	const selectBookmark = (bookmarkId: string) => {
 		s.setActiveBookmarkId(bookmarkId);
 		s.setActiveFileId(undefined);
+		setMenuOpen(false);
 	};
 
-	const isDefault = () => {
+	const isDefault = (bm?: Bookmark) => {
 		const scr = script();
-		const bm = activeBookmark();
-		return !!scr && !!bm && bm.id === scr.default_bookmark_id;
+		const target = bm ?? activeBookmark();
+		return !!scr && !!target && target.id === scr.default_bookmark_id;
 	};
 
 	const isActive = () => activeBookmark()?.state === "Active";
+
+	const bookmarkIcon = (bm?: Bookmark) => {
+		if (!bm) return icBranch;
+		if (isDefault(bm)) return icBranchDefault;
+		if (bm.private) return icBranchPrivate;
+		return icBranch;
+	};
 
 	const handleFork = async () => {
 		const scr = script();
@@ -83,10 +140,11 @@ export const BookmarkBar = () => {
 	};
 
 	const handlePin = async () => {
+		setMenuOpen(false);
 		const scr = script();
 		const bm = activeBookmark();
 		if (!scr || !bm) return;
-		const name = window.prompt("Milestone tag name:");
+		const name = await modals.prompt("Milestone tag name:");
 		if (!name?.trim()) return;
 
 		setBusy(true);
@@ -105,7 +163,8 @@ export const BookmarkBar = () => {
 		}
 	};
 
-	const handleFlush = async () => {
+	const handleCommit = async () => {
+		setMenuOpen(false);
 		const scr = script();
 		const bm = activeBookmark();
 		if (!scr || !bm || bm.state !== "Active") return;
@@ -114,15 +173,16 @@ export const BookmarkBar = () => {
 		setStatusMsg(null);
 		try {
 			await api.repos.flushBookmark(scr.repo_id, bm.id, {});
-			setStatusMsg("Flushed changes");
+			setStatusMsg("Committed changes");
 		} catch (e) {
-			setStatusMsg(e instanceof Error ? e.message : "Failed to flush");
+			setStatusMsg(e instanceof Error ? e.message : "Failed to commit");
 		} finally {
 			setBusy(false);
 		}
 	};
 
 	const handleSync = async (resolutions?: MergeFileResolution[]) => {
+		setMenuOpen(false);
 		const scr = script();
 		const bm = activeBookmark();
 		if (!scr || !bm || !bm.parent_id) return;
@@ -160,6 +220,7 @@ export const BookmarkBar = () => {
 	};
 
 	const handleMerge = async (resolutions?: MergeFileResolution[]) => {
+		setMenuOpen(false);
 		const scr = script();
 		const bm = activeBookmark();
 		if (!scr || !bm || !bm.parent_id) return;
@@ -200,10 +261,12 @@ export const BookmarkBar = () => {
 	};
 
 	const handleDelete = async () => {
+		setMenuOpen(false);
 		const scr = script();
 		const bm = activeBookmark();
-		if (!scr || !bm || isDefault()) return;
-		if (!window.confirm(`Delete bookmark "${bm.name ?? bm.id}"?`)) return;
+		if (!scr || !bm || isDefault(bm)) return;
+		if (!(await modals.confirm(`Delete bookmark "${bm.name ?? bm.id}"?`)))
+			return;
 
 		setBusy(true);
 		setStatusMsg(null);
@@ -220,97 +283,130 @@ export const BookmarkBar = () => {
 	return (
 		<div class="script-bookmark-bar">
 			<div class="bookmark-select-row">
-				<select
-					class="bookmark-select"
-					aria-label="Bookmark"
-					value={s.activeBookmarkId() ?? ""}
-					onChange={(e) => {
-						const id = e.currentTarget.value;
-						if (id) selectBookmark(id);
-					}}
+				<button
+					ref={setTriggerEl}
+					type="button"
+					class="bookmark-selector-btn"
+					classList={{ open: menuOpen() }}
+					aria-haspopup="menu"
+					aria-expanded={menuOpen()}
+					aria-label="Bookmark and actions"
+					onClick={() => setMenuOpen((v) => !v)}
+					disabled={!activeBookmark() && bookmarks().length === 0}
 				>
-					<For each={bookmarks()}>
-						{(bm) => (
-							<option value={bm.id}>
-								{bm.name ?? bm.id.slice(0, 8)}
-								{bm.id === script()?.default_bookmark_id ? " (default)" : ""}
-								{bm.state !== "Active" ? ` [${bm.state}]` : ""}
-								{bm.private ? " 🔒" : ""}
-							</option>
-						)}
-					</For>
-				</select>
-				<Show when={activeBookmark()}>
-					{(bm) => (
-						<span class="bookmark-state-badge" data-state={bm().state}>
-							{bm().state}
+					<Icon
+						src={bookmarkIcon(activeBookmark())}
+						alt=""
+						color="currentColor"
+					/>
+					<span class="bookmark-name">
+						{activeBookmark()?.name ??
+							activeBookmark()?.id.slice(0, 8) ??
+							"Bookmark"}
+					</span>
+					<Show when={activeBookmark() && activeBookmark()!.state !== "Active"}>
+						<span
+							class="bookmark-state-badge"
+							data-state={activeBookmark()!.state}
+						>
+							{activeBookmark()!.state}
 						</span>
-					)}
-				</Show>
+					</Show>
+					<Icon
+						class="bookmark-chevron"
+						src={icChevron}
+						alt=""
+						color="currentColor"
+					/>
+				</button>
 			</div>
 
-			<div class="bookmark-actions">
-				<button
-					type="button"
-					class="button small"
-					onClick={() => setForkOpen((v) => !v)}
-					disabled={busy() || !activeBookmark()}
-					title="Fork a new bookmark"
-				>
-					Fork
-				</button>
-				<Show when={isActive()}>
-					<button
-						type="button"
-						class="button small"
-						onClick={handleFlush}
-						disabled={busy()}
-						title="Save snapshot (Ctrl+S)"
-					>
-						Flush
-					</button>
-					<button
-						type="button"
-						class="button small"
-						onClick={handlePin}
-						disabled={busy()}
-						title="Pin milestone tag"
-					>
-						Pin
-					</button>
+			<Portal mount={document.getElementById("overlay") ?? document.body}>
+				<Show when={menuOpen()}>
+					<div class="contextmenu">
+						<div
+							ref={setMenuEl}
+							class="inner"
+							style={{
+								position: floating.strategy,
+								top: "0px",
+								left: "0px",
+								translate: `${floating.x ?? 0}px ${floating.y ?? 0}px`,
+								"min-width": `${Math.max(triggerEl()?.offsetWidth ?? 0, 180)}px`,
+							}}
+						>
+							<Menu>
+								<For each={bookmarks()}>
+									{(bm) => {
+										const selected = () => bm.id === s.activeBookmarkId();
+										const meta = () => {
+											const parts: string[] = [];
+											if (isDefault(bm)) parts.push("default");
+											if (bm.private) parts.push("private");
+											if (bm.state !== "Active")
+												parts.push(bm.state.toLowerCase());
+											return parts.join(" · ");
+										};
+										return (
+											<Item
+												classList={{ selected: selected() }}
+												onClick={() => selectBookmark(bm.id)}
+											>
+												<div>{bm.name ?? bm.id.slice(0, 8)}</div>
+												<Show when={meta()}>
+													<div class="subtext">{meta()}</div>
+												</Show>
+											</Item>
+										);
+									}}
+								</For>
+								<Show when={activeBookmark()}>
+									<Separator />
+									<Show when={isActive()}>
+										<Item disabled={busy()} onClick={handleCommit}>
+											<div>commit changes</div>
+											<div class="subtext">Ctrl+S</div>
+										</Item>
+									</Show>
+									<Item
+										disabled={busy()}
+										onClick={() => {
+											setMenuOpen(false);
+											setForkOpen((v) => !v);
+										}}
+									>
+										fork bookmark…
+									</Item>
+									<Show when={isActive()}>
+										<Item disabled={busy()} onClick={handlePin}>
+											pin milestone…
+										</Item>
+									</Show>
+									<Show when={isActive() && activeBookmark()?.parent_id}>
+										<Separator />
+										<Item disabled={busy()} onClick={() => handleSync()}>
+											sync from parent
+										</Item>
+										<Item disabled={busy()} onClick={() => handleMerge()}>
+											merge into parent
+										</Item>
+									</Show>
+									<Show when={!isDefault()}>
+										<Separator />
+										<Item
+											color="danger"
+											disabled={busy()}
+											onClick={handleDelete}
+										>
+											delete bookmark
+										</Item>
+									</Show>
+								</Show>
+							</Menu>
+						</div>
+					</div>
 				</Show>
-				<Show when={isActive() && activeBookmark()?.parent_id}>
-					<button
-						type="button"
-						class="button small"
-						onClick={() => handleSync()}
-						disabled={busy()}
-						title="Sync changes from parent bookmark"
-					>
-						Sync
-					</button>
-					<button
-						type="button"
-						class="button small primary"
-						onClick={() => handleMerge()}
-						disabled={busy()}
-						title="Merge into parent bookmark"
-					>
-						Merge
-					</button>
-				</Show>
-				<Show when={!isDefault() && activeBookmark()}>
-					<button
-						type="button"
-						class="button small danger"
-						onClick={handleDelete}
-						disabled={busy()}
-						title="Delete bookmark"
-					>
-						Delete
-					</button>
-				</Show>
-			</div>
+			</Portal>
 
 			<Show when={forkOpen()}>
 				<div class="bookmark-fork-form">
@@ -323,23 +419,35 @@ export const BookmarkBar = () => {
 							if (e.key === "Enter") handleFork();
 							if (e.key === "Escape") setForkOpen(false);
 						}}
+						autofocus
 					/>
-					<label class="fork-private-toggle">
-						<input
-							type="checkbox"
-							checked={forkPrivate()}
-							onChange={(e) => setForkPrivate(e.currentTarget.checked)}
-						/>
-						Private
-					</label>
-					<button
-						type="button"
-						class="button small primary"
-						onClick={handleFork}
-						disabled={busy() || !forkName().trim()}
-					>
-						Create
-					</button>
+					<div class="fork-form-footer">
+						<label class="fork-private-toggle">
+							<input
+								type="checkbox"
+								checked={forkPrivate()}
+								onChange={(e) => setForkPrivate(e.currentTarget.checked)}
+							/>
+							Private
+						</label>
+						<div class="fork-form-buttons">
+							<button
+								type="button"
+								class="button small"
+								onClick={() => setForkOpen(false)}
+							>
+								Cancel
+							</button>
+							<button
+								type="button"
+								class="button small primary"
+								onClick={handleFork}
+								disabled={busy() || !forkName().trim()}
+							>
+								Fork
+							</button>
+						</div>
+					</div>
 				</div>
 			</Show>
 
