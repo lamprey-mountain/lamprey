@@ -232,10 +232,6 @@ const MediaLink = (props: { link: MediaLinkType }) => {
 				return `${link.id}`;
 			case "CustomEmoji":
 				return `${link.room_id}`;
-			case "Script":
-				return `${link.channel_id} ${link.script_id}`;
-			case "ScriptVersion":
-				return `${link.channel_id} ${link.script_id} ${link.version_id}`;
 			case "Repo":
 				return `${link.repo_id}`;
 			default:
