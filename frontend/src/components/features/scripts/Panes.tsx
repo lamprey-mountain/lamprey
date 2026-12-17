@@ -1,11 +1,5 @@
 import { debounce } from "@solid-primitives/scheduled";
-import type {
-	Eval,
-	EvalInputSummary,
-	EvalLogEntry,
-	EvalOutcome,
-	RepoFile,
-} from "sdk";
+import type { Eval, EvalLogEntry, EvalOutcome, RepoFile } from "sdk";
 import {
 	createEffect,
 	createMemo,
@@ -23,8 +17,6 @@ import { Duration } from "@/atoms/Duration";
 import { Icon } from "@/atoms/Icon";
 import { Time } from "@/atoms/Time";
 import { createTooltip } from "@/atoms/Tooltip";
-import { usePanes } from "@/components/panes/context";
-import { UserDisplayName } from "@/components/shared/User";
 import { HTTP_STATUS_TEXT } from "@/lib/http";
 import { getGetUrl } from "@/media/util";
 import { getDate } from "@/utils/general";
@@ -37,13 +29,13 @@ import {
 	icRestore1,
 } from "@/utils/icons";
 import { BookmarkBar } from "./BookmarkBar";
-import { type ScriptPane, type ScriptPaneType, useScript } from "./context";
-import { DeployPanel } from "./DeployPanel";
+import { type ScriptPane, useScript } from "./context";
+import { DeployInputsPane } from "./DeployInputsPane";
 import { FileTree } from "./FileTree";
 import { LazyCodeEditor } from "./LazyEditor";
 import { useHttpUrl } from "./useHttpUrl";
 
-export { useHttpUrl };
+export { DeployInputsPane, DeployInputsPane as ScriptInputs, useHttpUrl };
 
 type DisplayLogEntry = Omit<EvalLogEntry, "level"> & {
 	level: EvalLogEntry["level"] | "REQUEST" | "RESPONSE";
@@ -71,32 +63,6 @@ type EvalDisplayState = "Creating" | "Active" | EvalOutcome;
 const evalDisplayState = (eval_: Eval): EvalDisplayState => {
 	if (eval_.result) return eval_.result.outcome;
 	return eval_.started_at ? "Active" : "Creating";
-};
-
-const httpStatusClass = (status: number) => {
-	if (status >= 500) return "error";
-	if (status >= 400) return "warning";
-	if (status >= 300) return "redirect";
-	if (status >= 200) return "success";
-	return "unknown";
-};
-
-const ManualEvalTrigger = (props: { label: string; user_id: string }) => {
-	const api = useApi();
-	const user = api.users.use(() => props.user_id);
-
-	return (
-		<>
-			Trigger: <b>{props.label}</b> (
-			<Show when={user()} fallback={props.user_id}>
-				<span class="mention mention-user" data-user-id={props.user_id}>
-					@
-					<UserDisplayName user_id={props.user_id} onClick />
-				</span>
-			</Show>
-			)
-		</>
-	);
 };
 
 export const ScriptFiles = (_props: {
@@ -273,284 +239,6 @@ export const ScriptCode = (props: {
 					</Match>
 				</Switch>
 			</div>
-		</div>
-	);
-};
-
-export const ScriptInputs = (props: {
-	pane: Extract<ScriptPane, { type: "leaf" }>;
-}) => {
-	const panes = usePanes<ScriptPaneType>();
-	const api = useApi();
-	const scriptId = () => props.pane.data.script_id;
-
-	const script = api.redexes.use(() => scriptId());
-
-	const httpUrl = useHttpUrl(() => script()?.shortname);
-
-	createEffect(() => {
-		api.redexEvals.ensureListed(scriptId());
-	});
-
-	// show newest evals first
-	const runs = createMemo(() =>
-		[...api.redexEvals.cache.values()]
-			.filter((r) => r.redex_id === scriptId())
-			.toSorted(
-				(a, b) =>
-					getDate(b.created_at).valueOf() - getDate(a.created_at).valueOf(),
-			)
-			.slice(0, 32),
-	);
-	const runIds = createMemo(() => runs().map((run) => run.id));
-	const manualInputLabel = (inputId: string) =>
-		script()?.handlers.find((handler) => handler.id === inputId)?.label ??
-		inputId;
-	const [activeRunId, setActiveRunId] = createSignal<string | null>(null);
-	const tabbableRunId = () => {
-		const ids = runIds();
-		const active = activeRunId();
-		return active && ids.includes(active) ? active : ids[0];
-	};
-
-	const trigger = async (inputId: string) => {
-		await api.redexEvals.trigger(scriptId(), {
-			async: true,
-			trigger_id: inputId,
-		});
-	};
-
-	const openLogs = (runId: string) => {
-		const existingLogPane = panes.find(
-			(p) => p.type === "leaf" && p.data.type === "run_logs",
-		);
-		if (existingLogPane) {
-			panes.update(existingLogPane.id, {
-				type: "leaf",
-				data: {
-					type: "run_logs",
-					script_id: scriptId(),
-					run_id: runId,
-				},
-			} as Parameters<typeof panes.update>[1]);
-		} else {
-			panes.split(
-				props.pane.id,
-				{
-					type: "leaf",
-					data: {
-						type: "run_logs",
-						script_id: props.pane.data.script_id,
-						run_id: runId,
-					},
-				},
-				"vertical",
-			);
-		}
-	};
-
-	const handleRunKeyDown = (
-		e: KeyboardEvent & { currentTarget: HTMLTableRowElement },
-		runId: string,
-	) => {
-		if (e.key === "Enter" || e.key === " ") {
-			e.preventDefault();
-			openLogs(runId);
-			return;
-		}
-
-		if (e.key !== "ArrowUp" && e.key !== "ArrowDown") return;
-
-		const rows = Array.from(
-			e.currentTarget
-				.closest("table")
-				?.querySelectorAll<HTMLTableRowElement>("tbody tr") ?? [],
-		);
-		const current = rows.indexOf(e.currentTarget);
-		const next = rows[current + (e.key === "ArrowDown" ? 1 : -1)];
-		if (!next) return;
-
-		e.preventDefault();
-		next.focus();
-	};
-
-	return (
-		<div class="script-inputs">
-			<DeployPanel script={script()} />
-			<section>
-				<h3>Inputs</h3>
-				<div class="input-list">
-					<For each={script()?.handlers}>
-						{(input) => (
-							<div class="script-input" data-input-type={input.type}>
-								<Show when={input.type === "Manual"}>
-									<button
-										class="inner"
-										type="button"
-										onClick={[trigger, input.id]}
-									>
-										<div>{input.label}</div>
-										<div class="dim">
-											{input.type} {input.id}
-										</div>
-									</button>
-								</Show>
-								<Show when={input.type === "Http"}>
-									<Show
-										when={httpUrl()}
-										fallback={
-											<div class="inner">
-												<div>{input.label}</div>
-												<div class="dim">{input.id}</div>
-											</div>
-										}
-									>
-										{(url) => (
-											<a
-												class="inner"
-												href={url()}
-												target="_blank"
-												rel="noreferrer"
-											>
-												<div class="label">
-													<span>{input.label}</span>
-													<Icon
-														class="external-icon"
-														src={icExternal1}
-														color="currentColor"
-													/>
-												</div>
-												<div class="dim">{url()}</div>
-											</a>
-										)}
-									</Show>
-								</Show>
-								<Show when={input.type === "Event"}>
-									<div class="inner">
-										<div>{input.label}</div>
-										<div class="dim">{input.id}</div>
-									</div>
-								</Show>
-							</div>
-						)}
-					</For>
-				</div>
-			</section>
-			<section>
-				<h3>Recent Evals</h3>
-				<table class="eval-list">
-					<tbody>
-						<For each={runIds()}>
-							{(runId) => {
-								const run = () => api.redexEvals.cache.get(runId);
-								const httpRequest = () => {
-									const current = run();
-									if (current?.input.type === "Http")
-										return current.input.request;
-								};
-
-								function matchesInput<T extends EvalInputSummary["type"]>(
-									ty: T,
-								): (EvalInputSummary & { type: T }) | false {
-									const current = run();
-									if (current?.input.type === ty) {
-										return current.input as EvalInputSummary & { type: T };
-									} else {
-										return false;
-									}
-								}
-
-								return (
-									<tr
-										class="eval-item"
-										tabIndex={tabbableRunId() === runId ? 0 : -1}
-										onFocus={() => setActiveRunId(runId)}
-										onClick={() => openLogs(runId)}
-										onKeyDown={(e) => handleRunKeyDown(e, runId)}
-									>
-										<td class="status-cell">
-											<span
-												class="status-dot"
-												data-status={
-													run() ? evalDisplayState(run()!) : undefined
-												}
-											/>
-										</td>
-										<td class="input-cell">
-											<Switch>
-												<Match when={matchesInput("Extraction")}>
-													Extraction
-												</Match>
-												<Match when={matchesInput("Http")}>
-													{(input) => (
-														<>
-															<span class="http-method">
-																{input().request.request_method}
-															</span>{" "}
-															<span class="http-url">
-																{input().request.request_url}
-															</span>
-														</>
-													)}
-												</Match>
-												<Match when={matchesInput("Manual")}>
-													{(input) => (
-														<ManualEvalTrigger
-															label={manualInputLabel(input().id)}
-															user_id={input().user_id}
-														/>
-													)}
-												</Match>
-												<Match when={matchesInput("Event")}>
-													{(input) => `event ${input().event.type}`}
-												</Match>
-											</Switch>
-										</td>
-										<td class="response-cell">
-											<Show when={httpRequest()}>
-												{(request) => (
-													<Show when={request().response_status > 0}>
-														<span
-															class="http-status"
-															data-code={httpStatusClass(
-																request().response_status,
-															)}
-														>
-															<span class="http-status-code">
-																{request().response_status}
-															</span>
-															<Show
-																when={
-																	HTTP_STATUS_TEXT[request().response_status]
-																}
-																keyed
-															>
-																{(status) => (
-																	<span class="http-status-reason">
-																		{" "}
-																		{status}
-																	</span>
-																)}
-															</Show>
-														</span>
-													</Show>
-												)}
-											</Show>
-										</td>
-										<td class="time-cell">
-											<Show when={run()}>
-												{(current) => (
-													<Time date={getDate(current().created_at)} />
-												)}
-											</Show>
-										</td>
-									</tr>
-								);
-							}}
-						</For>
-					</tbody>
-				</table>
-			</section>
 		</div>
 	);
 };
