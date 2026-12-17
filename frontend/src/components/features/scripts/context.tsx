@@ -26,7 +26,7 @@ export type ScriptPaneType =
 	| { type: "script_inputs"; script_id: string }
 	| { type: "script_preview"; script_id: string }
 	| { type: "script_evals"; script_id: string }
-	| { type: "run_logs"; script_id: string; run_id: string }
+	| { type: "run_logs"; script_id: string; run_id?: string }
 	| { type: "script_history"; script_id: string };
 
 type ScriptContextT = {

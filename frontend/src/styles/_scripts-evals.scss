@@ -1,0 +1,462 @@
+@use "./util.scss" as *;
+
+.evals-pane-header-extra {
+	display: flex;
+	align-items: center;
+	justify-content: flex-end;
+	gap: 4px;
+	width: 100%;
+
+	.logs-pinned-id {
+		font-family: var(--font-mono, monospace);
+		font-size: 0.72rem;
+		color: $link-500;
+		padding: 0 4px;
+	}
+}
+
+.evals-pane,
+.logs-pane {
+	display: flex;
+	flex-direction: column;
+	flex: 1;
+	height: 100%;
+	min-height: 0;
+	min-width: 0;
+	overflow: hidden;
+}
+
+.evals-pane .evals-list-scroll {
+	flex: 1;
+	overflow-y: auto;
+	min-height: 0;
+	container-type: inline-size;
+}
+
+.evals-empty {
+	padding: 12px;
+	font-size: 0.82rem;
+}
+
+.eval-list {
+	width: 100%;
+	border: none;
+	background: transparent;
+	border-collapse: collapse;
+	table-layout: fixed;
+
+	.eval-item {
+		cursor: pointer;
+		background: transparent;
+
+		td {
+			padding: 4px 6px;
+			border-top: 1px solid $sep-300;
+			vertical-align: middle;
+		}
+
+		&:first-child td {
+			border-top: 0;
+		}
+
+		&:hover,
+		&:focus-visible {
+			td {
+				background-color: $bg-300;
+			}
+		}
+
+		&.selected {
+			td {
+				background-color: oklch(from $bg-300 calc(l + 0.05) c h);
+			}
+
+			td:first-child {
+				box-shadow: inset 2px 0 0 $link-500;
+			}
+		}
+
+		.status-cell {
+			width: 18px;
+			padding-right: 0;
+		}
+
+		.status-dot {
+			display: block;
+			width: 6px;
+			height: 6px;
+			border-radius: 50%;
+			background-color: $fg-500;
+			transition:
+				background-color 0.2s ease,
+				opacity 0.2s ease;
+
+			&[data-status="Active"] {
+				background-color: $color-blue;
+			}
+
+			&[data-status="Creating"] {
+				background-color: $color-teal;
+			}
+
+			&[data-status="Crashed"] {
+				background-color: $color-red;
+			}
+
+			&[data-status="Timeout"] {
+				background-color: $color-orange;
+			}
+
+			&[data-status="Succeeded"],
+			&[data-status="Killed"],
+			&[data-status="Replaced"] {
+				background-color: transparent;
+				opacity: 0;
+			}
+		}
+
+		.time-cell {
+			width: 84px;
+			color: $fg-400;
+			font-size: 0.74rem;
+			text-align: right;
+			@include truncate;
+		}
+
+		.response-cell {
+			width: 86px;
+			font-size: 0.78rem;
+			@include truncate;
+		}
+
+		.input-cell {
+			color: $fg-300;
+			font-size: 0.78rem;
+			@include truncate;
+		}
+
+		.http-method {
+			display: inline-block;
+			min-width: 3rem;
+			font-weight: bold;
+			color: $fg-400;
+		}
+
+		.http-url {
+			font-family: var(--font-mono, monospace);
+		}
+
+		.http-status-code {
+			font-weight: 600;
+		}
+
+		.http-status-reason {
+			color: $fg-500;
+			font-weight: normal;
+		}
+
+		.http-status {
+			&[data-code="success"] .http-status-code {
+				color: oklch(from $color-green calc(l - 0.03) calc(c * 0.7) h);
+			}
+
+			&[data-code="redirect"] .http-status-code {
+				color: oklch(from $color-teal calc(l - 0.03) calc(c * 0.7) h);
+			}
+
+			&[data-code="warning"] .http-status-code {
+				color: oklch(from $color-orange calc(l - 0.03) calc(c * 0.7) h);
+			}
+
+			&[data-code="error"] .http-status-code {
+				color: oklch(from $color-red calc(l - 0.03) calc(c * 0.7) h);
+			}
+
+			&[data-code="unknown"] .http-status-code {
+				color: $fg-500;
+			}
+		}
+	}
+}
+
+@container (max-width: 300px) {
+	.eval-list .eval-item {
+		.response-cell {
+			width: 40px;
+		}
+
+		.http-status-reason {
+			display: none;
+		}
+	}
+}
+
+.eval-logs {
+	display: flex;
+	flex-direction: column;
+	height: 100%;
+	min-height: 0;
+
+	.logs-toolbar {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		padding: 4px 8px;
+		border-bottom: 1px solid $sep-300;
+		background-color: $bg-150;
+		flex: none;
+	}
+
+	.top {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+
+		.status {
+			font-size: 0.65rem;
+			padding: 2px 5px;
+			border-radius: 2px;
+			color: $fg-300;
+			background-color: $bg-400;
+			text-transform: uppercase;
+			font-weight: bold;
+
+			&[data-status="Active"] {
+				color: $color-blue;
+			}
+
+			&[data-status="Creating"] {
+				color: $color-teal;
+			}
+
+			&[data-status="Crashed"] {
+				color: $color-red;
+			}
+
+			&[data-status="Timeout"] {
+				color: $color-orange;
+			}
+
+			&[data-status="Succeeded"],
+			&[data-status="Killed"],
+			&[data-status="Replaced"] {
+				color: $fg-400;
+			}
+		}
+
+		.button {
+			font-size: 0.76rem;
+			padding: 1px 6px;
+			border-radius: 2px;
+		}
+	}
+
+	.logs-controls {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-left: auto;
+	}
+
+	.log-filters {
+		display: flex;
+		flex-wrap: wrap;
+		border: 1px solid $sep-400;
+		border-radius: 2px;
+		overflow: hidden;
+	}
+
+	.menu-button {
+		font-size: 0.74rem;
+		padding: 2px 6px;
+		cursor: pointer;
+		background-color: $bg-300;
+		color: $fg-400;
+
+		&:hover {
+			background-color: oklch(from $bg-300 calc(l + 0.05) c h);
+			color: $fg-300;
+		}
+
+		&[aria-pressed="false"] {
+			color: $fg-500;
+		}
+
+		&[aria-pressed="true"] {
+			background-color: oklch(from $bg-300 calc(l + 0.14) c h);
+			box-shadow: inset 0 -2px 0 currentColor;
+		}
+
+		&[aria-pressed="true"][data-level="Trace"] {
+			color: $fg-300;
+		}
+
+		&[aria-pressed="true"][data-level="Debug"] {
+			color: $color-teal;
+		}
+
+		&[aria-pressed="true"][data-level="Info"] {
+			color: $color-blue;
+		}
+
+		&[aria-pressed="true"][data-level="Warning"] {
+			color: $color-orange;
+		}
+
+		&[aria-pressed="true"][data-level="Error"] {
+			color: $color-red;
+		}
+
+		&:active {
+			background-color: oklch(from $bg-300 calc(l + 0.08) c h);
+		}
+
+		&:active > .inner {
+			translate: 0 1px;
+		}
+	}
+
+	.time-button {
+		border: 1px solid $sep-400;
+		border-radius: 2px;
+		display: flex;
+		align-items: center;
+		padding: 2px 6px;
+	}
+
+	.restore-button {
+		border-left: 1px solid $sep-400;
+		display: flex;
+		align-items: center;
+		padding: 2px 4px;
+
+		.icon2 {
+			width: 12px;
+			height: 12px;
+		}
+	}
+
+	ul[role="log"] {
+		flex: 1;
+		overflow-y: auto;
+		min-height: 0;
+		padding: 4px 0;
+
+		.eval-logs-empty {
+			padding: 8px;
+			cursor: default;
+		}
+
+		li {
+			display: flex;
+			align-items: baseline;
+			padding: 3px 8px;
+			font-family: var(--font-mono, monospace);
+			font-size: 0.78rem;
+			line-height: 1.4;
+
+			&:hover {
+				background-color: $bg-150;
+			}
+
+			& .main {
+				display: flex;
+				gap: 4px;
+				width: 100%;
+				min-width: 0;
+			}
+
+			&.expanded {
+				background-color: $bg-150;
+				flex-direction: column;
+			}
+
+			.time {
+				color: $fg-500;
+				flex-shrink: 0;
+			}
+
+			.level {
+				width: 6em;
+				font-size: 0.68rem;
+				padding: 1px 4px;
+				border-radius: 2px;
+				font-weight: bold;
+				text-align: right;
+				text-transform: uppercase;
+				flex-shrink: 0;
+
+				&[data-level="Trace"] {
+					color: $fg-500;
+					background-color: $bg-300;
+				}
+
+				&[data-level="Debug"] {
+					color: $color-teal;
+					background-color: oklch(calc(var(--color-teal) * 0.15) / 0.3);
+				}
+
+				&[data-level="Info"] {
+					color: $color-blue;
+					background-color: oklch(calc(var(--color-blue) * 0.15) / 0.3);
+				}
+
+				&[data-level="REQUEST"],
+				&[data-level="RESPONSE"] {
+					color: $fg-400;
+					background-color: $bg-300;
+				}
+
+				&[data-level="Warning"] {
+					color: $color-orange;
+					background-color: oklch(calc(var(--color-orange) * 0.15) / 0.3);
+				}
+
+				&[data-level="Error"] {
+					color: $color-red;
+					background-color: oklch(calc(var(--color-red) * 0.15) / 0.3);
+				}
+			}
+
+			.content {
+				color: $fg-200;
+				flex-shrink: 0;
+				max-width: 100%;
+				@include truncate;
+			}
+
+			.attrs-summary {
+				color: $fg-500;
+				flex-shrink: 1;
+				min-width: 0;
+				@include truncate;
+			}
+
+			.attrs {
+				display: none;
+				flex-direction: column;
+				padding-left: 2em;
+				font-size: 0.74rem;
+
+				&.expanded {
+					display: flex;
+				}
+
+				.key {
+					color: $fg-400;
+				}
+
+				.syn {
+					color: $fg-600;
+					margin: 0 2px;
+				}
+
+				.val {
+					color: $fg-300;
+				}
+			}
+		}
+	}
+}

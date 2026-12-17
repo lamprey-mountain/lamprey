@@ -1,11 +1,9 @@
 import { debounce } from "@solid-primitives/scheduled";
-import type { Eval, EvalLogEntry, EvalOutcome, RepoFile } from "sdk";
+import type { RepoFile } from "sdk";
 import {
 	createEffect,
 	createMemo,
-	createResource,
 	createSignal,
-	For,
 	type JSX,
 	Match,
 	onCleanup,
@@ -13,56 +11,25 @@ import {
 	Switch,
 } from "solid-js";
 import { useApi } from "@/api";
-import { Duration } from "@/atoms/Duration";
 import { Icon } from "@/atoms/Icon";
-import { Time } from "@/atoms/Time";
 import { createTooltip } from "@/atoms/Tooltip";
-import { HTTP_STATUS_TEXT } from "@/lib/http";
 import { getGetUrl } from "@/media/util";
-import { getDate } from "@/utils/general";
-import {
-	icCheck,
-	icCopy,
-	icExternal1,
-	icQuestion,
-	icReload,
-	icRestore1,
-} from "@/utils/icons";
+import { icCheck, icCopy, icExternal1, icReload } from "@/utils/icons";
 import { BookmarkBar } from "./BookmarkBar";
 import { type ScriptPane, useScript } from "./context";
 import { DeployInputsPane } from "./DeployInputsPane";
+import { EvalsPane, LogsPane } from "./EvalsLogsPane";
 import { FileTree } from "./FileTree";
 import { LazyCodeEditor } from "./LazyEditor";
 import { useHttpUrl } from "./useHttpUrl";
 
-export { DeployInputsPane, DeployInputsPane as ScriptInputs, useHttpUrl };
-
-type DisplayLogEntry = Omit<EvalLogEntry, "level"> & {
-	level: EvalLogEntry["level"] | "REQUEST" | "RESPONSE";
-};
-
-type LogLevel = EvalLogEntry["level"];
-
-const logLevels: { id: LogLevel; label: string }[] = [
-	{ id: "Trace", label: "Trace" },
-	{ id: "Debug", label: "Debug" },
-	{ id: "Info", label: "Info" },
-	{ id: "Warning", label: "Warning" },
-	{ id: "Error", label: "Error" },
-];
-
-const defaultLogLevels = new Set<LogLevel>([
-	"Debug",
-	"Info",
-	"Warning",
-	"Error",
-]);
-
-type EvalDisplayState = "Creating" | "Active" | EvalOutcome;
-
-const evalDisplayState = (eval_: Eval): EvalDisplayState => {
-	if (eval_.result) return eval_.result.outcome;
-	return eval_.started_at ? "Active" : "Creating";
+export {
+	DeployInputsPane,
+	DeployInputsPane as ScriptInputs,
+	EvalsPane,
+	LogsPane,
+	LogsPane as RunLogs,
+	useHttpUrl,
 };
 
 export const ScriptFiles = (_props: {
@@ -429,297 +396,6 @@ export const ScriptPreview = (props: {
 						/>
 					</Show>
 				)}
-			</Show>
-		</div>
-	);
-};
-
-// TODO: use table instead of flex
-export const RunLogs = (props: {
-	pane: Extract<ScriptPane, { type: "leaf" }>;
-}) => {
-	const api = useApi();
-
-	const scriptId = () => props.pane.data.script_id;
-	const runId = () =>
-		props.pane.data.type === "run_logs" ? props.pane.data.run_id : "";
-
-	const [logResource] = createResource(
-		() => (runId() ? ([scriptId(), runId()] as const) : undefined),
-		([sid, rid]) => api.redexLogs.ensureListed(sid, rid),
-	);
-
-	const runInfo = api.redexEvals.use(() =>
-		runId() ? `${scriptId()}:${runId()}` : undefined,
-	);
-
-	// Refresh logs via REST when eval lifecycle updates or while an eval is running
-	createEffect(() => {
-		const sid = scriptId();
-		const rid = runId();
-		const info = runInfo();
-		if (!sid || !rid || !info) return;
-		// Track lifecycle transitions so log list refreshes on start and finish
-		void info.started_at;
-		void info.result;
-
-		api.redexLogs.list(sid, rid).catch(() => {});
-
-		if (!info.result) {
-			const timer = setInterval(() => {
-				api.redexLogs.list(sid, rid).catch(() => {});
-			}, 2000);
-			onCleanup(() => clearInterval(timer));
-		}
-	});
-
-	const [enabledLevels, setEnabledLevels] = createSignal(
-		new Set(defaultLogLevels),
-	);
-	const [expandedEntry, setExpandedEntry] = createSignal<number | null>(null);
-
-	const toggleLevel = (level: LogLevel) => {
-		setEnabledLevels((previous) => {
-			const next = new Set(previous);
-			if (next.has(level)) next.delete(level);
-			else next.add(level);
-			return next;
-		});
-	};
-
-	const filtersChanged = () => {
-		const levels = enabledLevels();
-		return (
-			levels.size !== defaultLogLevels.size ||
-			logLevels.some(({ id }) => levels.has(id) !== defaultLogLevels.has(id))
-		);
-	};
-
-	const resetFilters = () => setEnabledLevels(new Set(defaultLogLevels));
-	const resetFiltersTooltip = createTooltip({ tip: () => "Reset log filters" });
-
-	const fakeHttpLogs = createMemo(() => {
-		const run = runInfo();
-		if (!run || run.input.type !== "Http") return;
-
-		const r = run.input.request;
-		const requestHeaders = Object.fromEntries(
-			Object.entries(r.request_headers).map(([key, value]) => [
-				key.toLowerCase(),
-				value,
-			]),
-		);
-		const responseHeaders = Object.fromEntries(
-			Object.entries(r.response_headers).map(([key, value]) => [
-				key.toLowerCase(),
-				value,
-			]),
-		);
-
-		let url: URL | undefined;
-		try {
-			url = new URL(r.request_url);
-		} catch {
-			url = undefined;
-		}
-
-		const authority =
-			url?.host || requestHeaders.host || requestHeaders[":authority"];
-		const scheme =
-			url?.protocol.replace(":", "") || requestHeaders["x-forwarded-proto"];
-		const path = url ? `${url.pathname}${url.search}` : r.request_url;
-
-		const requestAttrs: Record<string, string> = {
-			":method": r.request_method,
-			...(scheme ? { ":scheme": scheme } : {}),
-			...(authority ? { ":authority": authority } : {}),
-			":path": path,
-			...requestHeaders,
-		};
-		const requestEntry: DisplayLogEntry = {
-			id: -1,
-			created_at: run.created_at,
-			level: "REQUEST",
-			source: { type: "Runtime" },
-			content: `${r.request_method} ${path}`,
-			attributes: requestAttrs,
-		};
-
-		if (r.response_status <= 0) {
-			return { request: requestEntry, response: undefined };
-		}
-
-		const responseAttrs: Record<string, string> = {
-			":status": String(r.response_status),
-			...responseHeaders,
-		};
-		const statusText = HTTP_STATUS_TEXT[r.response_status];
-		const responseEntry: DisplayLogEntry = {
-			id: -2,
-			created_at: run.result?.ended_at ?? run.created_at,
-			level: "RESPONSE",
-			source: { type: "Runtime" },
-			content: `${r.response_status}${statusText ? ` ${statusText}` : ""}`,
-			attributes: responseAttrs,
-		};
-
-		return { request: requestEntry, response: responseEntry };
-	});
-
-	const filteredLogs = () => {
-		const levels = enabledLevels();
-		const filtered = api.redexLogs
-			.getLogsForEval(runId())
-			.filter((entry) => levels.has(entry.level));
-		const fake = fakeHttpLogs();
-		if (!fake) return filtered;
-		return [
-			fake.request,
-			...filtered,
-			...(fake.response ? [fake.response] : []),
-		];
-	};
-
-	const hasAttrs = (entry: { attributes?: Record<string, unknown> }) =>
-		entry.attributes && Object.keys(entry.attributes).length > 0;
-
-	const toggleExpand = (entryId: number) => {
-		setExpandedEntry((prev) => (prev === entryId ? null : entryId));
-	};
-
-	const handleStop = async () => {
-		if (!runId()) return;
-		await api.redexEvals.stop(scriptId(), runId());
-		api.redexEvals.fetch(`${scriptId()}:${runId()}`).catch(() => {});
-		api.redexLogs.list(scriptId(), runId()).catch(() => {});
-	};
-
-	const formatAttrsSummary = (attrs?: Record<string, unknown>) => {
-		if (!attrs) return "";
-		return Object.entries(attrs)
-			.map(([key, val]) => {
-				let valStr = String(val);
-				if (valStr.length > 20) {
-					valStr = valStr.substring(0, 17) + "...";
-				}
-				return `${key}=${valStr}`;
-			})
-			.join(" ");
-	};
-
-	const [isTimeRelative, setIsTimeRelative] = createSignal(false);
-	const ts = createMemo(() => {
-		const ts = runInfo()?.created_at;
-		return ts ? getDate(ts) : new Date();
-	});
-
-	return (
-		<div class="eval-logs">
-			<Show when={logResource.loading}>
-				<div>Loading logs...</div>
-			</Show>
-			<Show when={logResource.error}>
-				<div>Error: {logResource.error}</div>
-			</Show>
-			<Show when={!logResource.loading && !logResource.error}>
-				<Show when={runInfo()}>
-					{(run) => (
-						<div class="top">
-							<span class="status" data-status={evalDisplayState(run())}>
-								{evalDisplayState(run())}
-							</span>
-							<Show when={!run().result}>
-								<button type="button" onClick={handleStop}>
-									Stop
-								</button>
-							</Show>
-						</div>
-					)}
-				</Show>
-				<menu style="display:flex">
-					<div class="log-filters">
-						<For each={logLevels}>
-							{(level) => (
-								<button
-									type="button"
-									class="menu-button"
-									data-level={level.id}
-									onClick={() => toggleLevel(level.id)}
-									aria-pressed={enabledLevels().has(level.id)}
-								>
-									<div class="inner">{level.label}</div>
-								</button>
-							)}
-						</For>
-						<Show when={filtersChanged()}>
-							<button
-								type="button"
-								class="menu-button restore-button"
-								ref={resetFiltersTooltip.content}
-								onClick={resetFilters}
-								aria-label="Reset log filters"
-							>
-								<Icon src={icRestore1} />
-							</button>
-						</Show>
-					</div>
-					<button
-						type="button"
-						class="menu-button time-button"
-						onClick={() => setIsTimeRelative((a) => !a)}
-					>
-						{/* TODO: add a clock or timer icon */}
-						<Icon src={icQuestion} />
-						{isTimeRelative() ? "relative" : "absolute"}
-					</button>
-				</menu>
-				<ul role="log">
-					<For each={filteredLogs()}>
-						{(entry) => {
-							const entryTs = getDate(entry.created_at);
-
-							return (
-								<li
-									classList={{ expanded: expandedEntry() === entry.id }}
-									onclick={[toggleExpand, entry.id]}
-									style="cursor: pointer"
-								>
-									<div class="main">
-										<span class="time">
-											{isTimeRelative() ? (
-												<Time date={entryTs} />
-											) : (
-												<Duration ms={entryTs.valueOf() - ts().valueOf()} />
-											)}
-										</span>
-										<span class="level" data-level={entry.level}>
-											{entry.level}
-										</span>
-										<span class="content">{entry.content}</span>
-										<Show when={hasAttrs(entry)}>
-											<span class="attrs-summary">
-												{formatAttrsSummary(entry.attributes)}
-											</span>
-										</Show>
-									</div>
-									<Show when={expandedEntry() === entry.id && hasAttrs(entry)}>
-										<ul class="attrs expanded">
-											<For each={Object.entries(entry.attributes ?? {})}>
-												{([key, val]) => (
-													<li>
-														<span class="key">{key}</span>
-														<span class="syn">=</span>
-														<span class="val">{String(val)}</span>
-													</li>
-												)}
-											</For>
-										</ul>
-									</Show>
-								</li>
-							);
-						}}
-					</For>
-				</ul>
 			</Show>
 		</div>
 	);
