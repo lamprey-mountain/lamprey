@@ -11,6 +11,10 @@ use kerosene_core::{
 use kerosene_rest::{Routes, ratelimit};
 use tracing::info;
 
+#[cfg(target_os = "linux")]
+#[global_allocator]
+static ALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 #[tokio::main]
 async fn main() -> ServerResult<()> {
     let args = Args::parse();

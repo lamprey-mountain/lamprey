@@ -4,6 +4,10 @@ use lamprey_backend_core::{config::Config, observability};
 use lamprey_voice::Sfu;
 use tracing::debug;
 
+#[cfg(target_os = "linux")]
+#[global_allocator]
+static ALLOC: tikv_jemallocator::Jemalloc = tikv_jemallocator::Jemalloc;
+
 #[tokio::main]
 async fn main() -> Result<()> {
     rustls::crypto::ring::default_provider()

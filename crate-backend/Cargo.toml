@@ -113,3 +113,6 @@ default = ["webtransport"]
 debug = []
 e2ee = []
 webtransport = ["dep:wtransport", "dep:matchit", "kerosene-services/webtransport", "kerosene-rest/webtransport"]
+
+[target.'cfg(target_os = "linux")'.dependencies]
+tikv-jemallocator = { workspace = true }
