@@ -34,7 +34,7 @@ use tracing::warn;
 use crate::prelude::*;
 use crate::services::documents::ServiceDocuments;
 
-use self::eval::{ActiveEval, EvalStore, GlobalsEvalStore};
+use self::eval::{ActiveEval, EvalStore, GlobalsEvalStore, stop_and_await_targets};
 
 /// live event delivered on the redex stream
 #[derive(Clone, Debug)]
@@ -80,7 +80,7 @@ impl Drop for RedexSubscription {
 /// service that manages redexes, immutable deploys, and eval executions
 pub struct ServiceRedexes {
     pub(super) globals: Globals,
-    pub(super) engine: Option<Engine>,
+    pub(super) engine: Option<Arc<Engine>>,
     pub(super) handles: Arc<DashMap<EvalId, ActiveEval>>,
     pub(super) redex_locks: Arc<DashMap<RedexId, Arc<RwLock<()>>>>,
     pub(super) redex_txs: Arc<DashMap<RedexId, broadcast::Sender<RedexStreamEvent>>>,
@@ -102,7 +102,7 @@ impl ServiceRedexes {
         let store = Arc::new(GlobalsEvalStore(globals.clone()));
         Self {
             globals,
-            engine,
+            engine: engine.map(Arc::new),
             handles: Arc::new(DashMap::new()),
             redex_locks: Arc::new(DashMap::new()),
             redex_txs: Arc::new(DashMap::new()),
@@ -114,7 +114,7 @@ impl ServiceRedexes {
     fn new_with_store(globals: Globals, engine: Option<Engine>, store: Arc<dyn EvalStore>) -> Self {
         Self {
             globals,
-            engine,
+            engine: engine.map(Arc::new),
             handles: Arc::new(DashMap::new()),
             redex_locks: Arc::new(DashMap::new()),
             redex_txs: Arc::new(DashMap::new()),
@@ -133,7 +133,7 @@ impl ServiceRedexes {
 
     pub(super) fn engine(&self) -> Result<&Engine> {
         self.engine
-            .as_ref()
+            .as_deref()
             .ok_or_else(|| Error::ApiError(ApiError::from_code(ErrorCode::Unimplemented)))
     }
 
@@ -352,26 +352,38 @@ impl ServiceRedexes {
             (redex, targets)
         };
 
-        self.stop_and_await_targets(targets).await?;
+        let store = Arc::clone(&self.store);
+        let redex_txs = Arc::clone(&self.redex_txs);
+        let redex_locks = Arc::clone(&self.redex_locks);
+        let engine = self.engine.clone();
+        let channel_id = redex.channel_id;
+        let cleanup = tokio::spawn(async move {
+            let stop_result = stop_and_await_targets(&*store, targets).await;
 
-        // Drop the broadcast sender so active StreamHeader::Redex subscribers observe Closed
-        self.redex_txs.remove(&redex_id);
-        self.redex_locks.remove(&redex_id);
+            // Drop the broadcast sender so active StreamHeader::Redex subscribers observe Closed
+            redex_txs.remove(&redex_id);
+            redex_locks.remove(&redex_id);
 
-        if let Some(engine) = &self.engine {
-            engine.unload_redex(redex_id);
-        }
+            if let Some(engine) = &engine {
+                engine.unload_redex(redex_id);
+            }
 
-        self.store
-            .broadcast_room(
-                redex.channel_id,
-                MessageSync::ScriptDelete {
-                    channel_id: redex.channel_id,
-                    redex_id,
-                },
-            )
-            .await;
+            store
+                .broadcast_room(
+                    channel_id,
+                    MessageSync::ScriptDelete {
+                        channel_id,
+                        redex_id,
+                    },
+                )
+                .await;
 
+            stop_result
+        });
+
+        cleanup
+            .await
+            .map_err(|err| Error::Internal(format!("redex delete cleanup task failed: {err}")))??;
         Ok(redex)
     }
 
@@ -552,15 +564,26 @@ impl ServiceRedexes {
             }
         };
 
-        if force {
-            self.stop_and_await_targets(targets).await?;
-        }
+        let store = Arc::clone(&self.store);
+        let engine = self.engine.clone();
+        let cleanup = tokio::spawn(async move {
+            let stop_result = if force {
+                stop_and_await_targets(&*store, targets).await
+            } else {
+                Ok(())
+            };
 
-        if let Some(engine) = &self.engine {
-            engine.unload_deploy(deploy_id);
-        }
+            if let Some(engine) = &engine {
+                engine.unload_deploy(deploy_id);
+            }
 
-        self.store.broadcast_redex_update(redex_id).await;
+            store.broadcast_redex_update(redex_id).await;
+            stop_result
+        });
+
+        cleanup.await.map_err(|err| {
+            Error::Internal(format!("deploy delete cleanup task failed: {err}"))
+        })??;
         Ok(())
     }
 

@@ -63,6 +63,7 @@ pub(super) struct MockEvalStore {
     pub(super) evals: Mutex<HashMap<EvalId, Eval>>,
     pub(super) logs: Mutex<HashMap<EvalId, Vec<EvalLogEntry>>>,
     pub(super) room_messages: Mutex<Vec<(ChannelId, MessageSync)>>,
+    pub(super) redex_update_broadcasts: Mutex<Vec<RedexId>>,
     pub(super) fail_next_stop_updates: Mutex<usize>,
     pub(super) fail_next_exited_updates: Mutex<usize>,
     pub(super) fail_next_crashed_updates: Mutex<usize>,
@@ -311,7 +312,9 @@ impl EvalStore for MockEvalStore {
         self.room_messages.lock().unwrap().push((channel_id, msg));
     }
 
-    async fn broadcast_redex_update(&self, _redex_id: RedexId) {}
+    async fn broadcast_redex_update(&self, redex_id: RedexId) {
+        self.redex_update_broadcasts.lock().unwrap().push(redex_id);
+    }
 }
 
 pub(super) struct MockHandle {
