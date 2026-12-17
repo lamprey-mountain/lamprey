@@ -21,7 +21,11 @@ export interface ResolvedPermissions {
  * Check if a permission is allowed for timed out users
  */
 function isAllowedForTimedOut(perm: Permission): boolean {
-	return perm === "ChannelView" || perm === "AuditLogView";
+	return (
+		perm === "ChannelView" ||
+		perm === "AuditLogView" ||
+		perm === "AnalyticsView"
+	);
 }
 
 /**
@@ -31,6 +35,7 @@ function isAllowedForQuarantined(perm: Permission): boolean {
 	return (
 		perm === "ChannelView" ||
 		perm === "AuditLogView" ||
+		perm === "AnalyticsView" ||
 		perm === "MemberNickname"
 	);
 }
@@ -39,7 +44,11 @@ function isAllowedForQuarantined(perm: Permission): boolean {
  * Check if a permission is allowed for lurkers (non-members in public rooms)
  */
 function isAllowedForLurker(perm: Permission): boolean {
-	return perm === "ChannelView" || perm === "AuditLogView";
+	return (
+		perm === "ChannelView" ||
+		perm === "AuditLogView" ||
+		perm === "AnalyticsView"
+	);
 }
 
 /**
@@ -118,6 +127,8 @@ export const ADMIN_PERMS: Permission[] = [
 	"MessageRemove",
 	"ReactionAdd",
 	"ReactionManage",
+	"RedexInspect",
+	"RedexManage",
 	"RoleApply",
 	"RoleManage",
 	"RoomCreate",
