@@ -3,7 +3,9 @@ use std::mem;
 use std::sync::Mutex;
 use std::time::Duration;
 
-use common::v1::types::redex::{Eval, EvalInputSummary, EvalLogEntry, EvalLogSource, EvalStatus};
+use common::v1::types::redex::{
+    Eval, EvalInputSummary, EvalLogEntry, EvalLogSource, EvalOutcome, EvalResult,
+};
 use common::v1::types::util::Time;
 use common::v1::types::{ChannelId, DeployId, EvalId, MessageSync, RedexId};
 use dashmap::DashMap;
@@ -26,7 +28,8 @@ pub(in crate::services::redexes) const MAX_PENDING_LOG_BYTES: usize = 512 * 1024
 
 pub(super) enum LifecycleEvent {
     BroadcastCreate(Eval),
-    Status(EvalStatus),
+    Started,
+    Finished(EvalOutcome),
     HttpResponse {
         status: u16,
         headers: HashMap<String, String>,
@@ -183,6 +186,7 @@ pub(super) struct PersistenceWorker {
     deploy_id: DeployId,
     channel_id: ChannelId,
     created_at: Time,
+    started_at: Option<Time>,
     current_input: EvalInputSummary,
     terminal_published: bool,
     stop_waiters: Vec<StopWaiter>,
@@ -214,6 +218,7 @@ impl PersistenceWorker {
             deploy_id,
             channel_id,
             created_at,
+            started_at: None,
             current_input: initial_input,
             terminal_published: false,
             stop_waiters: Vec::new(),
@@ -332,8 +337,12 @@ impl PersistenceWorker {
                 }
                 None
             }
-            LifecycleEvent::Status(status) => {
-                self.handle_status(status, stop_rx, stop_rx_closed).await
+            LifecycleEvent::Started => {
+                self.handle_started().await;
+                None
+            }
+            LifecycleEvent::Finished(outcome) => {
+                Some(self.handle_finished(outcome, stop_rx, stop_rx_closed).await)
             }
             LifecycleEvent::HttpResponse { status, headers } => {
                 if let EvalInputSummary::Http { request } = &mut self.current_input {
@@ -359,45 +368,42 @@ impl PersistenceWorker {
         }
     }
 
-    async fn handle_status(
+    async fn handle_started(&mut self) {
+        if self.terminal_published || self.started_at.is_some() {
+            return;
+        }
+        match self.store.mark_started(self.eval_id).await {
+            Ok(Some(started_at)) => {
+                self.started_at = Some(started_at);
+                self.publish_started(started_at).await;
+            }
+            Ok(None) => {}
+            Err(err) => {
+                warn!(
+                    "failed to persist started_at for eval {}: {err}",
+                    self.eval_id
+                );
+            }
+        }
+    }
+
+    async fn handle_finished(
         &mut self,
-        status: EvalStatus,
+        outcome: EvalOutcome,
         stop_rx: &mut mpsc::UnboundedReceiver<StopWaiter>,
         stop_rx_closed: &mut bool,
-    ) -> Option<Result<()>> {
-        if !status.is_terminal() {
-            if self.terminal_published {
-                return None;
-            }
-            match self.store.update_status(self.eval_id, status.clone()).await {
-                Ok(true) => {
-                    self.publish_nonterminal(status).await;
-                }
-                Ok(false) => {}
-                Err(err) => {
-                    warn!(
-                        "failed to persist non-terminal status {status:?} for eval {}: {err}",
-                        self.eval_id
-                    );
-                }
-            }
-            return None;
-        }
-
+    ) -> Result<()> {
         self.flush_logs(true).await;
 
         if self.terminal_published {
-            return Some(Ok(()));
+            return Ok(());
         }
 
-        if matches!(status, EvalStatus::Stopped) {
-            return Some(
-                self.finalize_stopped_terminal(stop_rx, stop_rx_closed)
-                    .await,
-            );
+        if matches!(outcome, EvalOutcome::Killed) {
+            return self.finalize_killed_terminal(stop_rx, stop_rx_closed).await;
         }
 
-        Some(self.persist_and_publish_terminal(status).await)
+        self.persist_and_publish_terminal(outcome).await
     }
 
     async fn handle_stream_closed(&mut self, saw_terminal: bool) -> Result<()> {
@@ -408,7 +414,7 @@ impl PersistenceWorker {
         self.handle_early_stream_close().await
     }
 
-    async fn finalize_stopped_terminal(
+    async fn finalize_killed_terminal(
         &mut self,
         stop_rx: &mut mpsc::UnboundedReceiver<StopWaiter>,
         stop_rx_closed: &mut bool,
@@ -417,17 +423,17 @@ impl PersistenceWorker {
         if !self.stop_waiters.is_empty() {
             match self
                 .store
-                .update_status(self.eval_id, EvalStatus::Stopped)
+                .finish_eval(self.eval_id, EvalOutcome::Killed)
                 .await
             {
                 Ok(true) => {
-                    let eval = self.build_or_load_terminal_eval(EvalStatus::Stopped).await;
+                    let eval = self.build_or_load_terminal_eval(EvalOutcome::Killed).await;
                     self.publish_terminal(eval).await;
                     return Ok(());
                 }
                 Ok(false) => {
                     if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
-                        && persisted.status.is_terminal()
+                        && persisted.is_terminal()
                     {
                         self.publish_terminal(persisted).await;
                         return Ok(());
@@ -435,7 +441,7 @@ impl PersistenceWorker {
                 }
                 Err(first_err) => {
                     if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
-                        && persisted.status.is_terminal()
+                        && persisted.is_terminal()
                     {
                         self.publish_terminal(persisted).await;
                         return Ok(());
@@ -456,13 +462,13 @@ impl PersistenceWorker {
             }
         }
 
-        self.persist_and_publish_terminal(EvalStatus::Stopped).await
+        self.persist_and_publish_terminal(EvalOutcome::Killed).await
     }
 
-    async fn persist_and_publish_terminal(&mut self, status: EvalStatus) -> Result<()> {
-        match persist_terminal_status(&*self.store, self.eval_id, status.clone()).await {
+    async fn persist_and_publish_terminal(&mut self, outcome: EvalOutcome) -> Result<()> {
+        match persist_terminal_outcome(&*self.store, self.eval_id, outcome).await {
             TerminalPersistOutcome::Transitioned => {
-                let updated_eval = self.build_or_load_terminal_eval(status).await;
+                let updated_eval = self.build_or_load_terminal_eval(outcome).await;
                 self.publish_terminal(updated_eval).await;
                 Ok(())
             }
@@ -472,7 +478,7 @@ impl PersistenceWorker {
             }
             TerminalPersistOutcome::AlreadyTerminal(None) => {
                 let msg = format!(
-                    "failed to confirm terminal status {status:?} for eval {} in storage",
+                    "failed to confirm terminal outcome {outcome:?} for eval {} in storage",
                     self.eval_id
                 );
                 warn!("{msg}");
@@ -481,7 +487,7 @@ impl PersistenceWorker {
             }
             TerminalPersistOutcome::Failed(err) => {
                 let msg = format!(
-                    "failed to persist terminal status {status:?} for eval {}: {err}",
+                    "failed to persist terminal outcome {outcome:?} for eval {}: {err}",
                     self.eval_id
                 );
                 warn!("{msg}");
@@ -493,17 +499,17 @@ impl PersistenceWorker {
 
     async fn handle_early_stream_close(&mut self) -> Result<()> {
         if let Ok(Some(persisted)) = self.store.get_eval(self.eval_id).await
-            && persisted.status.is_terminal()
+            && persisted.is_terminal()
         {
             self.publish_terminal(persisted).await;
             return Ok(());
         }
 
-        match persist_terminal_status(&*self.store, self.eval_id, EvalStatus::Crashed).await {
+        match persist_terminal_outcome(&*self.store, self.eval_id, EvalOutcome::Crashed).await {
             TerminalPersistOutcome::Transitioned => {
                 if !self.terminal_published {
                     self.terminal_published = true;
-                    let crashed_eval = self.build_or_load_terminal_eval(EvalStatus::Crashed).await;
+                    let crashed_eval = self.build_or_load_terminal_eval(EvalOutcome::Crashed).await;
                     publish_terminal_notifications(
                         &*self.store,
                         &self.redex_txs,
@@ -546,20 +552,23 @@ impl PersistenceWorker {
         }
     }
 
-    async fn build_or_load_terminal_eval(&self, status: EvalStatus) -> Eval {
+    async fn build_or_load_terminal_eval(&self, outcome: EvalOutcome) -> Eval {
         let fallback = Eval {
             id: self.eval_id,
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: self.created_at,
-            stopped_at: Some(Time::now_utc()),
-            status: status.clone(),
+            started_at: self.started_at,
+            result: Some(EvalResult {
+                ended_at: Time::now_utc(),
+                outcome,
+            }),
             input: self.current_input.clone(),
         };
-        load_or_build_terminal_eval(&*self.store, fallback, status).await
+        load_or_build_terminal_eval(&*self.store, fallback, outcome).await
     }
 
-    async fn publish_nonterminal(&self, status: EvalStatus) {
+    async fn publish_started(&self, started_at: Time) {
         if self.terminal_published {
             return;
         }
@@ -568,12 +577,12 @@ impl PersistenceWorker {
             redex_id: self.redex_id,
             deploy_id: self.deploy_id,
             created_at: self.created_at,
-            stopped_at: None,
-            status,
+            started_at: Some(started_at),
+            result: None,
             input: self.current_input.clone(),
         };
         self.eval_tx.send_if_modified(|state| match state {
-            EvalWatchState::Snapshot(existing) if existing.status.is_terminal() => false,
+            EvalWatchState::Snapshot(existing) if existing.is_terminal() => false,
             _ => {
                 *state = EvalWatchState::Snapshot(updated_eval.clone());
                 true
@@ -703,37 +712,39 @@ pub(super) async fn publish_terminal_notifications(
 pub(super) async fn load_or_build_terminal_eval(
     store: &dyn EvalStore,
     mut fallback: Eval,
-    status: EvalStatus,
+    outcome: EvalOutcome,
 ) -> Eval {
     if let Ok(Some(persisted)) = store.get_eval(fallback.id).await
-        && persisted.status.is_terminal()
+        && persisted.is_terminal()
     {
         return persisted;
     }
-    fallback.status = status;
-    if fallback.stopped_at.is_none() {
-        fallback.stopped_at = Some(Time::now_utc());
+    if fallback.result.is_none() {
+        fallback.result = Some(EvalResult {
+            ended_at: Time::now_utc(),
+            outcome,
+        });
     }
     fallback
 }
 
-/// persist a terminal eval status with bounded retry and storage reconciliation
+/// persist a terminal eval outcome with bounded retry and storage reconciliation
 ///
 /// keeps storage errors distinct from lost conditional updates and confirms competing terminal
 /// writes against the persisted row before reporting failure.
-pub(super) async fn persist_terminal_status(
+pub(super) async fn persist_terminal_outcome(
     store: &dyn EvalStore,
     eval_id: EvalId,
-    status: EvalStatus,
+    outcome: EvalOutcome,
 ) -> TerminalPersistOutcome {
     for attempt in 0..2 {
         if attempt > 0 {
             sleep(TERMINAL_PERSIST_RETRY_DELAY).await;
         }
-        match store.update_status(eval_id, status.clone()).await {
+        match store.finish_eval(eval_id, outcome).await {
             Ok(true) => return TerminalPersistOutcome::Transitioned,
             Ok(false) => match store.get_eval(eval_id).await {
-                Ok(Some(row)) if row.status.is_terminal() => {
+                Ok(Some(row)) if row.is_terminal() => {
                     return TerminalPersistOutcome::AlreadyTerminal(Some(row));
                 }
                 Ok(_) => return TerminalPersistOutcome::AlreadyTerminal(None),
@@ -745,7 +756,7 @@ pub(super) async fn persist_terminal_status(
             },
             Err(err) => {
                 if let Ok(Some(row)) = store.get_eval(eval_id).await
-                    && row.status.is_terminal()
+                    && row.is_terminal()
                 {
                     return TerminalPersistOutcome::AlreadyTerminal(Some(row));
                 }
@@ -760,7 +771,7 @@ pub(super) async fn persist_terminal_status(
 
 fn publish_terminal_if_pending(eval_tx: &watch::Sender<EvalWatchState>, eval: Eval) {
     eval_tx.send_if_modified(|state| match state {
-        EvalWatchState::Snapshot(existing) if existing.status.is_terminal() => false,
+        EvalWatchState::Snapshot(existing) if existing.is_terminal() => false,
         _ => {
             *state = EvalWatchState::Snapshot(eval);
             true
@@ -770,7 +781,7 @@ fn publish_terminal_if_pending(eval_tx: &watch::Sender<EvalWatchState>, eval: Ev
 
 fn publish_failure_if_pending(eval_tx: &watch::Sender<EvalWatchState>, msg: String) {
     eval_tx.send_if_modified(|state| match state {
-        EvalWatchState::Snapshot(existing) if existing.status.is_terminal() => false,
+        EvalWatchState::Snapshot(existing) if existing.is_terminal() => false,
         _ => {
             *state = EvalWatchState::Failed(msg);
             true

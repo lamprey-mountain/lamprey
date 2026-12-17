@@ -6,7 +6,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use common::v1::types::document::{DocumentContent, DocumentKind};
 use common::v1::types::redex::{
-    Deploy, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalStatus, Redex,
+    Deploy, Eval, EvalCreateManual, EvalInput, EvalInputSummary, EvalLogEntry, EvalOutcome, Redex,
     RedexFormat, RedexStatus,
 };
 use common::v1::types::util::Time;
@@ -31,7 +31,7 @@ use crate::services::documents::util::content_from_snapshot;
 
 use self::persistence::{
     BoundedLogQueue, LifecycleEvent, PersistenceWorker, TerminalPersistOutcome,
-    load_or_build_terminal_eval, persist_terminal_status, publish_terminal_notifications,
+    load_or_build_terminal_eval, persist_terminal_outcome, publish_terminal_notifications,
 };
 #[cfg(test)]
 pub(super) use self::persistence::{MAX_PENDING_LOG_BYTES, MAX_PENDING_LOG_ENTRIES};
@@ -93,7 +93,8 @@ pub(super) trait EvalStore: Send + Sync {
     ) -> Result<RedexSnapshot>;
     async fn create_eval(&self, eval: &Eval) -> Result<()>;
     async fn get_eval(&self, eval_id: EvalId) -> Result<Option<Eval>>;
-    async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool>;
+    async fn mark_started(&self, eval_id: EvalId) -> Result<Option<Time>>;
+    async fn finish_eval(&self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool>;
     async fn update_input(&self, eval_id: EvalId, input: &EvalInputSummary) -> Result<()>;
     async fn insert_logs(&self, eval_id: EvalId, entries: &[EvalLogEntry]) -> Result<()>;
     async fn broadcast_room(&self, channel_id: ChannelId, msg: MessageSync);
@@ -185,9 +186,16 @@ impl EvalStore for GlobalsEvalStore {
         rd.script_run_get(eval_id).await
     }
 
-    async fn update_status(&self, eval_id: EvalId, status: EvalStatus) -> Result<bool> {
+    async fn mark_started(&self, eval_id: EvalId) -> Result<Option<Time>> {
         let mut txn = self.0.begin().await?;
-        let updated = txn.script_run_update_status(eval_id, status).await?;
+        let started_at = txn.script_run_mark_started(eval_id).await?;
+        txn.commit().await?;
+        Ok(started_at)
+    }
+
+    async fn finish_eval(&self, eval_id: EvalId, outcome: EvalOutcome) -> Result<bool> {
+        let mut txn = self.0.begin().await?;
+        let updated = txn.script_run_finish(eval_id, outcome).await?;
         txn.commit().await?;
         Ok(updated)
     }
@@ -322,10 +330,10 @@ pub(super) async fn stop_targets(store: &dyn EvalStore, targets: Vec<StopTarget>
 
 async fn reconcile_closed_stop(store: &dyn EvalStore, eval_id: EvalId) -> Result<()> {
     match store.get_eval(eval_id).await? {
-        Some(eval) if eval.status.is_terminal() => Ok(()),
+        Some(eval) if eval.is_terminal() => Ok(()),
         Some(eval) => Err(Error::Internal(format!(
-            "eval {eval_id} persistence owner exited in non-terminal status {:?}",
-            eval.status
+            "eval {eval_id} persistence owner exited before termination (started={})",
+            eval.started_at.is_some()
         ))),
         None => Err(Error::NotFound),
     }
@@ -392,7 +400,7 @@ impl ExecutionHandle for ForwardedExecutionHandle {
         self.inner.done().await
     }
 
-    async fn terminated(&self) -> ScriptResult<EvalStatus> {
+    async fn terminated(&self) -> ScriptResult<EvalOutcome> {
         self.inner.terminated().await
     }
 
@@ -507,7 +515,7 @@ impl ServiceRedexes {
                 {
                     let current = eval_rx.borrow_and_update();
                     match &*current {
-                        EvalWatchState::Snapshot(eval) if eval.status.is_terminal() => {
+                        EvalWatchState::Snapshot(eval) if eval.is_terminal() => {
                             return Ok(eval.clone());
                         }
                         EvalWatchState::Failed(msg) => {
@@ -518,11 +526,12 @@ impl ServiceRedexes {
                 }
                 if eval_rx.changed().await.is_err() {
                     return match eval_rx.borrow().clone() {
-                        EvalWatchState::Snapshot(eval) if eval.status.is_terminal() => Ok(eval),
+                        EvalWatchState::Snapshot(eval) if eval.is_terminal() => Ok(eval),
                         EvalWatchState::Failed(msg) => Err(Error::Internal(msg)),
                         EvalWatchState::Snapshot(eval) => Err(Error::Internal(format!(
-                            "eval {} watch closed in non-terminal status {:?}",
-                            eval.id, eval.status
+                            "eval {} watch closed before termination (started={})",
+                            eval.id,
+                            eval.started_at.is_some()
                         ))),
                     };
                 }
@@ -678,8 +687,8 @@ impl ServiceRedexes {
             redex_id,
             deploy_id,
             created_at: Time::now_utc(),
-            stopped_at: None,
-            status: EvalStatus::Creating,
+            started_at: None,
+            result: None,
             input: input.clone().into(),
         };
 
@@ -704,10 +713,10 @@ impl ServiceRedexes {
                         },
                     )
                     .await;
-                match persist_terminal_status(&*self.store, eval_id, EvalStatus::Crashed).await {
+                match persist_terminal_outcome(&*self.store, eval_id, EvalOutcome::Crashed).await {
                     TerminalPersistOutcome::Transitioned => {
                         let failed_eval =
-                            load_or_build_terminal_eval(&*self.store, eval, EvalStatus::Crashed)
+                            load_or_build_terminal_eval(&*self.store, eval, EvalOutcome::Crashed)
                                 .await;
                         publish_terminal_notifications(
                             &*self.store,
@@ -813,20 +822,19 @@ impl ServiceRedexes {
                         );
                         reader_logs.push(entry);
                     }
-                    ExecutionEvent::Status(status) => {
-                        if status.is_terminal() {
-                            let terminal = match event_handle.terminated().await {
-                                Ok(ack) if ack.is_terminal() => ack,
-                                _ => status.clone(),
-                            };
-                            let _ =
-                                caller_tx.send(Arc::new(ExecutionEvent::Status(terminal.clone())));
-                            let _ = lifecycle_tx.send(LifecycleEvent::Status(terminal));
-                            saw_terminal = true;
-                            break;
-                        }
+                    ExecutionEvent::Started => {
                         let _ = caller_tx.send(Arc::clone(&event));
-                        let _ = lifecycle_tx.send(LifecycleEvent::Status(status.clone()));
+                        let _ = lifecycle_tx.send(LifecycleEvent::Started);
+                    }
+                    ExecutionEvent::Finished(outcome) => {
+                        let terminal = match event_handle.terminated().await {
+                            Ok(ack) => ack,
+                            Err(_) => *outcome,
+                        };
+                        let _ = caller_tx.send(Arc::new(ExecutionEvent::Finished(terminal)));
+                        let _ = lifecycle_tx.send(LifecycleEvent::Finished(terminal));
+                        saw_terminal = true;
+                        break;
                     }
                     ExecutionEvent::Extracted(_) => {
                         let _ = caller_tx.send(Arc::clone(&event));
@@ -850,12 +858,9 @@ impl ServiceRedexes {
                 }
             }
 
-            if !saw_terminal
-                && let Ok(terminal) = event_handle.terminated().await
-                && terminal.is_terminal()
-            {
-                let _ = caller_tx.send(Arc::new(ExecutionEvent::Status(terminal.clone())));
-                let _ = lifecycle_tx.send(LifecycleEvent::Status(terminal));
+            if !saw_terminal && let Ok(terminal) = event_handle.terminated().await {
+                let _ = caller_tx.send(Arc::new(ExecutionEvent::Finished(terminal)));
+                let _ = lifecycle_tx.send(LifecycleEvent::Finished(terminal));
                 saw_terminal = true;
             }
 

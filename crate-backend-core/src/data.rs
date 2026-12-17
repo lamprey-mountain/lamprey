@@ -2,7 +2,7 @@ use async_trait::async_trait;
 use common::v1::types::ack::AckBulkItem;
 use common::v1::types::federation::Hostname;
 use common::v1::types::redex::{
-    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalStatus, Redex, RedexFormat, RedexHandler,
+    Deploy, Eval, EvalInputSummary, EvalLogEntry, EvalOutcome, Redex, RedexFormat, RedexHandler,
     RedexMetadata, RedexStatus,
 };
 use common::v1::types::{
@@ -1148,15 +1148,11 @@ pub trait DataScript {
         script_id: RedexId,
         pagination: PaginationQuery<EvalId>,
     ) -> Result<PaginationResponse<Eval>>;
-    async fn script_run_update_status(
-        &mut self,
-        run_id: EvalId,
-        status: EvalStatus,
-    ) -> Result<bool>;
+    async fn script_run_mark_started(&mut self, run_id: EvalId) -> Result<Option<Time>>;
+    async fn script_run_finish(&mut self, run_id: EvalId, outcome: EvalOutcome) -> Result<bool>;
     async fn script_run_update_input(
         &mut self,
         run_id: EvalId,
         input: &EvalInputSummary,
     ) -> Result<()>;
-    async fn script_run_stop(&mut self, run_id: EvalId) -> Result<()>;
 }
