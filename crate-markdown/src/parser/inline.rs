@@ -25,7 +25,7 @@ impl<'a> ParseContext<'a> {
             self.tokenizer.advance();
 
             match tok.kind {
-                // parse a codeblock
+                // Code is opaque, including mentions and formatting delimiters.
                 TokenKind::Backticks(n) => {
                     self.builder
                         .start_node(NodeKind::Inline(InlineKind::Code).into());
@@ -33,24 +33,21 @@ impl<'a> ParseContext<'a> {
                         NodeKind::Text(TextKind::Syntax).into(),
                         self.tokenizer.text(tok.span),
                     );
-                    self.parse_inline(&|t| {
-                        if let TokenKind::Backticks(m) = t.kind {
-                            m == n || stop(t)
-                        } else {
-                            stop(t)
+                    let mut end = tok.span.end;
+                    while let Some(next) = self.tokenizer.peek() {
+                        if next.kind == TokenKind::Backticks(n) || next.kind == TokenKind::Newline {
+                            break;
                         }
-                    });
-                    if let Some(next_tok) = self.tokenizer.peek() {
-                        if let TokenKind::Backticks(m) = next_tok.kind {
-                            if m == n {
-                                self.tokenizer.advance();
-                                self.builder.token(
-                                    NodeKind::Text(TextKind::Syntax).into(),
-                                    self.tokenizer.text(next_tok.span),
-                                );
-                            }
-                        }
+                        end = next.span.end;
+                        self.tokenizer.advance();
                     }
+                    if end != tok.span.end {
+                        self.builder.token(
+                            NodeKind::Text(TextKind::Text).into(),
+                            self.tokenizer.text((tok.span.end, end).into()),
+                        );
+                    }
+                    self.consume(TokenKind::Backticks(n), TextKind::Syntax);
                     self.builder.finish_node();
                 }
 

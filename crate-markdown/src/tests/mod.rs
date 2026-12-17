@@ -4,6 +4,7 @@ mod basic;
 mod blocks;
 mod editing;
 mod incomplete_lists;
+mod inline_code;
 mod invalid_links;
 mod lexing;
 mod lists;

@@ -59,7 +59,7 @@ pub enum TokenKind {
     /// url pattern for autolinks
     ///
     /// only http/https is automatically linked
-    #[regex(r"https?://[^\s\]\)>]+")]
+    #[regex(r"https?://[^\s\]\)>`]+")]
     Url,
 
     #[regex("[0-9]+")]
