@@ -1,4 +1,5 @@
 use crate::parser::Parser;
+use crate::query::QueryableExt;
 
 #[test]
 fn test_ordered_list() {
@@ -56,3 +57,10 @@ fn test_task_list() {
 // - test malformed whitespace
 // - test nested lists
 // - test block formatting inside lists
+
+#[test]
+fn list_item_can_start_with_a_link() {
+    let doc = Parser::new().parse("- [label](https://example.org)");
+    assert!(doc.to_html().contains("<li>"));
+    assert_eq!(doc.tree().iter_links().count(), 1);
+}

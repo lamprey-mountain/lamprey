@@ -444,7 +444,9 @@ impl<'a> ParseContext<'a> {
                     return false;
                 }
 
-                if probe.peek_kind() == Some(TokenKind::BracketOpen) {
+                if probe.peek_kind() == Some(TokenKind::BracketOpen)
+                    && self.parse_list_prefix(ListKind::Tasks).is_ok()
+                {
                     ListKind::Tasks
                 } else {
                     ListKind::Unordered
