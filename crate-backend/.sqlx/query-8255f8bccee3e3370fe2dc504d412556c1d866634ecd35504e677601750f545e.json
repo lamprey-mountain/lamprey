@@ -137,7 +137,9 @@
                       "CallUpdate",
                       "RoomJoinForce",
                       "RedexManage",
-                      "RedexInspect"
+                      "RedexInspect",
+                      "RedexEdit",
+                      "RedexDeploy"
                     ]
                   }
                 }
@@ -231,7 +233,9 @@
                       "CallUpdate",
                       "RoomJoinForce",
                       "RedexManage",
-                      "RedexInspect"
+                      "RedexInspect",
+                      "RedexEdit",
+                      "RedexDeploy"
                     ]
                   }
                 }
@@ -390,7 +394,9 @@
                       "CallUpdate",
                       "RoomJoinForce",
                       "RedexManage",
-                      "RedexInspect"
+                      "RedexInspect",
+                      "RedexEdit",
+                      "RedexDeploy"
                     ]
                   }
                 }
@@ -474,7 +480,9 @@
                       "CallUpdate",
                       "RoomJoinForce",
                       "RedexManage",
-                      "RedexInspect"
+                      "RedexInspect",
+                      "RedexEdit",
+                      "RedexDeploy"
                     ]
                   }
                 }
