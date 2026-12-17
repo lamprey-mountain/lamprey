@@ -1,5 +1,130 @@
 @use "./util.scss" as *;
 
+.scripts-header {
+	gap: 8px;
+
+	.menu-group {
+		display: flex;
+		flex: none;
+		border: solid $sep-500 1px;
+		border-radius: 4px;
+		overflow: hidden;
+
+		& button {
+			border: none;
+			display: grid;
+			place-items: center;
+		}
+	}
+
+	.scripts-header-left {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-width: 0;
+		flex: 1 1 auto;
+	}
+
+	.scripts-breadcrumb {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+		min-width: 0;
+		flex: 0 1 auto;
+		overflow: hidden;
+
+		.scripts-breadcrumb-link {
+			color: $fg-400;
+			text-decoration: none;
+			font-weight: 500;
+			white-space: nowrap;
+			flex: none;
+			padding: 1px 4px;
+			border-radius: 2px;
+
+			&:hover,
+			&:focus-visible {
+				color: $fg-100;
+				background-color: $bg-300;
+			}
+		}
+
+		.scripts-breadcrumb-sep {
+			color: $fg-600;
+			flex: none;
+			user-select: none;
+		}
+
+		.scripts-breadcrumb-current {
+			font-size: 1em;
+			color: $fg-100;
+			font-weight: 600;
+			min-width: 0;
+			@include truncate;
+		}
+
+		.scripts-header-status {
+			flex: none;
+			width: 7px;
+			height: 7px;
+			border-radius: 50%;
+			background-color: $fg-500;
+
+			&[data-status="Valid"] {
+				background-color: $color-green;
+			}
+
+			&[data-status="Invalid"] {
+				background-color: $color-red;
+			}
+
+			&[data-status="Processing"] {
+				background-color: $color-yellow;
+			}
+		}
+	}
+
+	.scripts-header-center {
+		display: flex;
+		align-items: center;
+		justify-content: center;
+		flex: none;
+	}
+
+	.scripts-layout-presets {
+		display: inline-flex;
+		align-items: center;
+		border: 1px solid $sep-400;
+		border-radius: 2px;
+		overflow: hidden;
+		background-color: $bg-150;
+
+		.preset-btn {
+			padding: 2px 9px;
+			height: 24px;
+			font-size: 0.78rem;
+			color: $fg-400;
+			cursor: pointer;
+			white-space: nowrap;
+
+			& + .preset-btn {
+				border-left: 1px solid $sep-400;
+			}
+
+			&:hover {
+				background-color: $bg-300;
+				color: $fg-100;
+			}
+
+			&.active {
+				background-color: $bg-300;
+				color: $fg-100;
+				box-shadow: inset 0 -2px 0 $link-500;
+			}
+		}
+	}
+}
+
 .script-list {
 	flex: 1;
 	width: 100%;

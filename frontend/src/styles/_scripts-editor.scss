@@ -800,8 +800,9 @@
 	flex-direction: column;
 	gap: 12px;
 	padding: 16px;
-	background-color: $bg-200;
-	border: 1px solid $sep-500;
+	background-color: $bg-150;
+	border: 1px solid $sep-400;
+	box-shadow: 2px 2px 8px $bg-100;
 	border-radius: 4px;
 
 	.modal-header,
@@ -840,7 +841,7 @@
 			}
 
 			.conflict-name {
-				font-family: monospace;
+				font-family: var(--font-mono, monospace);
 				color: $fg-200;
 			}
 		}
@@ -864,7 +865,7 @@
 				color: $fg-200;
 				border: 1px solid $sep-500;
 				border-radius: 2px;
-				font-family: monospace;
+				font-family: var(--font-mono, monospace);
 				font-size: 0.82rem;
 			}
 		}
