@@ -1,0 +1,30 @@
+@use "./util.scss" as *;
+
+// Keep the drag active when the pointer leaves the pane or crosses an iframe.
+body:has(.pane-resize-handle.dragging) {
+	user-select: none;
+
+	iframe {
+		pointer-events: none;
+	}
+}
+
+.pane-resize-handle {
+	touch-action: none;
+}
+
+.pane-container {
+	& > .pane-item.pane-item {
+		flex: 1 1 0%;
+	}
+
+	.pane-item {
+		&.leaf {
+			position: relative;
+		}
+
+		&.ratio:not(.sized) {
+			flex: var(--ratio-weight) 1 0%;
+		}
+	}
+}

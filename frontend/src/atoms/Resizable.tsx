@@ -71,42 +71,62 @@ export const Resizable = (props: ResizableProps) => {
 
 export const PaneResizeHandle = (props: {
 	isHorizontal: boolean;
+	minSize: number;
+	resizeTarget?: "prev" | "next";
 	onResize: (size: number) => void;
 }) => {
-	const handleMouseDown = (e: MouseEvent) => {
+	const [drag, setDrag] = createSignal<{
+		pointerId: number;
+		resize: (event: PointerEvent) => void;
+	}>();
+
+	const handlePointerDown = (
+		e: PointerEvent & { currentTarget: HTMLDivElement },
+	) => {
+		if (e.button !== 0 || drag()) return;
+		const handle = e.currentTarget;
+		const prev = handle.previousElementSibling;
+		const next = handle.nextElementSibling;
+		if (!(prev instanceof HTMLElement && next instanceof HTMLElement)) return;
+		const { isHorizontal, minSize, resizeTarget } = props;
+		const dimension = isHorizontal ? "offsetWidth" : "offsetHeight";
+		const coordinate = isHorizontal ? "clientX" : "clientY";
+		const start = e[coordinate];
+		const prevStart = prev[dimension];
+		const nextStart = next[dimension];
+		const maxSize = prevStart + nextStart - minSize;
+		if (maxSize <= minSize) return;
 		e.preventDefault();
-		document.body.classList.add("resizing");
-
-		const startX = e.clientX;
-		const startY = e.clientY;
-		const prevSibling = (e.currentTarget as HTMLElement)
-			.previousElementSibling as HTMLElement;
-		const startSize = props.isHorizontal
-			? prevSibling.offsetWidth
-			: prevSibling.offsetHeight;
-
-		const handleMouseMove = (ev: MouseEvent) => {
-			const dx = ev.clientX - startX;
-			const dy = ev.clientY - startY;
-			let newSize = startSize + (props.isHorizontal ? dx : dy);
-			if (newSize < 100) newSize = 100;
-			props.onResize(newSize);
-		};
-
-		const handleMouseUp = () => {
-			window.removeEventListener("mousemove", handleMouseMove);
-			window.removeEventListener("mouseup", handleMouseUp);
-			document.body.classList.remove("resizing");
-		};
-
-		window.addEventListener("mousemove", handleMouseMove);
-		window.addEventListener("mouseup", handleMouseUp);
+		handle.setPointerCapture(e.pointerId);
+		setDrag({
+			pointerId: e.pointerId,
+			resize(ev) {
+				const delta = ev[coordinate] - start;
+				const size =
+					resizeTarget === "next" ? nextStart - delta : prevStart + delta;
+				props.onResize(Math.max(minSize, Math.min(maxSize, size)));
+			},
+		});
 	};
 
 	return (
 		<div
-			class={`pane-resize-handle ${props.isHorizontal ? "horizontal" : "vertical"}`}
-			onMouseDown={handleMouseDown}
+			class="pane-resize-handle"
+			classList={{
+				horizontal: props.isHorizontal,
+				vertical: !props.isHorizontal,
+				dragging: !!drag(),
+			}}
+			role="separator"
+			aria-orientation={props.isHorizontal ? "vertical" : "horizontal"}
+			onPointerDown={handlePointerDown}
+			onPointerMove={(e) => {
+				const active = drag();
+				if (active?.pointerId === e.pointerId) active.resize(e);
+			}}
+			onLostPointerCapture={(e) => {
+				if (drag()?.pointerId === e.pointerId) setDrag(undefined);
+			}}
 		/>
 	);
 };

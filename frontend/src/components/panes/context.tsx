@@ -1,22 +1,47 @@
 import {
+	type Accessor,
+	batch,
 	createContext,
+	createMemo,
 	createSignal,
 	For,
 	type JSX,
 	Match,
-	type ParentProps,
+	onCleanup,
+	onMount,
 	Show,
 	Switch,
 	useContext,
 } from "solid-js";
-import { Dropdown } from "@/atoms/Dropdown";
+import { createStore, reconcile, unwrap } from "solid-js/store";
+import { createDropdown } from "@/atoms/Dropdown";
+import { Icon } from "@/atoms/Icon";
 import { PaneResizeHandle } from "@/atoms/Resizable";
+import { createTooltip } from "@/atoms/Tooltip";
+import { createKeybinds } from "@/lib/keybinds";
+import { icX } from "@/utils/icons";
+import {
+	addChildToParent,
+	clampRatio,
+	collectRatios,
+	collectSizes,
+	countLeaves,
+	findNode,
+	findParentSplit,
+	isSplitNode,
+	minPaneSize,
+	normalizeTree,
+	removePane,
+	type SplitPaneNode,
+	snapshotNodeMetrics,
+} from "./tree";
 
 export type PanePlacement = "top" | "bottom" | "left" | "right";
 
 export type PaneNode<P> = {
 	id: number;
 	size?: number;
+	ratio?: number;
 } & (
 	| { type: "split_horizontal"; children: PaneNode<P>[] }
 	| { type: "split_vertical"; children: PaneNode<P>[] }
@@ -26,6 +51,8 @@ export type PaneNode<P> = {
 export type PaneCreate<P> = {
 	id?: number;
 	parentId?: number;
+	size?: number;
+	ratio?: number;
 } & (
 	| { type: "split_horizontal" }
 	| { type: "split_vertical" }
@@ -34,9 +61,19 @@ export type PaneCreate<P> = {
 
 export type PaneDirection = "horizontal" | "vertical";
 
-// TODO: add doc comments
+export type PaneSplitOptions = {
+	ratio?: number;
+	size?: number;
+};
+
+export type PaneTypeMeta = {
+	label: string;
+	icon?: string;
+};
+
 export type PanesState<P> = {
 	root: PaneNode<P> | undefined;
+	maximizedPaneId: Accessor<number | null>;
 
 	create(create: PaneCreate<P>): void;
 	close(id: number): void;
@@ -44,67 +81,26 @@ export type PanesState<P> = {
 	find(predicate: (node: PaneNode<P>) => boolean): PaneNode<P> | undefined;
 	update(
 		id: number,
-		update: Partial<Omit<PaneNode<P>, "id" | "children">>,
+		update: { type?: PaneNode<P>["type"]; size?: number; data?: P },
 	): void;
 	split(
 		targetId: number,
 		newPane: PaneCreate<P>,
 		direction: PaneDirection,
+		options?: PaneSplitOptions,
 	): void;
-	// TODO: rewrite split(targetId: number, newPane: PaneCreate<P>, placement: PanePlacement): void;
-	// TODO: add move(targetId: number, parentId: number, placement: PanePlacement): void;
-
+	toggleMaximize(id: number): void;
+	restoreMaximize(): void;
 	/** close all panes */
 	closeAll(): void;
 };
 
-export type TemplateProps<
-	P,
-	T extends P extends { type: string } ? P["type"] : never,
-> = {
+export type TemplateProps<P, T extends string> = {
 	type: T;
 	children: (pane: PaneNode<P> & { data: P }) => JSX.Element;
 };
 
 export const PanesContext = createContext<PanesState<any>>();
-
-const addChildToParent = <P,>(
-	root: PaneNode<P>,
-	parentId: number,
-	child: PaneNode<P>,
-): PaneNode<P> => {
-	if (root.id === parentId) {
-		if (root.type === "split_horizontal" || root.type === "split_vertical") {
-			return {
-				...root,
-				children: [...root.children, child],
-			};
-		}
-	}
-	if (root.type === "split_horizontal" || root.type === "split_vertical") {
-		return {
-			...root,
-			children: root.children.map((c) => addChildToParent(c, parentId, child)),
-		};
-	}
-	return root;
-};
-
-const removePane = <P,>(
-	root: PaneNode<P>,
-	paneId: number,
-): PaneNode<P> | null => {
-	if (root.id === paneId) return null;
-	if (root.type === "split_horizontal" || root.type === "split_vertical") {
-		const newChildren = root.children
-			.map((c) => removePane(c, paneId))
-			.filter((c): c is PaneNode<P> => c !== null);
-		if (newChildren.length === 0) return null;
-		if (newChildren.length === 1) return newChildren[0];
-		return { ...root, children: newChildren };
-	}
-	return root;
-};
 
 export type PaneTemplateProps<P> = {
 	pane: PaneNode<P> & { data: P };
@@ -113,20 +109,57 @@ export type PaneTemplateProps<P> = {
 
 export type PanesProps<P> = {
 	types: Record<string, (props: PaneTemplateProps<P>) => JSX.Element>;
+	meta?: Record<string, PaneTypeMeta>;
 };
 
+const defaultLabel = (key: string) =>
+	key.replace("script_", "").replace(/_/g, " ");
+
 export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
-	const [root, setRoot] = createSignal<PaneNode<P> | undefined>();
+	const [treeState, setTreeState] = createStore<{
+		root: PaneNode<P> | undefined;
+	}>({ root: undefined });
+	const root = () => treeState.root;
+	const setRootTree = (next: PaneNode<P> | undefined) => {
+		if (next === undefined) {
+			setTreeState("root", undefined);
+		} else {
+			setTreeState("root", reconcile(next, { key: "id" }));
+		}
+	};
+	const [paneSizes, setPaneSizes] = createStore<
+		Record<number, number | undefined>
+	>({});
+	const [paneRatios, setPaneRatios] = createStore<
+		Record<number, number | undefined>
+	>({});
+	const [maximizedPaneId, setMaximizedPaneId] = createSignal<number | null>(
+		null,
+	);
+	const [activePaneId, setActivePaneId] = createSignal<number | null>(null);
+	let containerRef: HTMLDivElement | undefined;
 	let nextPaneId = 1;
+
+	const getNodeSize = (node: PaneNode<P>): number | undefined =>
+		paneSizes[node.id];
+
+	const getNodeRatio = (node: PaneNode<P>): number | undefined =>
+		paneRatios[node.id];
+
+	const commitRoot = (next: PaneNode<P> | undefined) => {
+		const normalized = normalizeTree(next, true);
+		batch(() => {
+			setRootTree(normalized);
+			setPaneSizes(reconcile(collectSizes(normalized)));
+			setPaneRatios(reconcile(collectRatios(normalized)));
+		});
+	};
 
 	const assignPaneId = (): number => {
 		const id = nextPaneId++;
 		const isUsed = (node: PaneNode<P>): boolean => {
 			if (node.id === id) return true;
-			if (node.type === "split_horizontal" || node.type === "split_vertical") {
-				return node.children.some(isUsed);
-			}
-			return false;
+			return isSplitNode(node) && node.children.some(isUsed);
 		};
 
 		const r = root();
@@ -144,209 +177,372 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		templates.set(type, template);
 	}
 
+	const getMeta = (type: string): PaneTypeMeta =>
+		props.meta?.[type] ?? { label: defaultLabel(type) };
+
+	const leafCount = createMemo(() => countLeaves(root()));
+
 	const data: PanesState<P> = {
 		get root() {
 			return root();
 		},
 
-		create(create) {
-			const paneId = create.id ?? assignPaneId();
+		maximizedPaneId,
+
+		create(create: PaneCreate<P>) {
+			const id = create.id ?? assignPaneId();
 			const pane: PaneNode<P> = {
-				id: paneId,
+				id,
 				...create,
-				...(create.type === "split_horizontal" ||
-				create.type === "split_vertical"
-					? { children: [] }
-					: {}),
+				...(isSplitNode(create) ? { children: [] } : {}),
 			} as PaneNode<P>;
-			setRoot((prev) => {
-				if (!prev) return pane;
-				if (create.parentId === undefined) return pane;
-				return addChildToParent(prev, create.parentId, pane);
-			});
-		},
 
-		close(id) {
-			setRoot((prev) => {
-				if (!prev) return undefined;
-				const result = removePane(prev, id);
-				return result ?? undefined;
-			});
-		},
-
-		resize(id, size) {
-			setRoot((prev) => {
-				if (!prev) return undefined;
-				const resize = (node: PaneNode<P>): PaneNode<P> => {
-					if (node.id === id) {
-						return { ...node, size };
+			batch(() => {
+				if (create.size !== undefined) setPaneSizes(id, create.size);
+				if (create.size === undefined && create.ratio !== undefined) {
+					setPaneRatios(id, create.ratio);
+				}
+				if (create.parentId !== undefined) {
+					const prev = unwrap(treeState.root);
+					if (prev) {
+						setRootTree(addChildToParent(prev, create.parentId, pane));
 					}
-					if (
-						node.type === "split_horizontal" ||
-						node.type === "split_vertical"
-					) {
-						return {
-							...node,
-							children: node.children.map(resize),
-						};
-					}
-					return node;
-				};
-				return resize(prev);
+				} else {
+					setRootTree(pane);
+				}
 			});
 		},
 
-		find(predicate) {
-			const find = (node: PaneNode<P>): PaneNode<P> | undefined => {
-				if (predicate(node)) return node;
+		close(id: number) {
+			if (maximizedPaneId() === id) {
+				setMaximizedPaneId(null);
+			}
+			const prev = unwrap(treeState.root);
+			if (prev) {
+				const withMetrics = snapshotNodeMetrics(
+					prev,
+					getNodeSize,
+					getNodeRatio,
+				);
+				const next = removePane(withMetrics, id, getNodeRatio);
+				commitRoot(next ?? undefined);
+			}
+			if (countLeaves(root()) <= 1) {
+				setMaximizedPaneId(null);
+			}
+		},
+
+		resize(id: number, size: number) {
+			// Update only the reactive size store so root() stays referentially stable
+			// and existing pane DOM nodes (including iframes & editors) never remount!
+			const prev = root();
+			if (!prev) return;
+			const parent = findParentSplit(prev, id);
+			batch(() => {
+				setPaneSizes(id, size);
+				setPaneRatios(id, undefined);
 				if (
-					node.type === "split_horizontal" ||
-					node.type === "split_vertical"
+					parent &&
+					parent.children.length === 2 &&
+					parent.children.every(
+						(c) => c.id === id || paneSizes[c.id] !== undefined,
+					)
 				) {
-					for (const child of node.children) {
-						const found = find(child);
-						if (found) return found;
+					const other = parent.children.find((c) => c.id !== id);
+					if (other) {
+						setPaneSizes(other.id, undefined);
 					}
 				}
-				return undefined;
+			});
+		},
+
+		find(predicate: (node: PaneNode<P>) => boolean): PaneNode<P> | undefined {
+			return findNode(root(), predicate);
+		},
+
+		update(
+			id: number,
+			update: { type?: PaneNode<P>["type"]; size?: number; data?: P },
+		) {
+			const prev = unwrap(treeState.root);
+			if (!prev) return;
+			const doUpdate = (node: PaneNode<P>): PaneNode<P> => {
+				if (node.id === id) {
+					return { ...node, ...update } as PaneNode<P>;
+				}
+				if (!isSplitNode(node)) return node;
+				let changed = false;
+				const children = node.children.map((c) => {
+					const updated = doUpdate(c);
+					if (updated !== c) changed = true;
+					return updated;
+				});
+				return changed ? { ...node, children } : node;
 			};
-			const r = root();
-			return r ? find(r) : undefined;
+			setRootTree(doUpdate(prev));
 		},
 
-		update(id, update) {
-			setRoot((prev) => {
-				if (!prev) return prev;
-				const updateNode = (node: PaneNode<P>): PaneNode<P> => {
-					if (node.id === id) {
-						return { ...node, ...update } as PaneNode<P>;
-					}
-					if (
-						node.type === "split_horizontal" ||
-						node.type === "split_vertical"
-					) {
-						return { ...node, children: node.children.map(updateNode) };
-					}
-					return node;
-				};
-				return updateNode(prev);
+		split(
+			targetId: number,
+			newPane: PaneCreate<P>,
+			direction: PaneDirection,
+			options?: PaneSplitOptions,
+		) {
+			splitWithIds(
+				targetId,
+				newPane,
+				direction,
+				options,
+				newPane.id ?? assignPaneId(),
+				assignPaneId(),
+			);
+		},
+
+		toggleMaximize(id: number) {
+			setMaximizedPaneId((prev) => {
+				if (prev === id) return null;
+				return leafCount() > 1 ? id : null;
 			});
 		},
 
-		split(targetId, newPane, direction) {
-			const paneId = newPane.id ?? assignPaneId();
-			const pane: PaneNode<P> = {
-				id: paneId,
-				...newPane,
-				...(newPane.type === "split_horizontal" ||
-				newPane.type === "split_vertical"
-					? { children: [] }
-					: {}),
-			} as PaneNode<P>;
-			const splitId = assignPaneId();
-
-			setRoot((prev) => {
-				if (!prev) return prev;
-				const split = (node: PaneNode<P>): PaneNode<P> => {
-					if (node.id === targetId) {
-						return {
-							id: splitId,
-							type:
-								direction === "horizontal"
-									? "split_horizontal"
-									: "split_vertical",
-							children: [node, pane],
-						} as PaneNode<P>;
-					}
-					if (
-						node.type === "split_horizontal" ||
-						node.type === "split_vertical"
-					) {
-						return { ...node, children: node.children.map(split) };
-					}
-					return node;
-				};
-				return split(prev);
-			});
+		restoreMaximize() {
+			setMaximizedPaneId(null);
 		},
 
 		closeAll() {
-			setRoot(undefined);
+			setMaximizedPaneId(null);
+			commitRoot(undefined);
 		},
 	};
 
-	const NodeView = (props: { node: PaneNode<P> }): JSX.Element => {
+	const splitWithIds = (
+		targetId: number,
+		newPane: PaneCreate<P>,
+		direction: PaneDirection,
+		options: PaneSplitOptions | undefined,
+		id: number,
+		splitId: number,
+	) => {
+		const pane: PaneNode<P> = {
+			id,
+			...newPane,
+			...(isSplitNode(newPane) ? { children: [] } : {}),
+		} as PaneNode<P>;
+		const clampedRatio =
+			options?.ratio !== undefined ? clampRatio(options.ratio) : undefined;
+		const explicitSize = clampedRatio === undefined ? options?.size : undefined;
+
+		setMaximizedPaneId(null);
+		const rawPrev = unwrap(treeState.root);
+		if (!rawPrev) return;
+		const prev = snapshotNodeMetrics(rawPrev, getNodeSize, getNodeRatio);
+		const doSplit = (node: PaneNode<P>): PaneNode<P> => {
+			if (node.id === targetId) {
+				const parentRatio = getNodeRatio(node);
+				const { size: parentSize, ratio: _r, ...restNode } = node;
+				const firstChild: PaneNode<P> = {
+					...restNode,
+					...(clampedRatio !== undefined
+						? { ratio: clampedRatio }
+						: explicitSize !== undefined
+							? { size: explicitSize }
+							: {}),
+				} as PaneNode<P>;
+				const secondChild: PaneNode<P> = {
+					...pane,
+					...(clampedRatio !== undefined ? { ratio: 1 - clampedRatio } : {}),
+				} as PaneNode<P>;
+				return {
+					id: splitId,
+					...(parentSize !== undefined ? { size: parentSize } : {}),
+					...(parentRatio !== undefined ? { ratio: parentRatio } : {}),
+					type:
+						direction === "horizontal" ? "split_horizontal" : "split_vertical",
+					children: [firstChild, secondChild],
+				} as PaneNode<P>;
+			}
+			if (!isSplitNode(node)) return node;
+			let changed = false;
+			const children = node.children.map((c) => {
+				const updated = doSplit(c);
+				if (updated !== c) changed = true;
+				return updated;
+			});
+			if (!changed) return node;
+			const ratio = getNodeRatio(node);
+			return {
+				...node,
+				...(ratio !== undefined ? { ratio } : {}),
+				children,
+			};
+		};
+		commitRoot(doSplit(prev));
+	};
+
+	const NodeView = (nodeProps: { node: PaneNode<P> }): JSX.Element => {
 		const paneType = () => {
-			if (props.node.type === "leaf") return props.node.data.type;
-			return props.node.type;
+			if (nodeProps.node.type === "leaf") return nodeProps.node.data.type;
+			return nodeProps.node.type;
+		};
+
+		const isLeaf = () => nodeProps.node.type === "leaf";
+		const isMaximized = () =>
+			isLeaf() && maximizedPaneId() === nodeProps.node.id;
+		const effectiveSize = () => getNodeSize(nodeProps.node);
+		const effectiveRatio = () => getNodeRatio(nodeProps.node);
+		const ratioWeight = () => {
+			const r = effectiveRatio();
+			return r !== undefined ? (r * 100).toFixed(3) : undefined;
 		};
 
 		return (
 			<div
 				class="pane-item"
-				classList={{ sized: props.node.size !== undefined }}
+				classList={{
+					sized: effectiveSize() !== undefined,
+					ratio:
+						effectiveSize() === undefined && effectiveRatio() !== undefined,
+					leaf: isLeaf(),
+					maximized: isMaximized(),
+				}}
+				data-pane-id={nodeProps.node.id}
+				data-pane-leaf={isLeaf() ? "true" : undefined}
 				data-pane-type={paneType()}
 				style={{
-					"--size": props.node.size ? `${props.node.size}px` : undefined,
+					"--size":
+						effectiveSize() !== undefined ? `${effectiveSize()}px` : undefined,
+					"--ratio-weight": ratioWeight(),
+				}}
+				onMouseEnter={() => {
+					if (isLeaf()) setActivePaneId(nodeProps.node.id);
+				}}
+				onFocusIn={() => {
+					if (isLeaf()) setActivePaneId(nodeProps.node.id);
 				}}
 			>
 				<Switch>
-					<Match
-						when={
-							props.node.type === "split_horizontal" ||
-							props.node.type === "split_vertical"
-						}
-					>
-						<For each={props.node.children}>
-							{(child, index) => (
-								<>
-									<Show when={index() > 0}>
-										<PaneResizeHandle
-											isHorizontal={props.node.type === "split_horizontal"}
-											onResize={(sz) => {
-												data.resize(props.node.children[index() - 1].id, sz);
-											}}
-										/>
-									</Show>
-									<NodeView node={child} />
-								</>
-							)}
+					<Match when={isSplitNode(nodeProps.node)}>
+						<For each={(nodeProps.node as SplitPaneNode<P>).children}>
+							{(child, index) => {
+								const splitNode = () => nodeProps.node as SplitPaneNode<P>;
+								const axis = () =>
+									splitNode().type === "split_horizontal"
+										? "horizontal"
+										: "vertical";
+								const prevChild = () => splitNode().children[index() - 1];
+								const resizeNext = () => {
+									const prev = prevChild();
+									return (
+										(prev ? getNodeSize(prev) : undefined) === undefined &&
+										getNodeSize(child) !== undefined
+									);
+								};
+
+								return (
+									<>
+										<Show when={index() > 0}>
+											<PaneResizeHandle
+												minSize={minPaneSize(axis())}
+												isHorizontal={axis() === "horizontal"}
+												resizeTarget={resizeNext() ? "next" : "prev"}
+												onResize={(sz) => {
+													const target = resizeNext() ? child : prevChild();
+													if (target) data.resize(target.id, sz);
+												}}
+											/>
+										</Show>
+										<NodeView node={child} />
+									</>
+								);
+							}}
 						</For>
 					</Match>
 					<Match when={templates.get(paneType())}>
 						{(template) => {
-							const pane = props.node as PaneNode<P> & { data: P };
+							const pane = nodeProps.node as PaneNode<P> & { data: P };
 							const [headerExtra, setHeaderExtra] =
 								createSignal<JSX.Element>(null);
+							const meta = () => getMeta(paneType());
+							const [pickerEl, setPickerEl] = createSignal<HTMLDivElement>();
+							const picker = createDropdown<string>({
+								anchorEl: pickerEl,
+								fitContent: true,
+								required: true,
+								enableWheel: false,
+								get selected() {
+									return paneType();
+								},
+								options: () =>
+									[...templates.keys()].map((key) => {
+										const m = getMeta(key);
+										return {
+											item: key,
+											label: m.label,
+											view: (
+												<span class="pane-dropdown-option">
+													<Show when={m.icon}>
+														{(src) => (
+															<Icon src={src()} alt="" color="currentColor" />
+														)}
+													</Show>
+													<span>{m.label}</span>
+												</span>
+											),
+										};
+									}),
+								onSelect(item) {
+									if (item)
+										data.update(pane.id, {
+											data: { ...pane.data, type: item },
+										});
+								},
+							});
+							const closeTooltip = createTooltip({
+								tip: () => "Close pane",
+							});
+
 							return (
 								<>
 									<header class="pane-header">
-										<div class="dim">#{pane.id}</div>
-										<Dropdown
-											options={[...templates.keys()].map((i) => ({
-												item: i,
-												label: i.replace("script_", "").replace("_", " "),
-											}))}
-											selected={paneType()}
-											required
-											enableWheel={false}
-											onSelect={(item) => {
-												data.update(pane.id, {
-													data: { ...pane.data, type: item },
-												});
-											}}
-										/>
-										<div class="pane-header-extra">{headerExtra()}</div>
-										<button
-											type="button"
-											class="close"
-											onClick={[data.close, pane.id]}
+										<div
+											ref={setPickerEl}
+											class="pane-type-picker"
+											data-focus-ring-target
 										>
-											&times;
-										</button>
+											<Show when={meta().icon}>
+												{(src) => (
+													<button
+														type="button"
+														class="pane-type-trigger"
+														aria-label="Change pane type"
+														onMouseDown={(e) => e.preventDefault()}
+														onClick={picker.toggle}
+													>
+														<Icon
+															class="pane-type-icon"
+															src={src()}
+															alt=""
+															color="currentColor"
+														/>
+													</button>
+												)}
+											</Show>
+											<picker.View />
+										</div>
+										<div class="pane-header-extra">{headerExtra()}</div>
+										<div class="pane-header-actions">
+											<button
+												type="button"
+												class="pane-header-btn close"
+												aria-label="Close pane"
+												ref={closeTooltip.content}
+												onClick={[data.close, pane.id]}
+											>
+												<Icon src={icX} alt="" color="currentColor" />
+											</button>
+										</div>
 									</header>
 									<div class="pane-content">
-										{/* TODO: better reactivity for this? */}
 										{template()({ pane, setHeaderExtra })}
 									</div>
 								</>
@@ -359,20 +555,71 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 		);
 	};
 
-	const RootView = (props: { placeholder?: JSX.Element }) => {
+	const RootView = (rootProps: { placeholder?: JSX.Element }) => {
+		let pointerInside = false;
+
+		onMount(() => {
+			const keybinds = createKeybinds({
+				"Ctrl-Space": (e) => {
+					const currentMax = maximizedPaneId();
+					if (currentMax !== null) {
+						e.preventDefault();
+						data.restoreMaximize();
+						return;
+					}
+
+					const target = activePaneId();
+					if (target !== null && leafCount() > 1) {
+						e.preventDefault();
+						data.toggleMaximize(target);
+					}
+				},
+			});
+			const onKeyDown = (e: KeyboardEvent) => {
+				if (e.metaKey) return;
+				const focusInside = Boolean(
+					containerRef &&
+						document.activeElement &&
+						containerRef.contains(document.activeElement),
+				);
+				if (!pointerInside && !focusInside) return;
+				if (
+					maximizedPaneId() === null &&
+					(activePaneId() === null || leafCount() <= 1)
+				) {
+					return;
+				}
+				keybinds(e);
+			};
+			window.addEventListener("keydown", onKeyDown, { capture: true });
+			onCleanup(() =>
+				window.removeEventListener("keydown", onKeyDown, { capture: true }),
+			);
+		});
+
 		return (
 			<PanesContext.Provider value={data}>
-				<div class="pane-container">
-					<Show when={root()} fallback={props.placeholder}>
-						{(root) => <NodeView node={root()} />}
+				<div
+					ref={containerRef}
+					class="pane-container"
+					classList={{ "has-maximized": maximizedPaneId() !== null }}
+					onMouseEnter={() => {
+						pointerInside = true;
+					}}
+					onMouseLeave={() => {
+						pointerInside = false;
+					}}
+				>
+					<Show when={root()} fallback={rootProps.placeholder}>
+						{(r) => <NodeView node={r()} />}
 					</Show>
 				</div>
 			</PanesContext.Provider>
 		);
 	};
 
-	const Template = (props: TemplateProps<P, P["type"]>) => {
-		templates.set(props.type, props.children as any);
+	const Template = (templateProps: TemplateProps<P, P["type"] & string>) => {
+		templates.set(templateProps.type, templateProps.children as any);
 		return null;
 	};
 
