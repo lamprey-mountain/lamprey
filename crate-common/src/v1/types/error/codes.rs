@@ -799,9 +799,9 @@ pub enum ErrorCode {
     #[error("cannot manage remote user")]
     CannotManageRemoteUser,
 
-    /// script error
-    #[error("script error")]
-    ScriptError,
+    /// redex error
+    #[error("redex error")]
+    RedexError,
 
     /// this room type doesnt have channels
     #[error("room_type_no_channels")]

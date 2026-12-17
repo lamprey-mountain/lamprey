@@ -515,7 +515,7 @@ impl ServiceRedexes {
             Err(_) => {
                 let _ = self.stop_eval(redex_id, eval_id).await;
                 Err(Error::ApiError(ApiError::with_message(
-                    ErrorCode::ScriptError,
+                    ErrorCode::RedexError,
                     "redex trigger timed out".to_string(),
                 )))
             }

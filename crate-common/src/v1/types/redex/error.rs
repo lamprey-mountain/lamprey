@@ -10,8 +10,8 @@ use crate::{
 /// an error that occured while running a redex
 #[record]
 pub struct RedexError {
-    /// the id of the run where this error occured
-    pub run_id: EvalId,
+    /// the id of the eval where this error occured
+    pub eval_id: EvalId,
 
     /// where this error occured
     pub location: RedexErrorLocation,
@@ -67,7 +67,7 @@ pub struct RedexErrorLocation {
 
 impl std::fmt::Display for RedexError {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(f, "RedexError({}) in {}", self.message, self.run_id)
+        write!(f, "RedexError({}) in {}", self.message, self.eval_id)
     }
 }
 
