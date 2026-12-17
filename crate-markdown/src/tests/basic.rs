@@ -73,3 +73,20 @@ fn source_length_does_not_wrap_at_64_kib() {
         assert_eq!(doc.to_markdown().len(), n);
     }
 }
+
+#[test]
+fn autolink_has_visible_text() {
+    let doc = Parser::new().parse("https://example.com");
+    assert!(doc.to_html().contains(">https://example.com</a>"));
+    assert_eq!(doc.to_plain(), "https://example.com");
+}
+
+#[test]
+fn autolink_escapes_visible_text() {
+    let doc = Parser::new().parse("<https://example.com/?a=1&b=2>");
+    assert!(
+        doc.to_html()
+            .contains(">https://example.com/?a=1&amp;b=2</a>")
+    );
+    assert_eq!(doc.to_plain(), "https://example.com/?a=1&b=2");
+}

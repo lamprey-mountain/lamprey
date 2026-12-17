@@ -198,14 +198,19 @@ impl Inner<'_> {
                 write!(self.writer, "</em>")?;
             }
             Inline::Link(link) => {
+                let href = link.href();
                 write!(
                     self.writer,
                     // TODO: configurable rel
                     "<a rel=\"noopener noreferrer nofollow ugc\" href=\"{}\">",
-                    link.href().sanitized()
+                    href.sanitized()
                 )?;
-                for child in link.children() {
-                    self.render_inline(child)?;
+                if link.is_automatic() {
+                    write!(self.writer, "{}", href.sanitized())?;
+                } else {
+                    for child in link.children() {
+                        self.render_inline(child)?;
+                    }
                 }
                 write!(self.writer, "</a>")?;
             }

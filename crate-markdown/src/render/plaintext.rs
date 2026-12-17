@@ -105,6 +105,7 @@ impl PlaintextRenderer {
             Inline::Emphasis(emphasis) => {
                 emphasis.children().map(|i| self.render_inline(i)).collect()
             }
+            Inline::Link(link) if link.is_automatic() => link.href(),
             Inline::Link(link) => {
                 let text: String = link.children().map(|i| self.render_inline(i)).collect();
                 format!("{} ({})", text, link.href())
