@@ -1,7 +1,24 @@
 @use "./util.scss" as *;
 
 .script-list {
+	flex: 1;
+	width: 100%;
+	height: 100%;
+	min-width: 0;
+	overflow-y: auto;
+	container-type: inline-size;
+
+	.redex-index {
+		padding: 10px 12px;
+	}
+
 	.redex-filters {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 6px;
+		margin-bottom: 8px;
+
 		.redex-search-container {
 			min-width: 200px;
 			flex: 1;
@@ -66,6 +83,215 @@
 					color: $fg-100;
 				}
 			}
+		}
+
+		.button.primary {
+			display: flex;
+			align-items: center;
+			gap: 4px;
+			padding: 5px 8px;
+			white-space: nowrap;
+		}
+	}
+
+	li + li {
+		border-top: 1px solid $sep-400;
+	}
+
+	.redex-row {
+		position: relative;
+		isolation: isolate;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 4px 10px;
+		padding: 5px 8px;
+
+		&:hover,
+		&:focus-within {
+			background: $bg-300;
+		}
+	}
+
+	.redex-info {
+		display: flex;
+		align-items: baseline;
+		gap: 8px;
+		min-width: 0;
+		flex: 1 1 200px;
+	}
+
+	.redex-name {
+		flex: 0 1 auto;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: $fg-200;
+		font-weight: bold;
+		text-decoration: none;
+
+		&::after {
+			content: "";
+			position: absolute;
+			inset: 0;
+		}
+
+		&:focus-visible::after {
+			outline: 1px solid $link-500;
+		}
+	}
+
+	.redex-desc {
+		flex: 1 1 0;
+		min-width: 0;
+		white-space: nowrap;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		color: $fg-400;
+		font-size: 0.84rem;
+	}
+
+	.redex-meta {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		gap: 6px 8px;
+		flex: 0 1 auto;
+	}
+
+	.redex-inputs {
+		display: flex;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 4px;
+	}
+
+	.redex-input {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+		padding: 1px 5px;
+		font-size: 0.78rem;
+		line-height: 1.3;
+		color: $fg-400;
+		background: $bg-150;
+		border: 1px solid $sep-400;
+		overflow-wrap: anywhere;
+
+		&.manual {
+			color: $color-blue;
+		}
+
+		&.http {
+			color: $color-teal;
+			text-decoration: none;
+		}
+
+		&:is(button, a) {
+			position: relative;
+			z-index: 1;
+			cursor: pointer;
+		}
+
+		&:is(button, a):hover {
+			border-color: currentColor;
+		}
+
+		.icon2 {
+			flex: none;
+		}
+	}
+
+	.redex-status {
+		display: grid;
+		grid-template-columns: 100px 144px;
+		align-items: center;
+		column-gap: 8px;
+		flex: none;
+		font-size: 0.78rem;
+		white-space: nowrap;
+		color: $fg-400;
+
+		.redex-status-label {
+			display: inline-flex;
+			align-items: center;
+			gap: 5px;
+			font-weight: 600;
+			white-space: nowrap;
+
+			&::before {
+				content: "";
+				width: 7px;
+				height: 7px;
+				flex: none;
+				background: currentColor;
+				border-radius: 50%;
+			}
+		}
+
+		.redex-timestamp {
+			color: $fg-500;
+			font-weight: 400;
+			white-space: nowrap;
+			font-variant-numeric: tabular-nums;
+			text-align: left;
+		}
+
+		&[data-status="Valid"] {
+			color: $color-green;
+		}
+
+		&[data-status="Invalid"] {
+			color: $color-red;
+		}
+
+		&[data-status="Processing"] {
+			color: $fg-300;
+		}
+	}
+
+	.redex-empty {
+		display: grid;
+		justify-items: center;
+		gap: 8px;
+		padding: 48px 0;
+		text-align: center;
+		color: $fg-400;
+
+		.icon2 {
+			font-size: 2rem;
+		}
+
+		strong {
+			color: $fg-200;
+		}
+	}
+
+	@container (max-width: 540px) {
+		.redex-filters .redex-search-container {
+			flex-basis: 100%;
+		}
+
+		.redex-row {
+			gap: 3px 6px;
+			padding: 5px 6px;
+		}
+
+		.redex-info {
+			flex-basis: 100%;
+		}
+
+		.redex-meta {
+			width: 100%;
+			justify-content: space-between;
+		}
+
+		.redex-status {
+			display: inline-flex;
+			gap: 6px;
 		}
 	}
 }
