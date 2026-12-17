@@ -114,7 +114,7 @@ pub async fn redex_http(
     .await
     .map_err(|_| {
         Error::ApiError(ApiError::with_message(
-            ErrorCode::ScriptError,
+            ErrorCode::RedexError,
             "redex timed out while starting".to_string(),
         ))
     })??;
@@ -130,13 +130,13 @@ pub async fn redex_http(
                     }
                     ExecutionEvent::Finished(EvalOutcome::Crashed) => {
                         return Err(Error::ApiError(ApiError::with_message(
-                            ErrorCode::ScriptError,
+                            ErrorCode::RedexError,
                             "redex crashed while generating a response".to_string(),
                         )));
                     }
                     ExecutionEvent::Finished(EvalOutcome::Timeout) => {
                         return Err(Error::ApiError(ApiError::with_message(
-                            ErrorCode::ScriptError,
+                            ErrorCode::RedexError,
                             "redex timed out while generating a response".to_string(),
                         )));
                     }
@@ -149,7 +149,7 @@ pub async fn redex_http(
         }
 
         Err(Error::ApiError(ApiError::with_message(
-            ErrorCode::ScriptError,
+            ErrorCode::RedexError,
             "redex failed to respond with a response".to_string(),
         )))
     })
@@ -162,7 +162,7 @@ pub async fn redex_http(
                 handle.stop();
             }
             Err(Error::ApiError(ApiError::with_message(
-                ErrorCode::ScriptError,
+                ErrorCode::RedexError,
                 "redex timed out while generating a response".to_string(),
             )))
         }
