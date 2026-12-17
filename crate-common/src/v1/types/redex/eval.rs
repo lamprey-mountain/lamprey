@@ -15,9 +15,37 @@ pub struct Eval {
     pub redex_id: RedexId,
     pub deploy_id: DeployId,
     pub created_at: Time,
-    pub stopped_at: Option<Time>,
-    pub status: EvalStatus,
+    pub started_at: Option<Time>,
+    pub result: Option<EvalResult>,
     pub input: EvalInputSummary,
+}
+
+/// terminal result of a finished eval
+#[record]
+#[derive(Copy, PartialEq, Eq)]
+pub struct EvalResult {
+    pub ended_at: Time,
+    pub outcome: EvalOutcome,
+}
+
+/// how a finished eval terminated
+#[record]
+#[derive(Copy, PartialEq, Eq)]
+pub enum EvalOutcome {
+    /// exited cleanly
+    Succeeded,
+
+    /// uncaught runtime error or crash recovery
+    Crashed,
+
+    /// stopped manually or force-deleted
+    Killed,
+
+    /// stopped because a newer deploy took over
+    Replaced,
+
+    /// hit wall-clock or execution limit
+    Timeout,
 }
 
 /// request to start a redex run via trigger
@@ -32,59 +60,6 @@ pub struct EvalCreateManual {
     /// the id of the input that triggered this run
     pub trigger_id: String,
 }
-
-/// status of an eval
-#[record]
-pub enum EvalStatus {
-    /// the eval is being created and started
-    ///
-    /// valid transitions: Active, Sleeping, Exited, Crashed
-    Creating,
-
-    /// the eval is active
-    ///
-    /// valid transitions: Sleeping, Exited, Crashed
-    Active,
-
-    /// the eval is pausing or paused and stored on disk
-    ///
-    /// valid transitions: Waking
-    Sleeping,
-
-    /// the eval is starting up
-    ///
-    /// valid transitions: Active, Exited, Crashed
-    Waking,
-
-    /// the eval has exited cleanly
-    ///
-    /// valid transitions: (none)
-    Exited,
-
-    /// the eval is borked (preflight failure: syntax, types, compile time, etc)
-    ///
-    /// valid transitions: (none)
-    Borked,
-
-    /// the eval has crashed (runtime failure)
-    ///
-    /// valid transitions: (none)
-    Crashed,
-
-    /// the eval was stopped manually
-    ///
-    /// valid transitions: (none)
-    Stopped,
-}
-
-// /// why an eval was stopped
-// pub enum EvalStopReason {
-//     /// eval was explicitly killed by a user
-//     Killed { user_id: UserId, reason: String },
-//     // ExtractionFailure(ErrorMessage),
-//     // RuntimeFailure(ErrorMessage),
-//     // Exited(Message),
-// }
 
 /// valid input for a script
 #[derive(Debug, Clone)]
@@ -134,6 +109,23 @@ pub struct HttpRequestSummary {
     pub response_status: u16,
 }
 
+impl Eval {
+    /// returns whether this eval has terminated
+    #[inline]
+    pub const fn is_terminal(&self) -> bool {
+        self.result.is_some()
+    }
+
+    /// returns the terminal outcome if this eval has finished
+    #[inline]
+    pub const fn outcome(&self) -> Option<EvalOutcome> {
+        match self.result {
+            Some(result) => Some(result.outcome),
+            None => None,
+        }
+    }
+}
+
 impl From<EvalInput> for EvalInputSummary {
     fn from(value: EvalInput) -> Self {
         match value {
@@ -161,69 +153,87 @@ impl From<EvalInput> for EvalInputSummary {
     }
 }
 
-impl EvalStatus {
-    /// returns whether this status is terminal
-    ///
-    /// terminal states cannot transition to any other state.
-    #[inline]
-    pub const fn is_terminal(&self) -> bool {
-        matches!(
-            self,
-            Self::Exited | Self::Borked | Self::Crashed | Self::Stopped
-        )
-    }
-
-    /// Transition to the given status if the transition is valid.
-    ///
-    /// Returns `true` if the transition is allowed, `false` otherwise.
-    ///
-    /// Terminal states (`Exited`, `Borked`, `Crashed`, `Stopped`) cannot transition to any other state.
-    pub fn transition_to(&self, next: EvalStatus) -> bool {
-        match (self, next) {
-            // Creating can go to any active or terminal state
-            (
-                EvalStatus::Creating,
-                EvalStatus::Active
-                | EvalStatus::Sleeping
-                | EvalStatus::Exited
-                | EvalStatus::Crashed
-                | EvalStatus::Stopped,
-            ) => true,
-
-            // Active can go to sleeping, exited, crashed, or stopped
-            (
-                EvalStatus::Active,
-                EvalStatus::Sleeping
-                | EvalStatus::Exited
-                | EvalStatus::Crashed
-                | EvalStatus::Stopped,
-            ) => true,
-
-            // Sleeping can only wake up
-            (EvalStatus::Sleeping, EvalStatus::Waking) => true,
-
-            // Waking can go to active, exited, crashed, or stopped
-            (
-                EvalStatus::Waking,
-                EvalStatus::Active | EvalStatus::Exited | EvalStatus::Crashed | EvalStatus::Stopped,
-            ) => true,
-
-            // Terminal states cannot transition anywhere
-            (
-                EvalStatus::Exited | EvalStatus::Borked | EvalStatus::Crashed | EvalStatus::Stopped,
-                _,
-            ) => false,
-
-            // Anything else is invalid
-            _ => false,
-        }
-    }
-}
-
 export_models!(
     Eval,
+    EvalResult,
+    EvalOutcome,
     EvalCreateManual,
-    EvalStatus,
     EvalInputSummary,
     HttpRequestSummary
 );
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn make_eval(started_at: Option<Time>, result: Option<EvalResult>) -> Eval {
+        Eval {
+            id: EvalId::new(),
+            redex_id: RedexId::new(),
+            deploy_id: DeployId::new(),
+            created_at: Time::now_utc(),
+            started_at,
+            result,
+            input: EvalInputSummary::Extraction,
+        }
+    }
+
+    #[test]
+    fn helpers_reflect_started_and_result() {
+        let now = Time::now_utc();
+
+        let creating = make_eval(None, None);
+        assert!(!creating.is_terminal());
+        assert!(creating.started_at.is_none());
+        assert_eq!(creating.outcome(), None);
+
+        let active = make_eval(Some(now), None);
+        assert!(!active.is_terminal());
+        assert!(active.started_at.is_some());
+        assert_eq!(active.outcome(), None);
+
+        let failed_before_start = make_eval(
+            None,
+            Some(EvalResult {
+                ended_at: now,
+                outcome: EvalOutcome::Crashed,
+            }),
+        );
+        assert!(failed_before_start.is_terminal());
+        assert!(failed_before_start.started_at.is_none());
+        assert_eq!(failed_before_start.outcome(), Some(EvalOutcome::Crashed));
+
+        let succeeded = make_eval(
+            Some(now),
+            Some(EvalResult {
+                ended_at: now,
+                outcome: EvalOutcome::Succeeded,
+            }),
+        );
+        assert!(succeeded.is_terminal());
+        assert!(succeeded.started_at.is_some());
+        assert_eq!(succeeded.outcome(), Some(EvalOutcome::Succeeded));
+    }
+
+    #[cfg(feature = "serde")]
+    #[test]
+    fn eval_roundtrips_json() {
+        let now = Time::now_utc();
+        let eval = make_eval(
+            Some(now),
+            Some(EvalResult {
+                ended_at: now,
+                outcome: EvalOutcome::Timeout,
+            }),
+        );
+        let value = serde_json::to_value(&eval).expect("serialize eval");
+        assert!(value.get("status").is_none());
+        assert!(value.get("stopped_at").is_none());
+        assert!(value.get("started_at").is_some());
+        assert_eq!(value["result"]["outcome"], "Timeout");
+
+        let roundtripped: Eval = serde_json::from_value(value).expect("deserialize eval");
+        assert_eq!(roundtripped.outcome(), Some(EvalOutcome::Timeout));
+        assert!(roundtripped.started_at.is_some());
+    }
+}
