@@ -114,8 +114,8 @@
                       "RoomJoin",
                       "CallUpdate",
                       "RoomJoinForce",
-                      "ScriptManage",
-                      "ScriptInspect"
+                      "RedexManage",
+                      "RedexInspect"
                     ]
                   }
                 }
@@ -208,8 +208,8 @@
                       "RoomJoin",
                       "CallUpdate",
                       "RoomJoinForce",
-                      "ScriptManage",
-                      "ScriptInspect"
+                      "RedexManage",
+                      "RedexInspect"
                     ]
                   }
                 }

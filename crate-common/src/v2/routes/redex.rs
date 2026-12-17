@@ -8,7 +8,7 @@ use lamprey_macros::endpoint;
     path = "/channel/{channel_id}/redex",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     response(CREATED, body = Redex, description = "Create redex success"),
 )]
 pub mod redex_create {
@@ -95,8 +95,8 @@ pub mod redex_get {
     path = "/redex/{redex_id}",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
-    audit_log_events = ["ScriptDelete"],
+    permissions = [RedexManage],
+    audit_log_events = ["RedexDelete"],
     response(NO_CONTENT, description = "Delete redex success"),
 )]
 pub mod redex_delete {
@@ -116,7 +116,7 @@ pub mod redex_delete {
     path = "/redex/{redex_id}/deploy",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     response(OK, body = Redex, description = "Deploy redex success"),
 )]
 pub mod redex_deploy {
@@ -206,7 +206,7 @@ pub mod redex_depends {
     path = "/redex/{redex_id}/depends/update",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     response(OK, body = DependencyGraph, description = "Update redex dependencies success"),
 )]
 pub mod redex_depends_update {
@@ -263,7 +263,7 @@ pub mod redex_eval_list {
     path = "/redex/{redex_id}/eval/{eval_id}",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptInspect],
+    permissions = [RedexInspect],
     response(OK, body = Eval, description = "Get redex eval success"),
 )]
 pub mod redex_eval_get {
@@ -291,7 +291,7 @@ pub mod redex_eval_get {
     path = "/redex/{redex_id}/eval/{eval_id}/stop",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptManage],
+    permissions = [RedexManage],
     response(NO_CONTENT, description = "Stop redex eval success"),
 )]
 pub mod redex_eval_stop {
@@ -316,7 +316,7 @@ pub mod redex_eval_stop {
     path = "/redex/{redex_id}/eval/{eval_id}/log",
     tags = ["redex"],
     scopes = [Full],
-    permissions = [ScriptInspect],
+    permissions = [RedexInspect],
     response(OK, body = Vec<EvalLogEntry>, description = "Get redex eval logs success"),
 )]
 pub mod redex_eval_log {

@@ -49,7 +49,7 @@ async fn has_redex_inspect_perm(srv: &Services, user_id: UserId, channel_id: Cha
         .await
         .ok()
         .and_then(|p| p.ensure_view().ok())
-        .and_then(|mut p| p.needs(Permission::ScriptInspect).check().ok())
+        .and_then(|mut p| p.needs(Permission::RedexInspect).check().ok())
         .is_some()
 }
 
@@ -885,7 +885,7 @@ async fn handle_stream<S: TransportStream>(mut stream: S, state: State) -> Resul
             let room = srv.rooms.load_snapshot(room_id, false).await?;
             room.ensure_feature(&RoomFeature::Scripts)?;
 
-            perms.needs(Permission::ScriptInspect).check()?;
+            perms.needs(Permission::RedexInspect).check()?;
 
             let mut redex_rx = srv.redexes.subscribe_redex(init.redex_id);
             let mut broadcast_stream = state.globals.messaging().subscribe().await?;

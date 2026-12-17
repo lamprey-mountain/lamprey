@@ -296,12 +296,10 @@ define_permissions! {
     RoomJoinForce,
 
     /// can create, edit, and delete redexes. can also stop evals.
-    // TODO: rename to RedexManage
-    ScriptManage,
+    RedexManage,
 
     /// can view redex logs, traces, metrics, and other debugging info
-    // TODO: rename to RedexInspect
-    ScriptInspect,
+    RedexInspect,
     // TODO: maybe add new EmojiCreate permission
     // like discord's expression create permission
 }
