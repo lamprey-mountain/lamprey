@@ -89,7 +89,7 @@ export const createScriptContext = (
 	const [activeBookmarkId, setActiveBookmarkId] = createSignal<
 		string | undefined
 	>(undefined);
-	const [activeFileId, setActiveFileId] = createSignal<string | undefined>(
+	const [liveFileId, setActiveFileId] = createSignal<string | undefined>(
 		undefined,
 	);
 	const [selectedRunId, setSelectedRunId] = createSignal<string | undefined>(
@@ -109,6 +109,13 @@ export const createScriptContext = (
 	>(undefined);
 	const [historyLoading, setHistoryLoading] = createSignal(false);
 	const isViewingHistory = createMemo(() => Boolean(selectedHistoryChangeId()));
+
+	const [historyFileId, setHistoryFileId] = createSignal<string>();
+	const activeFileId = () =>
+		isViewingHistory() ? (historyFileId() ?? liveFileId()) : liveFileId();
+	createEffect(() => {
+		if (!isViewingHistory()) setHistoryFileId(undefined);
+	});
 
 	const reloadPreviews = () => {
 		setPreviewReloadSeq((n) => n + 1);
@@ -319,6 +326,11 @@ export const createScriptContext = (
 			toggleHistoryHandler = handler;
 		},
 		openFile(fileId: string, bookmarkId?: string) {
+			if (isViewingHistory()) {
+				setHistoryFileId(fileId);
+				openFileHandler?.(fileId);
+				return;
+			}
 			if (bookmarkId && bookmarkId !== activeBookmarkId()) {
 				setActiveBookmarkId(bookmarkId);
 			}

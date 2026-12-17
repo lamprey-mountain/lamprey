@@ -16,7 +16,6 @@ import { Icon } from "@/atoms/Icon";
 import { createTooltip } from "@/atoms/Tooltip";
 import { getGetUrl } from "@/media/util";
 import { icCheck, icCopy, icExternal1, icReload } from "@/utils/icons";
-import { BookmarkBar } from "./BookmarkBar";
 import { type ScriptPane, useScript } from "./context";
 import { DeployInputsPane } from "./DeployInputsPane";
 import { EvalsPane, LogsPane } from "./EvalsLogsPane";
@@ -40,7 +39,6 @@ export const ScriptFiles = (_props: {
 }) => {
 	return (
 		<div class="script-files-pane">
-			<BookmarkBar />
 			<FileTree />
 		</div>
 	);
