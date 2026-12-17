@@ -1,4 +1,4 @@
-import type { Application, CalendarEvent } from "sdk";
+import type { Application, CalendarEvent, Deploy, Eval } from "sdk";
 import {
 	type Accessor,
 	createContext,
@@ -68,6 +68,33 @@ export type Menu = {
 	| {
 			type: "color_picker_options";
 			onColorSpaceChange: (space: "oklch" | "srgb") => void;
+	  }
+	| {
+			type: "redex";
+			redex_id: string;
+			channel_id: string;
+			view_id?: string;
+	  }
+	| {
+			type: "script_change";
+			change_id: string;
+			data: unknown;
+	  }
+	| {
+			type: "script_deploy";
+			deploy: Deploy;
+			is_live: boolean;
+			can_deploy: boolean;
+			can_manage: boolean;
+			onViewSource: () => void;
+			onRollback?: () => void;
+			onDelete?: () => void;
+	  }
+	| {
+			type: "script_eval";
+			eval: Eval;
+			can_manage: boolean;
+			onStop?: () => void;
 	  }
 );
 

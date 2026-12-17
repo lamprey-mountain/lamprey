@@ -9,6 +9,7 @@ export * from "./MediaAdmin.tsx";
 export * from "./MemberRoles.tsx";
 export * from "./Message.tsx";
 export * from "./PermissionOverwrite.tsx";
+export * from "./Redex.tsx";
 export * from "./Role.tsx";
 export * from "./Room.tsx";
 export * from "./RoomAdmin.tsx";

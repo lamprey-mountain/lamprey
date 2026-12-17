@@ -56,9 +56,13 @@ import {
 	MemberRolesMenu,
 	MessageMenu,
 	PermissionOverwriteMenu,
+	RedexMenu,
 	RoleMenu,
 	RoomAdminMenu,
 	RoomMenu,
+	ScriptChangeMenu,
+	ScriptDeployMenu,
+	ScriptEvalMenu,
 	SettingsMenu,
 	TopicMenu,
 	UserAdminMenu,
@@ -554,6 +558,40 @@ export function OverlayProvider(props: ParentProps) {
 			case "color_picker_options": {
 				return (
 					<ColorPickerOptions onColorSpaceChange={menu.onColorSpaceChange} />
+				);
+			}
+			case "redex": {
+				return (
+					<RedexMenu
+						redex_id={menu.redex_id}
+						channel_id={menu.channel_id}
+						view_id={menu.view_id}
+					/>
+				);
+			}
+			case "script_change": {
+				return <ScriptChangeMenu change_id={menu.change_id} data={menu.data} />;
+			}
+			case "script_deploy": {
+				return (
+					<ScriptDeployMenu
+						deploy={menu.deploy}
+						is_live={menu.is_live}
+						can_deploy={menu.can_deploy}
+						can_manage={menu.can_manage}
+						onViewSource={menu.onViewSource}
+						onRollback={menu.onRollback}
+						onDelete={menu.onDelete}
+					/>
+				);
+			}
+			case "script_eval": {
+				return (
+					<ScriptEvalMenu
+						eval={menu.eval}
+						can_manage={menu.can_manage}
+						onStop={menu.onStop}
+					/>
 				);
 			}
 		}

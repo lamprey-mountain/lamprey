@@ -11,7 +11,7 @@ export function useContextMenu(setMenu: Setter<Menu | null>) {
 		const targetEl = e.target as HTMLElement;
 
 		const menuEl = targetEl.closest(
-			".menu-room, .menu-channel, .menu-thread, .menu-message, .menu-user, .menu-calendar-event",
+			".menu-room, .menu-channel, .menu-thread, .menu-message, .menu-user, .menu-calendar-event, .menu-redex",
 		) as HTMLElement | null;
 		const mediaEl = targetEl.closest(
 			"a:not(.nav), img:not(.avatar), video, audio",
@@ -94,6 +94,17 @@ export function useContextMenu(setMenu: Setter<Menu | null>) {
 				channel_id,
 				event,
 				anchor: menuEl,
+			};
+		} else if (menuEl.classList.contains("menu-redex")) {
+			const redex_id = getData("data-redex-id");
+			const channel_id = getData("data-channel-id");
+			const view_id = getData("data-view-id");
+			if (!redex_id || !channel_id) return;
+			menu = {
+				type: "redex",
+				redex_id,
+				channel_id,
+				view_id,
 			};
 		}
 
