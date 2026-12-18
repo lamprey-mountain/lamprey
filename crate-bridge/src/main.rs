@@ -1,18 +1,18 @@
-use anyhow::Result;
+use anyhow::{Result, anyhow};
 use figment::{
     Figment,
     providers::{Env, Format, Toml},
 };
 use lamprey_bridge::{
     actor::bridge::BridgeActor,
-    bridge_old::{BridgeEvent, BridgeHandle},
+    bridge_old::BridgeHandle,
     config::{Config, ConfigPlatform},
     database::SqliteDatabase,
     platform::{discord, lamprey},
 };
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::{str::FromStr, sync::Arc};
-use tokio::task::JoinSet;
+use tokio::task::{JoinHandle, JoinSet};
 use tracing::{Instrument, error, info, warn};
 
 #[tokio::main]
@@ -78,6 +78,7 @@ async fn run(config: Config) -> Result<()> {
 
     // spawn connections to platforms
     let mut readys = vec![];
+    let mut inits = vec![];
     let mut tasks = vec![];
 
     for (_name, s) in &config.platform {
@@ -86,38 +87,32 @@ async fn run(config: Config) -> Result<()> {
             ConfigPlatform::Discord(c) => discord::spawn(bridge.clone(), config.clone(), c.clone()),
         };
 
-        readys.push(p.ready);
-        tasks.push((p.name, p.task));
+        readys.push((p.name, p.ready));
+        inits.push((p.name, p.init));
+        tasks.push((p.name, Some(p.task)));
     }
 
-    for ready in readys {
-        ready.await?;
+    for (idx, (name, ready)) in readys.into_iter().enumerate() {
+        if ready.await.is_err() {
+            let task = tasks[idx].1.take().expect("task present");
+            return Err(platform_exit_error(name, "becoming ready", task).await);
+        }
     }
 
-    // init realms and portals
-    let realms = bridge.db.realm_list().await?;
-    let portals = bridge.db.portal_list().await?;
+    // load persisted realms and portals once and hand
+    // them directly to each platform so startup cannot overflow bridge.events
+    let init = bridge.load_initial_state().await?;
+    info!(
+        realms = init.realms.len(),
+        portals = init.portals.len(),
+        "loaded persisted realms and portals"
+    );
 
-    for realm in realms {
-        let realm_id = realm.id;
-        let handle = bridge.create_realm_handle(realm.id);
-        let event = BridgeEvent::RealmInit(realm, handle);
-        bridge
-            .events
-            .send(Arc::new(event))
-            .expect("TODO: better error handling");
-        info!(%realm_id, "initialized realm actor");
-    }
-
-    for portal in portals {
-        let portal_id = portal.id;
-        let handle = bridge.create_portal_handle(portal.id);
-        let event = BridgeEvent::PortalInit(portal, handle);
-        bridge
-            .events
-            .send(Arc::new(event))
-            .expect("TODO: better error handling");
-        info!(%portal_id, "initialized portal actor");
+    for (idx, (name, init_tx)) in inits.into_iter().enumerate() {
+        if init_tx.send(init.clone()).is_err() {
+            let task = tasks[idx].1.take().expect("task present");
+            return Err(platform_exit_error(name, "receiving initial state", task).await);
+        }
     }
 
     opentelemetry::global::meter("lamprey-bridge")
@@ -130,6 +125,7 @@ async fn run(config: Config) -> Result<()> {
     // supervise everything
     let mut taskset = JoinSet::new();
     for (name, task) in tasks {
+        let task = task.expect("task present");
         taskset.spawn(async move {
             let result = task.await;
             (name, result)
@@ -139,7 +135,8 @@ async fn run(config: Config) -> Result<()> {
     while let Some(result) = taskset.join_next().await {
         let (name, res) = result?;
         match res {
-            Ok(_) => warn!(name, "platform exited cleanly"),
+            Ok(Ok(())) => warn!(name, "platform exited cleanly"),
+            Ok(Err(err)) => error!(name, %err, "platform failed"),
             Err(err) => error!(name, ?err, "platform crashed"),
             // TODO: restart logic here
         }
@@ -149,4 +146,16 @@ async fn run(config: Config) -> Result<()> {
     futures::future::pending::<()>().await;
 
     Ok(())
+}
+
+async fn platform_exit_error(
+    name: &str,
+    stage: &str,
+    task: JoinHandle<Result<()>>,
+) -> anyhow::Error {
+    match task.await {
+        Ok(Err(err)) => err.context(format!("platform {name} failed before {stage}")),
+        Ok(Ok(())) => anyhow!("platform {name} exited cleanly before {stage}"),
+        Err(err) => anyhow!("platform {name} panicked before {stage}: {err}"),
+    }
 }

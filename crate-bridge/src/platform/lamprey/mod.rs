@@ -6,14 +6,14 @@ use common::v1::types::presence::{Activity, Presence, Status};
 use common::v1::types::{MessageSync, MessageType, PaginationQuery};
 use futures::StreamExt;
 use sdk::syncer::SyncerEvent;
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{broadcast::error::RecvError, mpsc, oneshot};
 use tokio::task::{AbortHandle, JoinSet};
 use tracing::{debug, error, info, trace, warn};
 
 use crate::actor::bridge::BridgeCommand;
 use crate::bridge_old::{
-    BridgeEvent, BridgeHandle, Platform, PlatformHandle, Portal, PortalEvent, PortalHandle,
-    PortalId, Realm, RealmEvent, RealmHandle, RealmId, ThreadId,
+    BridgeEvent, BridgeHandle, BridgeInit, Platform, PlatformHandle, Portal, PortalEvent,
+    PortalHandle, PortalId, Realm, RealmEvent, RealmHandle, RealmId, ThreadId,
 };
 use crate::config::LampreyConfig;
 use crate::platform::lamprey::portal::LampreyPortal;
@@ -41,11 +41,13 @@ mod realm;
 const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
 
 pub fn spawn(bridge: BridgeHandle, config: LampreyConfig) -> PlatformHandle {
-    let (tx, rx) = oneshot::channel();
-    let task = tokio::spawn(Lamprey::connect(bridge, config, tx));
+    let (ready_tx, ready_rx) = oneshot::channel();
+    let (init_tx, init_rx) = oneshot::channel();
+    let task = tokio::spawn(Lamprey::connect(bridge, config, ready_tx, init_rx));
     PlatformHandle {
         name: "lamprey",
-        ready: rx,
+        ready: ready_rx,
+        init: init_tx,
         task,
     }
 }
@@ -72,6 +74,7 @@ impl Lamprey {
         bridge: BridgeHandle,
         config: LampreyConfig,
         ready_tx: oneshot::Sender<()>,
+        init_rx: oneshot::Receiver<BridgeInit>,
     ) -> Result<()> {
         let client = sdk::Client::builder()
             .api_url(config.api_url.clone())
@@ -109,7 +112,7 @@ impl Lamprey {
             realm_data: HashMap::new(),
             thread_parents: HashMap::new(),
         };
-        me.start(ready_tx).await;
+        me.start(ready_tx, init_rx).await;
 
         Ok(())
     }
@@ -154,20 +157,43 @@ impl Lamprey {
         self.portal_lookup.retain(|_, v| *v != portal_id);
     }
 
-    async fn start(mut self, ready_tx: oneshot::Sender<()>) {
+    async fn start(
+        mut self,
+        ready_tx: oneshot::Sender<()>,
+        init_rx: oneshot::Receiver<BridgeInit>,
+    ) {
         let sync = self.client.syncer();
         let mut sub = sync.subscribe();
         let mut ctl = self.bridge.events.subscribe();
-        sync.connect();
 
-        info!("connected");
-        ready_tx.send(()).unwrap();
+        if ready_tx.send(()).is_err() {
+            return;
+        }
+
+        let Ok(init) = init_rx.await else {
+            warn!("bridge shut down before sending initial state");
+            return;
+        };
+        self.init_state(init);
+
+        sync.connect();
+        info!("connecting to lamprey");
 
         loop {
             // TODO: handle cancellation
             tokio::select! {
                 Some(event) = sub.next() => self.handle_syncer_event(&event).await.expect("TODO: better error handling"),
-                Ok(event) = ctl.recv() => self.handle_bridge_event(&event),
+                event = ctl.recv() => match event {
+                    Ok(event) => self.handle_bridge_event(&event),
+                    Err(RecvError::Lagged(n)) => {
+                        crate::telemetry::lag("lamprey", "bridge", n);
+                        warn!(n, "lamprey bridge event receiver lagged, some events were dropped");
+                    }
+                    Err(RecvError::Closed) => {
+                        warn!("bridge event channel closed, stopping lamprey platform");
+                        break;
+                    }
+                },
                 Some(result) = self.portal_tasks.join_next() => {
                     match result {
                         Ok((portal_id, Err(e))) => {
@@ -239,9 +265,8 @@ impl Lamprey {
                             continue;
                         }
 
-                        // the snapshot can arrive before the persisted portals are
-                        // initialized, so check the database before treating the
-                        // channel as new
+                        // the portal may already exist in the database if its creation event
+                        // is still in flight or was missed, so check before creating a new one
                         if let Some(portal) = self.init_portal_from_db(&channel.id).await {
                             self.send_portal_event(portal.id, PortalEvent::Backfill, None);
                             continue;
@@ -734,11 +759,7 @@ impl Lamprey {
     fn handle_bridge_event(&mut self, event: &BridgeEvent) {
         match event {
             BridgeEvent::RealmInit(realm, handle) => {
-                self.realm_handles.insert(realm.id, handle.clone());
-                self.realm_data.insert(realm.id, realm.clone());
-                if !self.realm_aborts.contains_key(&realm.id) {
-                    self.spawn_realm_task(realm.id, None);
-                }
+                self.init_realm(realm, handle);
             }
             BridgeEvent::RealmDeleted(id) => {
                 if let Some(abort) = self.realm_aborts.remove(id) {
@@ -893,10 +914,10 @@ impl Lamprey {
         }
     }
 
-    /// initialize a portal that exists in the database but isn't loaded yet
+    /// initialize a portal from the database if not loaded yet
     ///
-    /// used for channels/threads seen in a sync snapshot or replayed event, so
-    /// they are not bridged again (and backfilled instead).
+    /// handles portals created concurrently on the other platform or missed
+    /// during broadcast lag so channels are not bridged twice
     async fn init_portal_from_db(&mut self, channel_id: &ChannelId) -> Option<Portal> {
         let Some(portal) = self
             .bridge
@@ -918,10 +939,28 @@ impl Lamprey {
         Some(portal)
     }
 
+    fn init_state(&mut self, init: BridgeInit) {
+        let realms = init.realms.len();
+        let portals = init.portals.len();
+        for (realm, handle) in init.realms {
+            self.init_realm(&realm, &handle);
+        }
+        for (portal, handle) in init.portals {
+            self.init_portal(&portal, &handle);
+        }
+        info!(realms, portals, "initialized lamprey realms and portals");
+    }
+
+    fn init_realm(&mut self, realm: &Realm, handle: &RealmHandle) {
+        self.realm_handles.insert(realm.id, handle.clone());
+        self.realm_data.insert(realm.id, realm.clone());
+        if !self.realm_aborts.contains_key(&realm.id) {
+            self.spawn_realm_task(realm.id, None);
+        }
+    }
+
     fn init_portal(&mut self, portal: &Portal, handle: &PortalHandle) {
-        // the portal may have been initialized already (eg. loaded from the
-        // database before its `PortalInit` event was handled). keep the handle
-        // its task is subscribed to instead of spawning a second task.
+        // ignore duplicate init events if this portal is already running
         if self.portal_data.contains_key(&portal.id) {
             return;
         }

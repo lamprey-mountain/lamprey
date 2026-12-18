@@ -2,7 +2,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use tokio::sync::{mpsc, oneshot};
+use tokio::sync::{
+    broadcast::{self, error::RecvError},
+    mpsc, oneshot,
+};
 use tokio::task::{AbortHandle, JoinSet};
 use tracing::{debug, error, info, warn};
 use twilight_cache_inmemory::{InMemoryCache, ResourceType};
@@ -22,7 +25,7 @@ use twilight_model::id::Id;
 
 use crate::actor::bridge::BridgeCommand;
 use crate::bridge_old as bridge;
-use crate::bridge_old::{BridgeEvent, BridgeHandle, PortalEvent, ThreadId};
+use crate::bridge_old::{BridgeEvent, BridgeHandle, BridgeInit, PortalEvent, ThreadId};
 use crate::bridge_old::{
     MessageData, PlatformHandle, Portal, PortalHandle, PortalId, Realm, RealmEvent, RealmHandle,
     RealmId,
@@ -36,6 +39,8 @@ use crate::types::{ChannelData, Platform};
 mod interactions;
 mod portal;
 mod realm;
+#[cfg(test)]
+mod tests;
 
 // re export discord (twilight) types
 pub use twilight_model::channel::Attachment;
@@ -102,11 +107,19 @@ const GATEWAY_EVENT_TYPES: EventTypeFlags = EventTypeFlags::READY
     .union(EventTypeFlags::INTERACTION_CREATE);
 
 pub fn spawn(bridge: BridgeHandle, config_full: Config, config: DiscordConfig) -> PlatformHandle {
-    let (tx, rx) = oneshot::channel();
-    let task = tokio::spawn(Discord::connect(bridge, config_full, config, tx));
+    let (ready_tx, ready_rx) = oneshot::channel();
+    let (init_tx, init_rx) = oneshot::channel();
+    let task = tokio::spawn(Discord::connect(
+        bridge,
+        config_full,
+        config,
+        ready_tx,
+        init_rx,
+    ));
     PlatformHandle {
         name: "discord",
-        ready: rx,
+        ready: ready_rx,
+        init: init_tx,
         task,
     }
 }
@@ -151,6 +164,7 @@ impl Discord {
         config_full: Config,
         config: DiscordConfig,
         ready_tx: oneshot::Sender<()>,
+        init_rx: oneshot::Receiver<BridgeInit>,
     ) -> Result<()> {
         let token = config
             .token
@@ -166,8 +180,7 @@ impl Discord {
                 .build(),
         );
 
-        let (tx, rx) = mpsc::channel(1024);
-        tokio::spawn(run_gateway(token, tx));
+        let (gateway_tx, rx) = mpsc::channel(1024);
 
         let (updates_tx, updates_rx) = mpsc::unbounded_channel();
 
@@ -198,7 +211,7 @@ impl Discord {
             thread_parents: HashMap::new(),
             channels_creating: Arc::new(Mutex::new(HashSet::new())),
         };
-        me.start(ready_tx).await?;
+        me.start(ready_tx, init_rx, token, gateway_tx).await?;
 
         Ok(())
     }
@@ -256,15 +269,44 @@ impl Discord {
         });
     }
 
-    async fn start(mut self, ready_tx: oneshot::Sender<()>) -> Result<()> {
-        let mut bridge_events = self.bridge.events.subscribe();
-        let _ = ready_tx.send(());
+    async fn start(
+        mut self,
+        ready_tx: oneshot::Sender<()>,
+        init_rx: oneshot::Receiver<BridgeInit>,
+        token: String,
+        gateway_tx: mpsc::Sender<GatewayEvent>,
+    ) -> Result<()> {
+        let bridge_events = self.bridge.events.subscribe();
+        if ready_tx.send(()).is_err() {
+            return Ok(());
+        }
 
+        let Ok(init) = init_rx.await else {
+            warn!("bridge shut down before sending initial state");
+            return Ok(());
+        };
+        self.init_state(init);
+
+        tokio::spawn(run_gateway(token, gateway_tx));
+
+        self.run_loop(bridge_events).await;
+        Ok(())
+    }
+
+    async fn run_loop(&mut self, mut bridge_events: broadcast::Receiver<Arc<BridgeEvent>>) {
         loop {
             tokio::select! {
-                Ok(event) = bridge_events.recv() => {
-                    self.handle_bridge_event(&event).await;
-                }
+                event = bridge_events.recv() => match event {
+                    Ok(event) => self.handle_bridge_event(&event).await,
+                    Err(RecvError::Lagged(n)) => {
+                        crate::telemetry::lag("discord", "bridge", n);
+                        warn!(n, "discord bridge event receiver lagged, some events were dropped");
+                    }
+                    Err(RecvError::Closed) => {
+                        warn!("bridge event channel closed, stopping discord platform");
+                        break;
+                    }
+                },
                 Some(event) = self.rx.recv() => {
                     self.handle_discord_event(event).await;
                 }
@@ -937,8 +979,8 @@ impl Discord {
                 continue;
             }
 
-            // the portal may exist even if its init event hasn't been handled
-            // yet, so consult the database before treating the channel as new
+            // the portal may already exist in the database if its creation event
+            // is still in flight or was missed, so check before creating a new one
             if let Some(portal) = self.init_portal_from_db(channel.id).await {
                 self.send_portal_event(portal.id, PortalEvent::Backfill, None);
                 continue;
@@ -1121,11 +1163,7 @@ impl Discord {
     async fn handle_bridge_event(&mut self, event: &BridgeEvent) {
         match event {
             BridgeEvent::RealmInit(realm, handle) => {
-                self.realm_handles.insert(realm.id, handle.clone());
-                self.realm_data.insert(realm.id, realm.clone());
-                if !self.realm_aborts.contains_key(&realm.id) {
-                    self.spawn_realm_task(realm.id, None);
-                }
+                self.init_realm(realm, handle);
             }
             BridgeEvent::RealmDeleted(id) => {
                 if let Some(abort) = self.realm_aborts.remove(id) {
@@ -1194,10 +1232,10 @@ impl Discord {
         }
     }
 
-    /// initialize a portal that exists in the database but isn't loaded yet
+    /// initialize a portal from the database if not loaded yet
     ///
-    /// used for guilds/threads discovered by the gateway before the persisted
-    /// portals are initialized, so they are not bridged again.
+    /// handles portals created concurrently on the other platform or missed
+    /// during broadcast lag so channels are not bridged twice
     async fn init_portal_from_db(&mut self, channel_id: ChannelId) -> Option<Portal> {
         let Some(portal) = self
             .bridge
@@ -1219,36 +1257,55 @@ impl Discord {
         Some(portal)
     }
 
+    fn init_state(&mut self, init: BridgeInit) {
+        let realms = init.realms.len();
+        let portals = init.portals.len();
+        for (realm, handle) in init.realms {
+            self.init_realm(&realm, &handle);
+        }
+        for (portal, handle) in init.portals {
+            self.init_portal(&portal, &handle);
+        }
+        info!(realms, portals, "initialized discord realms and portals");
+    }
+
+    fn init_realm(&mut self, realm: &Realm, handle: &RealmHandle) {
+        self.realm_handles.insert(realm.id, handle.clone());
+        self.realm_data.insert(realm.id, realm.clone());
+        if !self.realm_aborts.contains_key(&realm.id) {
+            self.spawn_realm_task(realm.id, None);
+        }
+    }
+
     fn init_portal(&mut self, portal: &Portal, handle: &PortalHandle) {
-        // the portal may have been initialized already (eg. loaded from the
-        // database before its `PortalInit` event was handled). keep the handle
-        // its task is subscribed to instead of spawning a second task.
+        // ignore duplicate init events if this portal is already running
         if self.portal_data.contains_key(&portal.id) {
             return;
         }
 
-        if let Some(discord) = &portal.discord {
-            self.portal_lookup.insert(discord.channel_id, portal.id);
-            self.channels_creating
-                .lock()
-                .unwrap()
-                .remove(&discord.channel_id);
-            if let Some(webhook_id) = discord.webhook_id {
-                self.webhook_lookup.insert(webhook_id, portal.id);
-            }
+        let Some(discord) = &portal.discord else {
+            // we aren't part of this bridge
+            return;
+        };
+
+        self.portal_lookup.insert(discord.channel_id, portal.id);
+        self.channels_creating
+            .lock()
+            .unwrap()
+            .remove(&discord.channel_id);
+        if let Some(webhook_id) = discord.webhook_id {
+            self.webhook_lookup.insert(webhook_id, portal.id);
         }
         self.portal_handles.insert(portal.id, handle.clone());
         self.portal_data.insert(portal.id, portal.clone());
         self.spawn_portal_task(portal.id, None);
 
-        if let Some(discord) = &portal.discord {
-            if let Some(threads) = self.pending_threads.remove(&discord.channel_id) {
-                for thread in threads {
-                    if self.portal_lookup.contains_key(&thread.id) {
-                        continue;
-                    }
-                    self.route_thread_create(thread);
+        if let Some(threads) = self.pending_threads.remove(&discord.channel_id) {
+            for thread in threads {
+                if self.portal_lookup.contains_key(&thread.id) {
+                    continue;
                 }
+                self.route_thread_create(thread);
             }
         }
     }

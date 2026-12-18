@@ -192,9 +192,16 @@ pub struct RealmHandle {
     pub bridge: BridgeHandle,
 }
 
+#[derive(Debug, Clone, Default)]
+pub struct BridgeInit {
+    pub realms: Vec<(Realm, RealmHandle)>,
+    pub portals: Vec<(Portal, PortalHandle)>,
+}
+
 pub struct PlatformHandle {
     pub name: &'static str,
     pub ready: oneshot::Receiver<()>,
+    pub init: oneshot::Sender<BridgeInit>,
     pub task: JoinHandle<Result<()>>,
 }
 
@@ -204,6 +211,31 @@ const MAX_CONCURRENT_BACKFILLS: usize = 4;
 const MAX_CONCURRENT_MEDIA_DOWNLOADS: usize = 4;
 
 impl BridgeHandle {
+    /// load persisted realms and portals with one handle per id for both platforms
+    pub async fn load_initial_state(&self) -> Result<BridgeInit> {
+        let realms = self
+            .db
+            .realm_list()
+            .await?
+            .into_iter()
+            .map(|realm| {
+                let handle = self.create_realm_handle(realm.id);
+                (realm, handle)
+            })
+            .collect();
+        let portals = self
+            .db
+            .portal_list()
+            .await?
+            .into_iter()
+            .map(|portal| {
+                let handle = self.create_portal_handle(portal.id);
+                (portal, handle)
+            })
+            .collect();
+        Ok(BridgeInit { realms, portals })
+    }
+
     pub fn new(db: Arc<dyn Database>, commands: mpsc::Sender<BridgeCommand>) -> Self {
         let (events, _) = broadcast::channel(BROADCAST_CHANNEL_CAPACITY);
         Self {
