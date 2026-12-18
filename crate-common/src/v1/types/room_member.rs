@@ -119,7 +119,7 @@ pub struct RoomMemberUpdate {
     pub deaf: Option<bool>,
 
     /// the roles that this member has
-    #[serde(deserialize_with = "deserialize_sorted_option")]
+    #[serde(default, deserialize_with = "deserialize_sorted_option")]
     pub roles: Option<Vec<RoleId>>,
 
     /// temporarily prevent a member from communicating
