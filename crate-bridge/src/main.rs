@@ -10,7 +10,9 @@ use lamprey_bridge::{
     database::SqliteDatabase,
     platform::{discord, lamprey},
 };
-use opentelemetry_otlp::WithExportConfig;
+use opentelemetry_otlp::{
+    WithExportConfig, WithTonicConfig, tonic_types::transport::ClientTlsConfig,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::{str::FromStr, sync::Arc};
 use tokio::task::JoinSet;
@@ -36,6 +38,7 @@ async fn main() -> Result<()> {
     if let Some(endpoint) = &config.otel_trace_endpoint {
         let exporter = opentelemetry_otlp::SpanExporter::builder()
             .with_tonic()
+            .with_tls_config(ClientTlsConfig::new().with_webpki_roots())
             .with_endpoint(endpoint)
             .build()?;
         let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()

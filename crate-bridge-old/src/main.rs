@@ -6,7 +6,9 @@ use discord::Discord;
 use figment::providers::{Env, Format, Toml};
 use kameo::actor::Spawn;
 use lamprey::{Lamprey, LampreyMessage, LampreyResponse};
-use opentelemetry_otlp::WithExportConfig;
+use opentelemetry_otlp::{
+    WithExportConfig, WithTonicConfig, tonic_types::transport::ClientTlsConfig,
+};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::{str::FromStr, sync::Arc, time::Duration};
 use tokio::sync::Semaphore;
@@ -49,6 +51,7 @@ async fn main() -> Result<()> {
     if let Some(endpoint) = &config.otel_trace_endpoint {
         let exporter = opentelemetry_otlp::SpanExporter::builder()
             .with_tonic()
+            .with_tls_config(ClientTlsConfig::new().with_webpki_roots())
             .with_endpoint(endpoint)
             .build()?;
         let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()

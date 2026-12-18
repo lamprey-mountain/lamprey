@@ -3,7 +3,9 @@ use std::sync::OnceLock;
 
 use opentelemetry::trace::TracerProvider;
 use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
-use opentelemetry_otlp::WithExportConfig;
+use opentelemetry_otlp::{
+    WithExportConfig, WithTonicConfig, tonic_types::transport::ClientTlsConfig,
+};
 use opentelemetry_sdk::{Resource, logs::SdkLoggerProvider, trace::SdkTracerProvider};
 use prometheus::Registry;
 use tracing_subscriber::{EnvFilter, Registry as SubscriberRegistry, layer::SubscriberExt};
@@ -53,7 +55,9 @@ fn init_with_service(
     }
 
     if config.otel.enabled {
-        let mut exporter_builder = opentelemetry_otlp::MetricExporter::builder().with_tonic();
+        let mut exporter_builder = opentelemetry_otlp::MetricExporter::builder()
+            .with_tonic()
+            .with_tls_config(ClientTlsConfig::new().with_webpki_roots());
         if let Some(endpoint) = &config.otel.metrics {
             exporter_builder = exporter_builder.with_endpoint(endpoint);
         }
@@ -69,7 +73,9 @@ fn init_with_service(
             .traces
             .as_deref()
             .or(config.otel_trace_endpoint.as_deref());
-        let mut exporter_builder = opentelemetry_otlp::SpanExporter::builder().with_tonic();
+        let mut exporter_builder = opentelemetry_otlp::SpanExporter::builder()
+            .with_tonic()
+            .with_tls_config(ClientTlsConfig::new().with_webpki_roots());
         if let Some(endpoint) = traces {
             exporter_builder = exporter_builder.with_endpoint(endpoint);
         }
@@ -83,7 +89,9 @@ fn init_with_service(
         opentelemetry::global::set_tracer_provider(provider);
         let telemetry_layer = tracing_opentelemetry::layer().with_tracer(tracer);
 
-        let mut exporter_builder = opentelemetry_otlp::LogExporter::builder().with_tonic();
+        let mut exporter_builder = opentelemetry_otlp::LogExporter::builder()
+            .with_tonic()
+            .with_tls_config(ClientTlsConfig::new().with_webpki_roots());
         if let Some(endpoint) = &config.otel.logs {
             exporter_builder = exporter_builder.with_endpoint(endpoint);
         }
