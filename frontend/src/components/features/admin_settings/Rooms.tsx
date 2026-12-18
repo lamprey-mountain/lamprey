@@ -2,11 +2,40 @@ import { throttle } from "@solid-primitives/scheduled";
 import { getTimestampFromUUID, type Room } from "sdk";
 import { createEffect, createSignal, Show } from "solid-js";
 import { useRooms } from "@/api";
+import { Icon } from "@/atoms/Icon";
 import { Time } from "@/atoms/Time.tsx";
 import { RoomIcon } from "@/avatar/RoomIcon";
 import { useMenu } from "@/contexts/mod.tsx";
 import { useNavigate } from "@/contexts/router";
-import { ResourceList } from "./ResourceList";
+import { icDelete, icWarning } from "@/utils/icons";
+import { type ResourceColumn, ResourceList } from "./ResourceList";
+
+const columns: ResourceColumn<Room>[] = [
+	{ label: "name", value: (room) => room.name },
+	{
+		label: "created",
+		value: (room) => getTimestampFromUUID(room.id).getTime(),
+		desc: true,
+	},
+	{
+		label: "online",
+		value: (room) => room.online_count,
+		count: true,
+		desc: true,
+	},
+	{
+		label: "members",
+		value: (room) => room.member_count,
+		count: true,
+		desc: true,
+	},
+	{
+		label: "channels",
+		value: (room) => room.channel_count,
+		count: true,
+		desc: true,
+	},
+];
 
 export function Rooms() {
 	const { setMenu } = useMenu();
@@ -54,22 +83,23 @@ export function Rooms() {
 
 	const hasMore = () => query().length === 0 && list.has_more;
 
+	const openMenu = (room: Room, x: number, y: number) => {
+		setMenu({ type: "room", room_id: room.id, x, y, admin: true });
+	};
+
 	const openRoom = (room: Room) => nav(`/room/${room.id}`);
 
 	return (
 		<ResourceList
 			title="Rooms"
-			class="room-settings-members"
+			class="admin-rooms"
 			query={query}
 			onSearch={setQuery}
 			placeholder="Search rooms..."
-			header={
-				<>
-					<div class="name">name</div>
-					<div class="joined">created</div>
-					<div style="flex:1">members</div>
-				</>
-			}
+			columns={columns}
+			initialSort="created"
+			itemName={(room) => room.name}
+			openMenu={openMenu}
 			items={items}
 			itemKey={(room) => room.id}
 			hasMore={hasMore}
@@ -78,53 +108,51 @@ export function Rooms() {
 			empty={query().length > 0 ? "no rooms match this search" : "no rooms"}
 			renderItem={(room) => (
 				<>
-					<button
-						type="button"
-						class="profile"
-						style="text-align:start;background:none;border:none;padding:0;cursor:pointer"
-						onClick={() => openRoom(room)}
-					>
-						<RoomIcon room={room} />
-						<div>
-							<h3 class="name">{room.name}</h3>
-							<div class="dim">{room.id}</div>
+					<div class="resource-identity">
+						<button
+							type="button"
+							class="resource-name"
+							title={room.name}
+							onClick={() => openRoom(room)}
+						>
+							<RoomIcon room={room} />
+							<span>{room.name}</span>
+						</button>
+						<div class="admin-badges">
+							<Show when={room.deleted_at}>
+								<span class="admin-badge danger" title="deleted">
+									<Icon src={icDelete} alt="deleted" color="currentColor" />
+								</span>
+							</Show>
+							<Show when={room.public}>
+								<span class="admin-badge">public</span>
+							</Show>
+							<Show when={room.quarantined}>
+								<span class="admin-badge danger" title="quarantined">
+									<Icon
+										src={icWarning}
+										alt="quarantined"
+										color="currentColor"
+									/>
+								</span>
+							</Show>
 						</div>
-					</button>
-					<div class="joined">
+					</div>
+					<div class="resource-meta">
 						<Time date={getTimestampFromUUID(room.id)} />
 					</div>
-					<div class="admin-badges">
-						<Show when={room.deleted_at}>
-							<span class="admin-badge danger">deleted</span>
-						</Show>
-						<Show when={room.public}>
-							<span class="admin-badge">public</span>
-						</Show>
-						<Show when={room.quarantined}>
-							<span class="admin-badge danger">quarantined</span>
-						</Show>
-						<span class="dim">
-							{room.online_count} online / {room.member_count} members /{" "}
-							{room.channel_count} channels
-						</span>
-					</div>
-					<div style="flex:1"></div>
-					<button
-						type="button"
-						class="button"
-						onClick={(e) => {
-							e.stopPropagation();
-							setMenu({
-								type: "room",
-								room_id: room.id,
-								x: e.clientX,
-								y: e.clientY,
-								admin: true,
-							});
-						}}
-					>
-						options
-					</button>
+					<span class="count">
+						{room.online_count}
+						<span> online</span>
+					</span>
+					<span class="count">
+						{room.member_count}
+						<span> members</span>
+					</span>
+					<span class="count">
+						{room.channel_count}
+						<span> channels</span>
+					</span>
 				</>
 			)}
 		/>
