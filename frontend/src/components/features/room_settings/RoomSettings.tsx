@@ -335,8 +335,7 @@ export const RoomSettings = (props: { room: RoomT; page: string }) => {
 								<div
 									class="dim"
 									style={{
-										"margin-top": groupIdx() === 0 ? "" : "12px",
-										margin: "2px 8px",
+										margin: groupIdx() === 0 ? "2px 8px" : "16px 8px 4px",
 									}}
 								>
 									{group.category}
