@@ -12,7 +12,7 @@ use axum_extra::TypedHeader;
 use common::v1::types::{
     RoomFeature,
     error::{ApiError, ErrorCode},
-    ids::RedexId,
+    ids::{EvalId, RedexId},
     redex::{EvalInput, EvalOutcome, RedexFormat},
 };
 use headers::Host;
@@ -155,7 +155,7 @@ pub async fn redex_http(
     })
     .await;
 
-    match wait_result {
+    let result = match wait_result {
         Ok(res) => res,
         Err(_) => {
             if deploy.format == RedexFormat::Javascript {
@@ -166,6 +166,23 @@ pub async fn redex_http(
                 "redex timed out while generating a response".to_string(),
             )))
         }
+    };
+    // Include failures after spawn so a crash or timeout can be traced to its eval.
+    let mut response = result.into_response();
+    set_execution_headers(response.headers_mut(), redex.id, handle.eval().id);
+    Ok(response)
+}
+
+fn set_execution_headers(headers: &mut http::HeaderMap, redex_id: RedexId, eval_id: EvalId) {
+    // Replace all script-supplied values, including duplicates.
+    for (name, id) in [
+        ("lamprey-redex-id", redex_id.to_string()),
+        ("lamprey-eval-id", eval_id.to_string()),
+    ] {
+        headers.insert(
+            name,
+            id.parse().expect("UUIDs are valid HTTP header values"),
+        );
     }
 }
 
@@ -199,4 +216,30 @@ fn redex_not_found(html_url: &str) -> Result<Response> {
         html_url,
         StatusCode::NOT_FOUND,
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn execution_headers_replace_script_values() {
+        let mut headers = http::HeaderMap::new();
+        let redex = RedexId::new();
+        let eval = EvalId::new();
+        for name in ["lamprey-redex-id", "lamprey-eval-id"] {
+            headers.append(name, http::HeaderValue::from_static("wrong"));
+            headers.append(name, http::HeaderValue::from_static("also-wrong"));
+        }
+        set_execution_headers(&mut headers, redex, eval);
+        assert_eq!(headers.len(), 2);
+        assert_eq!(
+            headers["lamprey-redex-id"].to_str().unwrap(),
+            redex.to_string()
+        );
+        assert_eq!(
+            headers["lamprey-eval-id"].to_str().unwrap(),
+            eval.to_string()
+        );
+    }
 }
