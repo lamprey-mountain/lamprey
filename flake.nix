@@ -346,6 +346,9 @@
         };
       in {
         packages = rec {
+          ly = (mkCrate "lamprey-cli" [ "crate-cli" "crate-sdk" ] [ ]).overrideAttrs (old: {
+            meta = (old.meta or { }) // { mainProgram = "ly"; };
+          });
           inherit backend bridge voice frontend scanner-malware scanner-nsfw wasm-markdown emoji emoji-spritesheets orrey-openapi agent-sandbox spawn-sandbox;
           inherit (containers) backend-oci bridge-oci voice-oci scanner-malware-oci scanner-nsfw-oci;
         };
