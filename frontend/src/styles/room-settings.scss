@@ -190,6 +190,29 @@
 	}
 }
 
+.room-settings-bots {
+	& > ul > li .roles {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 4px;
+		align-items: center;
+		min-width: 0;
+
+		& button {
+			padding: 0 4px;
+			font-size: 0.9em;
+			border: none;
+			border-radius: 2px;
+			background: $bg-300;
+
+			&:hover,
+			&:focus-visible {
+				background: $bg-400;
+			}
+		}
+	}
+}
+
 .room-settings-roles {
 	display: flex;
 	height: 100%;

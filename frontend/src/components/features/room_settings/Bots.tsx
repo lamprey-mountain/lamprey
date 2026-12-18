@@ -72,7 +72,7 @@ export function Bots(props: VoidProps<{ room: RoomT }>) {
 	}>();
 
 	return (
-		<div class="room-settings-members">
+		<div class="admin-resource room-settings-bots">
 			<h2>bots</h2>
 			<header>
 				<div class="name">name</div>
