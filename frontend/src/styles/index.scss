@@ -4588,6 +4588,56 @@ input[type="color"] {
 	}
 }
 
+.admin-media {
+	--resource-columns: minmax(0, 2fr) minmax(5rem, 1fr) 7rem minmax(5rem, 1fr) 5.5rem;
+
+	& .uploader:hover {
+		color: $link-400;
+	}
+
+	@container (max-width: 36rem) {
+		& > ul > li {
+			grid-template-rows: 2rem repeat(2, 1.25rem);
+			height: calc(4.5rem + 22px);
+		}
+
+		& .resource-meta:nth-child(3) {
+			text-align: right;
+		}
+	}
+
+	& .file-placeholder {
+		@include center;
+		background: $bg-300;
+	}
+
+	& .resource-name > img {
+		object-fit: contain;
+	}
+
+	& .file-label {
+		min-width: 0;
+
+		& > div {
+			@include truncate;
+		}
+
+		& .dim {
+			font-size: 0.8rem;
+			font-weight: normal;
+		}
+	}
+
+	& .resource-meta {
+		@include truncate;
+		line-height: normal;
+	}
+
+	& .count {
+		font-size: 0.9rem;
+	}
+}
+
 .admin-rooms {
 	--resource-columns: minmax(0, 1fr) 7rem 4rem 5rem 5rem;
 
