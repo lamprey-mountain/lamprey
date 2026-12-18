@@ -2,11 +2,11 @@ use axum::{
     Json, Router,
     extract::DefaultBodyLimit,
     middleware,
-    response::{Html, IntoResponse, Redirect},
+    response::{Html, IntoResponse, Redirect, Response},
     routing::get,
 };
 use common::v1::types::error::{ApiError, ErrorCode};
-use http::{HeaderName, header};
+use http::{HeaderName, StatusCode, header};
 use kerosene_core::config::ListenTransport;
 use tower_http::{
     catch_panic::CatchPanicLayer, propagate_header::PropagateHeaderLayer,
@@ -130,7 +130,10 @@ pub fn create_router_media(globals: Globals) -> Router {
         .with_state(globals.clone())
         .split_for_parts();
 
+    let html_url = globals.config().html_url.to_string();
+
     let router = router
+        .route("/", get(move || async move { media_root(&html_url) }))
         .route("/api/docs.json", get(|| async { Json(api) }))
         .route(
             "/api/docs",
@@ -183,6 +186,20 @@ async fn api_fallback() -> impl IntoResponse {
     Error::from(ApiError::from_code(ErrorCode::NotFound))
 }
 
+fn media_root(html_url: &str) -> Result<Response> {
+    let rendered = minijinja::Environment::new()
+        .render_named_str(
+            "media_root.html",
+            include_str!("../html/media_root.html"),
+            minijinja::context! {
+                html_url => html_url,
+            },
+        )
+        .map_err(|e| Error::Internal(format!("failed to render media_root.html: {e}")))?;
+
+    Ok((StatusCode::NOT_FOUND, Html(rendered)).into_response())
+}
+
 /// serve an axum router on a transport
 pub async fn serve_transport(transport: ListenTransport, router: Router) -> Result<()> {
     match transport {
@@ -206,4 +223,24 @@ pub async fn serve_transport(transport: ListenTransport, router: Router) -> Resu
     }
 
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::body::to_bytes;
+
+    use super::*;
+
+    #[tokio::test]
+    async fn media_root_returns_404_html() {
+        let res = media_root("https://chat.example.com/").unwrap();
+        assert_eq!(res.status(), StatusCode::NOT_FOUND);
+        assert_eq!(
+            res.headers().get(header::CONTENT_TYPE).unwrap(),
+            "text/html; charset=utf-8"
+        );
+        let body = to_bytes(res.into_body(), usize::MAX).await.unwrap();
+        let body = std::str::from_utf8(&body).unwrap();
+        assert!(body.contains(r#"href="https://chat.example.com/""#));
+    }
 }
