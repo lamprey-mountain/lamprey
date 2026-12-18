@@ -4317,60 +4317,6 @@ input[type="color"] {
 	}
 }
 
-.admin-resource {
-	& header {
-		display: flex;
-
-		& .name {
-			width: 224px;
-			margin-left: 36px;
-			flex-shrink: 0;
-		}
-
-		& .joined {
-			width: 96px;
-			flex-shrink: 0;
-		}
-	}
-
-	& > ul > li {
-		display: flex;
-		align-items: center;
-		padding: 8px 4px;
-
-		& + li {
-			border-top: solid $sep-500 1px;
-		}
-
-		& .profile {
-			display: flex;
-			gap: 8px;
-			align-items: start;
-			width: 256px;
-			flex-shrink: 0;
-
-			& .avatar {
-				height: 32px;
-				width: 32px;
-				min-height: 32px;
-				min-width: 32px;
-				margin-top: 2px;
-			}
-
-			& .name {
-				font-size: 1rem;
-			}
-		}
-
-		& .joined {
-			width: 96px;
-			flex-shrink: 0;
-			display: flex;
-			flex-direction: column;
-		}
-	}
-}
-
 .resource-table {
 	$divider: color-mix(in oklch, #{$sep-500} 45%, transparent);
 	container-type: inline-size;
@@ -4445,7 +4391,7 @@ input[type="color"] {
 	& > ul > li {
 		height: 50px;
 		& + li {
-			border-top-color: $divider;
+			border-top: 1px solid $divider;
 		}
 		padding-block: 0;
 	}

@@ -43,6 +43,10 @@ export function ResourceList<T>(props: {
 	items: Accessor<T[]>;
 	itemKey: (item: T) => string;
 	openMenu: (item: T, x: number, y: number) => void;
+	rowProps?: (
+		item: T,
+		index: Accessor<number>,
+	) => JSX.LiHTMLAttributes<HTMLLIElement>;
 	renderItem: (item: T) => JSX.Element;
 	hasMore?: Accessor<boolean>;
 	onLoadMore?: () => void;
@@ -89,7 +93,7 @@ export function ResourceList<T>(props: {
 		props.loading?.() ? "loading..." : (props.empty ?? "nothing here");
 
 	return (
-		<div class={`admin-resource resource-table ${props.class}`}>
+		<div class={`resource-table ${props.class}`}>
 			<h2>{props.title}</h2>
 			<div class="admin-filters">
 				<Search
@@ -130,8 +134,9 @@ export function ResourceList<T>(props: {
 			>
 				<ul>
 					<For each={items()}>
-						{(item) => (
+						{(item, index) => (
 							<li
+								{...props.rowProps?.(item, index)}
 								data-id={props.itemKey(item)}
 								onContextMenu={(e) => {
 									e.preventDefault();

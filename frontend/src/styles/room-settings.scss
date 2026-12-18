@@ -5,14 +5,9 @@
 	height: 100%;
 	width: 100%;
 
-	// the scrollable pane spans the full width so its scrollbar sits on the
-	// right edge; the content itself stays narrower and left aligned
 	& .member-main {
 		flex: 1;
-
-		& > * {
-			max-width: 760px;
-		}
+		min-width: 0;
 	}
 
 	& .member-main,
@@ -21,23 +16,8 @@
 		overflow-y: auto;
 	}
 
-	& .empty {
-		padding: 8px 4px;
-	}
-
-	& .member-main > ul > li {
-		& + li {
-			border-top: solid $sep-500 1px;
-		}
-
-		padding: 8px 4px;
-		display: flex;
-		align-items: center;
+	& .room-roster > ul > li {
 		cursor: pointer;
-
-		&:hover {
-			background: $bg-300;
-		}
 
 		&.selected {
 			background: $bg-400;
@@ -46,75 +26,6 @@
 		&:focus-visible {
 			outline: 2px solid $link-400;
 			outline-offset: -2px;
-		}
-
-		& .profile {
-			display: flex;
-			gap: 8px;
-			align-items: start;
-			width: 256px;
-
-			& .avatar {
-				height: 32px;
-				width: 32px;
-				min-height: 32px;
-				min-width: 32px;
-				margin-top: 2px;
-			}
-
-			& .name {
-				font-size: 1rem;
-				/* margin-left: 2px; */
-			}
-		}
-
-		& .roles {
-			display: flex;
-			flex-wrap: wrap;
-			gap: 4px;
-			align-items: center;
-			min-width: 0;
-
-			& button {
-				padding: 0 4px;
-				font-size: 0.9em;
-				border: none;
-				border-radius: 2px;
-				background: $bg-300;
-
-				&:hover,
-				&:focus-visible {
-					background: $bg-400;
-				}
-
-				&[disabled] {
-					background: $bg-300;
-					color: inherit;
-					cursor: default;
-				}
-			}
-		}
-
-		& .member-flags {
-			margin-left: 8px;
-			flex-shrink: 0;
-		}
-
-		& .more-button {
-			opacity: 0;
-			flex-shrink: 0;
-			transition: opacity 120ms;
-		}
-
-		&:hover .more-button,
-		&:focus-within .more-button {
-			opacity: 1;
-		}
-
-		@media (hover: none) {
-			& .more-button {
-				opacity: 1;
-			}
 		}
 	}
 }
@@ -190,15 +101,44 @@
 	}
 }
 
-.room-settings-bots {
-	& > ul > li .roles {
+.resource-table.room-roster {
+	--resource-columns: minmax(0, 1fr) minmax(0, 1.25fr) 9rem;
+
+	& > ul > li {
+		min-height: 50px;
+		height: auto;
+		padding-block: 6px;
+	}
+
+	& .member-flags {
+		flex: none;
+	}
+
+	@container (max-width: 36rem) {
+		& > ul > li {
+			grid-template-rows: 2rem auto;
+
+			& > .resource-meta {
+				text-align: right;
+			}
+		}
+	}
+
+	& > ul > li > .roles {
 		display: flex;
 		flex-wrap: wrap;
 		gap: 4px;
 		align-items: center;
 		min-width: 0;
 
+		& > li {
+			min-width: 0;
+			max-width: 100%;
+		}
+
 		& button {
+			@include truncate;
+			max-width: 100%;
 			padding: 0 4px;
 			font-size: 0.9em;
 			border: none;
@@ -208,6 +148,12 @@
 			&:hover,
 			&:focus-visible {
 				background: $bg-400;
+			}
+
+			&:disabled {
+				background: $bg-300;
+				color: inherit;
+				cursor: default;
 			}
 		}
 	}

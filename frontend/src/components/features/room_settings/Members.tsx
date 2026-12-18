@@ -4,43 +4,16 @@ import {
 	createEffect,
 	createMemo,
 	createSignal,
-	For,
 	Show,
 	type VoidProps,
 } from "solid-js";
 import { useApi } from "@/api";
-import { Icon } from "@/atoms/Icon";
 import { Resizable } from "@/atoms/Resizable";
-import { Search } from "@/atoms/Search";
-import { createTooltip } from "@/atoms/Tooltip";
-import {
-	hasModerationFlags,
-	MemberFlags,
-} from "@/components/shared/MemberFlags";
-import { Avatar } from "@/components/shared/User";
-import { useCurrentUser } from "@/contexts/currentUser.tsx";
-import { useMenu } from "@/contexts/mod.tsx";
-import { useModals } from "@/contexts/modal";
-import { usePermissions } from "@/hooks/usePermissions.ts";
 import type { RoomT } from "@/types";
-import { icMore } from "@/utils/icons";
 import { MemberPanel } from "./MemberPanel";
-
+import { RoomRoster } from "./RoomRoster";
 export function Members(props: VoidProps<{ room: RoomT }>) {
-	const { setMenu } = useMenu();
 	const api = useApi();
-	const [, modalCtl] = useModals();
-
-	const currentUser = useCurrentUser();
-	const self_id = () => currentUser()?.id;
-	const { has: hasPermission } = usePermissions(
-		self_id,
-		() => props.room.id,
-		() => undefined,
-	);
-
-	const moreTooltip = createTooltip({ tip: () => "More" });
-
 	const list = api.roomMembers.useList(() => props.room.id);
 
 	const cachedIds = () => {
@@ -62,17 +35,6 @@ export function Members(props: VoidProps<{ room: RoomT }>) {
 		const ids = new Set([...(list()?.state.ids ?? []), ...cachedIds()]);
 		return [...ids].sort((a, b) => name(a).localeCompare(name(b)));
 	});
-
-	const removeRole = (user_id: string, role_id: string) => () => {
-		if (!hasPermission("RoleManage")) return;
-		modalCtl.confirm("really remove?", (conf) => {
-			if (!conf) return;
-			api.client.http.DELETE(
-				"/api/v1/room/{room_id}/role/{role_id}/member/{user_id}",
-				{ params: { path: { room_id: props.room.id, role_id, user_id } } },
-			);
-		});
-	};
 
 	const [bottom, setBottom] = createSignal<Element | undefined>();
 
@@ -121,10 +83,13 @@ export function Members(props: VoidProps<{ room: RoomT }>) {
 	const visibleIds = () => (query().length > 0 ? searchResults() : memberIds());
 
 	const [focusedIndex, setFocusedIndex] = createSignal(0);
-	let listRef: HTMLUListElement | undefined;
+	const members = createMemo(() =>
+		visibleIds().flatMap((id) => api.roomMembers.cache.get(id) ?? []),
+	);
+	let listRef: HTMLDivElement | undefined;
 
 	const activeIndex = () =>
-		Math.min(focusedIndex(), Math.max(visibleIds().length - 1, 0));
+		Math.min(focusedIndex(), Math.max(members().length - 1, 0));
 
 	const focusRow = (index: number) => {
 		const rows = listRef?.querySelectorAll<HTMLElement>("[data-member-row]");
@@ -135,7 +100,7 @@ export function Members(props: VoidProps<{ room: RoomT }>) {
 	};
 
 	const handleListKeyDown = (e: KeyboardEvent) => {
-		if (visibleIds().length === 0) return;
+		if (members().length === 0) return;
 		if (e.key === "ArrowDown") {
 			e.preventDefault();
 			focusRow(activeIndex() + 1);
@@ -147,7 +112,7 @@ export function Members(props: VoidProps<{ room: RoomT }>) {
 			focusRow(0);
 		} else if (e.key === "End") {
 			e.preventDefault();
-			focusRow(visibleIds().length - 1);
+			focusRow(members().length - 1);
 		}
 	};
 
@@ -159,141 +124,43 @@ export function Members(props: VoidProps<{ room: RoomT }>) {
 
 	return (
 		<div class="room-settings-members">
-			<div class="member-main">
-				<h2>Members</h2>
-				<Search
-					placeholder="Search users..."
-					onInput={setQuery}
-					ref={(el) => queueMicrotask(() => el.focus())}
+			<div class="member-main" ref={listRef}>
+				<RoomRoster
+					room={props.room}
+					items={members}
+					loading={() => !!list()?.state.isLoading}
+					query={query}
+					onSearch={setQuery}
+					rowProps={(i, index) => ({
+						class: "menu-user",
+						get classList() {
+							return { selected: selectedUserId() === i.user_id };
+						},
+						"data-member-row": "",
+						"data-user-id": i.user_id,
+						"data-room-id": props.room.id,
+						get tabIndex() {
+							return index() === activeIndex() ? 0 : -1;
+						},
+						onFocus: () => setFocusedIndex(index()),
+						onClick: (e) => {
+							if (!(e.target as HTMLElement).closest("button,a,input"))
+								toggleSelected(i.user_id);
+						},
+						onKeyDown: (e) => {
+							handleListKeyDown(e);
+							if (
+								e.target !== e.currentTarget ||
+								(e.key !== "Enter" && e.key !== " ")
+							)
+								return;
+							e.preventDefault();
+							toggleSelected(i.user_id);
+						},
+					})}
 				/>
-				<Show
-					when={visibleIds().length > 0}
-					fallback={
-						<div class="dim empty">
-							{query().length > 0 ? "no members found" : "loading..."}
-						</div>
-					}
-				>
-					<ul ref={listRef} onKeyDown={handleListKeyDown}>
-						<For each={visibleIds()}>
-							{(id, index) => {
-								const i = api.roomMembers.cache.get(id);
-								if (!i) return null;
-								const user = api.users.use(() => i.user_id);
-								const name = () => i.override_name ?? user()?.name;
-								return (
-									<li
-										class="menu-user"
-										classList={{ selected: selectedUserId() === i.user_id }}
-										data-member-row
-										data-user-id={i.user_id}
-										data-room-id={props.room.id}
-										tabIndex={index() === activeIndex() ? 0 : -1}
-										onFocus={() => setFocusedIndex(index())}
-										onClick={(e) => {
-											if (
-												(e.target as HTMLElement).closest("button, a, input")
-											) {
-												return;
-											}
-											toggleSelected(i.user_id);
-										}}
-										onKeyDown={(e) => {
-											if (e.key !== "Enter" && e.key !== " ") return;
-											if (e.target !== e.currentTarget) return;
-											e.preventDefault();
-											toggleSelected(i.user_id);
-										}}
-									>
-										<div class="profile">
-											<Avatar user={user()} />
-											<div>
-												<h3 class="name">{name()}</h3>
-												<ul class="roles">
-													<For each={i.roles}>
-														{(role_id) => {
-															const role = api.roles.cache.get(role_id);
-															return (
-																<li>
-																	<button
-																		type="button"
-																		class="button"
-																		title={
-																			hasPermission("RoleManage")
-																				? "click to remove this role"
-																				: undefined
-																		}
-																		disabled={!hasPermission("RoleManage")}
-																		onClick={removeRole(i.user_id, role_id)}
-																		onContextMenu={(e) => {
-																			e.preventDefault();
-																			e.stopPropagation();
-																			setMenu({
-																				type: "role",
-																				role_id,
-																				room_id: props.room.id,
-																				x: e.clientX,
-																				y: e.clientY,
-																			});
-																		}}
-																	>
-																		{role?.name ?? "unknown role"}
-																	</button>
-																</li>
-															);
-														}}
-													</For>
-													<Show when={hasPermission("RoleManage")}>
-														<li class="add">
-															<button
-																type="button"
-																class="button"
-																onClick={(e) => {
-																	e.stopPropagation();
-																	setMenu({
-																		type: "member_roles",
-																		room_id: props.room.id,
-																		user_id: i.user_id,
-																		x: e.clientX,
-																		y: e.clientY,
-																	});
-																}}
-															>
-																<em>edit roles...</em>
-															</button>
-														</li>
-													</Show>
-												</ul>
-											</div>
-										</div>
-										<Show when={hasModerationFlags(i)}>
-											<MemberFlags member={i} />
-										</Show>
-										<div style="flex:1"></div>
-										<button
-											type="button"
-											class="button icon-button more-button"
-											ref={moreTooltip.content}
-											onClick={(e) => {
-												e.stopPropagation();
-												setMenu({
-													type: "user",
-													room_id: props.room.id,
-													user_id: i.user_id,
-													x: e.clientX,
-													y: e.clientY,
-													admin: false,
-												});
-											}}
-										>
-											<Icon src={icMore} alt="more..." />
-										</button>
-									</li>
-								);
-							}}
-						</For>
-					</ul>
-					<div ref={setBottom}></div>
+				<Show when={!query()}>
+					<div ref={setBottom} />
 				</Show>
 			</div>
 			<Show when={selectedUserId()}>

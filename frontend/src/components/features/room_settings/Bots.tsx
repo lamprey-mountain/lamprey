@@ -1,6 +1,5 @@
 import { type ReferenceElement, shift } from "@floating-ui/dom";
-import { createIntersectionObserver } from "@solid-primitives/intersection-observer";
-import type { Role, RoomMember, RoomMemberOrigin } from "sdk";
+import type { Role, RoomMember } from "sdk";
 import { useFloating } from "solid-floating-ui";
 import {
 	createEffect,
@@ -12,22 +11,13 @@ import {
 	type VoidProps,
 } from "solid-js";
 import { useApi } from "@/api";
-import { useCtx } from "@/app/context";
-import { Time } from "@/atoms/Time.tsx";
-import { Avatar } from "@/components/shared/User";
 import { useCurrentUser } from "@/contexts/currentUser.tsx";
-import { useMenu } from "@/contexts/mod.tsx";
-import { useModals } from "@/contexts/modal";
 import { usePermissions } from "@/hooks/usePermissions.ts";
 import type { RoomT } from "@/types";
-import { getDate } from "@/utils/general";
+import { RoomRoster } from "./RoomRoster";
 
 export function Bots(props: VoidProps<{ room: RoomT }>) {
-	const _ctx = useCtx();
-	const { setMenu } = useMenu();
 	const api2 = useApi();
-	const [, modalCtl] = useModals();
-
 	const editRolesClear = () => setEditRoles();
 	document.addEventListener("click", editRolesClear);
 	onCleanup(() => document.removeEventListener("click", editRolesClear));
@@ -40,31 +30,25 @@ export function Bots(props: VoidProps<{ room: RoomT }>) {
 		return data;
 	});
 
-	const removeRole = (user_id: string, role_id: string) => () => {
-		modalCtl.confirm("really remove?", (conf) => {
-			if (!conf) return;
-			api2.client.http.DELETE(
-				"/api/v1/room/{room_id}/role/{role_id}/member/{user_id}",
-				{ params: { path: { room_id: props.room.id, role_id, user_id } } },
+	const [query, setQuery] = createSignal("");
+	const items = () => {
+		const q = query().trim().toLowerCase();
+		return (integrations()?.items ?? [])
+			.map(
+				({ member }) =>
+					api2.roomMembers.cache.get(`${props.room.id}:${member.user_id}`) ??
+					member,
+			)
+			.filter(
+				(m) =>
+					!q ||
+					[
+						m.override_name,
+						api2.users.cache.get(m.user_id)?.name,
+						m.user_id,
+					].some((value) => value?.toLowerCase().includes(q)),
 			);
-		});
 	};
-
-	const fetchMore = () => {
-		// TODO
-	};
-
-	const [bottom, setBottom] = createSignal<Element | undefined>();
-
-	createIntersectionObserver(
-		() => (bottom() ? [bottom()!] : []),
-		(entries) => {
-			for (const entry of entries) {
-				if (entry.isIntersecting) fetchMore();
-			}
-		},
-	);
-
 	const [editRoles, setEditRoles] = createSignal<{
 		member: RoomMember;
 		x: number;
@@ -72,95 +56,16 @@ export function Bots(props: VoidProps<{ room: RoomT }>) {
 	}>();
 
 	return (
-		<div class="admin-resource room-settings-bots">
-			<h2>bots</h2>
-			<header>
-				<div class="name">name</div>
-				<div class="joined">joined</div>
-			</header>
-			<Show when={integrations()}>
-				<ul>
-					<For each={integrations()?.items}>
-						{({ member: i }) => {
-							const user = api2.users.cache.get(i.user_id);
-							const name = () => i.override_name ?? user?.name;
-							return (
-								<li>
-									<div class="profile">
-										<Avatar user={user} />
-										<div>
-											<h3 class="name">{name()}</h3>
-											<ul class="roles">
-												<For each={i.roles ?? []}>
-													{(role_id) => {
-														const role = api2.roles.cache.get(role_id);
-														return (
-															<li>
-																<button
-																	type="button"
-																	class="button"
-																	onClick={removeRole(i.user_id, role_id)}
-																>
-																	{role?.name ?? "unknown role"}
-																</button>
-															</li>
-														);
-													}}
-												</For>
-												<li class="add">
-													<button
-														type="button"
-														class="button"
-														onClick={(e) => {
-															e.stopImmediatePropagation();
-															setEditRoles({
-																member: i,
-																x: e.clientX,
-																y: e.clientY,
-															});
-														}}
-													>
-														<em>add role...</em>
-													</button>
-												</li>
-											</ul>
-										</div>
-									</div>
-									{/* TODO
-									<div class="notes">
-										{i.deaf && <div>deaf</div>}
-										{i.mute && <div>mute</div>}
-									</div> */}
-									<div class="joined">
-										<Time date={getDate(i.joined_at)} />
-										<div class="dim">{formatOrigin(i.origin)}</div>
-									</div>
-									<div style="flex:1"></div>
-									<button
-										type="button"
-										class="button"
-										onClick={(e) => {
-											queueMicrotask(() => {
-												setMenu({
-													type: "user",
-													room_id: props.room.id,
-													user_id: i.user_id,
-													x: e.clientX,
-													y: e.clientY,
-													admin: true,
-												});
-											});
-										}}
-									>
-										options
-									</button>
-								</li>
-							);
-						}}
-					</For>
-				</ul>
-				<div ref={setBottom}></div>
-			</Show>
+		<>
+			<RoomRoster
+				room={props.room}
+				bots
+				query={query}
+				onSearch={setQuery}
+				items={items}
+				loading={() => integrations.loading}
+				editRoles={(member, x, y) => setEditRoles({ member, x, y })}
+			/>
 			<Show when={editRoles()}>
 				{(ed) => (
 					<EditRoles
@@ -171,7 +76,7 @@ export function Bots(props: VoidProps<{ room: RoomT }>) {
 					/>
 				)}
 			</Show>
-		</div>
+		</>
 	);
 }
 
@@ -296,19 +201,3 @@ const EditRoles = (props: {
 		</menu>
 	);
 };
-
-function formatOrigin(o: RoomMemberOrigin | undefined | null) {
-	switch (o?.type) {
-		case "Invite":
-			return o.code;
-		case "BotInstall":
-			return "bot install";
-		case "Bridged":
-			return "bridged";
-		case "Creator":
-			return "room creator";
-		case null:
-		case undefined:
-			return "unknown";
-	}
-}
