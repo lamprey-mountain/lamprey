@@ -102,7 +102,7 @@ export const ModalBan = (props: ModalBanProps) => {
 				<div class="bottom">
 					<button
 						type="button"
-						class="danger"
+						class="button danger"
 						onClick={handleBan}
 						disabled={loading()}
 					>

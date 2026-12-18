@@ -78,7 +78,7 @@ export const ModalKick = (props: ModalKickProps) => {
 				</div>
 
 				<div class="bottom">
-					<button type="button" class="danger" onClick={handleKick}>
+					<button type="button" class="button danger" onClick={handleKick}>
 						kick
 					</button>
 					<button type="button" class="button" onClick={() => modalCtl.close()}>

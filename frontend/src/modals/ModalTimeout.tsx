@@ -94,7 +94,7 @@ export const ModalTimeout = (props: ModalTimeoutProps) => {
 				<div class="bottom">
 					<button
 						type="button"
-						class="danger"
+						class="button danger"
 						onClick={handleTimeout}
 						disabled={loading() || !duration()}
 					>
