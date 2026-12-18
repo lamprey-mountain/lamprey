@@ -346,7 +346,7 @@ impl ContentSearcher {
             }
         }
 
-        q.must(SCHEMA.query_doctype(Doctype::RoomMember));
+        q.must(SCHEMA.query_doctype(Doctype::Room));
         q.must(msg.visibility.into_query());
         let query = q.build();
 
