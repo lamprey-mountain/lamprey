@@ -401,6 +401,45 @@ async fn text_preserves_special_chars_crlf_nul_and_explicit_type_wins() {
 }
 
 #[tokio::test]
+async fn response_preserves_binary_file_and_views() {
+    let snap = snapshot_with_files(
+        "index.js",
+        &[
+            (
+                "index.js",
+                br#"
+                import { Response } from "lamprey:http";
+                import file from "./raw.bin" with { type: "file" };
+                export default { name: "binary-http" };
+                export function register(ctl) {
+                    ctl.onHttp().id("http").run(async () => {
+                        const bytes = new Uint8Array([42, 0, 255, 43]);
+                        const view = bytes.subarray(1, 3);
+                        for (const body of [view, new DataView(bytes.buffer, 1, 2),
+                            view.slice().buffer, new Blob([file])]) {
+                            const blob = await new Response(body).blob();
+                            if (String(await blob.bytes()) !== "0,255") throw Error("bad body");
+                        }
+                        return new Response(file);
+                    });
+                }
+            "#,
+            ),
+            ("raw.bin", &[0, 255]),
+        ],
+    );
+    let (_, response) = run_snapshot(
+        snap,
+        EvalInput::Http {
+            request: http::Request::new(Bytes::new()),
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(response.unwrap().body().as_ref(), &[0, 255]);
+}
+
+#[tokio::test]
 async fn nested_imports_builtins_and_bytecode_entrypoint_with_submodule_assets() {
     // Entrypoint itself has NO static import attributes (so it goes through bytecode),
     // while ./sub/page.js imports text/json/file assets statically and index.js uses lamprey:http.

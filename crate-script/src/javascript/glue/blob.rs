@@ -51,7 +51,7 @@ impl Blob {
                     .ok_or_else(|| Exception::throw_type(ctx, "Blob parts must be an array"))?;
 
                 for part in parts.iter::<Value>() {
-                    append_part(ctx, &mut data, part?)?;
+                    data.extend_from_slice(&body_part(ctx, part?)?.data);
                 }
             }
         }
@@ -267,22 +267,21 @@ fn now_millis() -> i64 {
         .unwrap_or_default()
 }
 
-fn append_part<'js>(ctx: &Ctx<'js>, data: &mut Vec<u8>, part: Value<'js>) -> JsResult<()> {
+pub(super) fn body_part<'js>(ctx: &Ctx<'js>, part: Value<'js>) -> JsResult<Blob> {
     if let Some(string) = part.as_string() {
-        data.extend_from_slice(string.to_string()?.as_bytes());
-        return Ok(());
+        return Ok(Blob::from_bytes(Bytes::from(string.to_string()?), ""));
     }
-
+    if let Ok(file) = Class::<File>::from_value(&part) {
+        return Ok(file.borrow().blob.clone());
+    }
     if let Ok(blob) = Class::<Blob>::from_value(&part) {
-        data.extend_from_slice(&blob.borrow().data);
-        return Ok(());
+        return Ok(blob.borrow().clone());
     }
 
     if let Some(buffer) = ArrayBuffer::from_value(part.clone()) {
         // SAFETY: copy the bytes immediately and don't call back into js while borrowed
         if let Some(bytes) = unsafe { buffer.as_bytes() } {
-            data.extend_from_slice(bytes);
-            return Ok(());
+            return Ok(Blob::from_bytes(Bytes::copy_from_slice(bytes), ""));
         }
     }
 
@@ -299,8 +298,10 @@ fn append_part<'js>(ctx: &Ctx<'js>, data: &mut Vec<u8>, part: Value<'js>) -> JsR
                 if let Some(bytes) = unsafe { buffer.as_bytes() } {
                     let end = offset.saturating_add(len);
                     if end <= bytes.len() {
-                        data.extend_from_slice(&bytes[offset..end]);
-                        return Ok(());
+                        return Ok(Blob::from_bytes(
+                            Bytes::copy_from_slice(&bytes[offset..end]),
+                            "",
+                        ));
                     }
                 }
             }
@@ -309,7 +310,7 @@ fn append_part<'js>(ctx: &Ctx<'js>, data: &mut Vec<u8>, part: Value<'js>) -> JsR
 
     Err(Exception::throw_type(
         ctx,
-        "Blob part must be a string, Blob, ArrayBuffer, or ArrayBufferView",
+        "Expected a string, File, Blob, ArrayBuffer, or ArrayBufferView",
     ))
 }
 

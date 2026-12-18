@@ -6,7 +6,10 @@ use rquickjs::{
     prelude::Opt,
 };
 
-use crate::javascript::glue::{blob::Blob, http::Headers};
+use crate::javascript::glue::{
+    blob::{Blob, body_part},
+    http::Headers,
+};
 
 /// http response object
 #[rquickjs::class]
@@ -86,11 +89,18 @@ impl Response {
             }
         }
 
-        let body_bytes = if body.is_string() {
-            Bytes::from(body.into_string().unwrap().to_string()?)
-        } else {
-            // TODO: support other bodies like uint8 array
+        let body_bytes = if body.is_null() || body.is_undefined() {
             Bytes::new()
+        } else {
+            let part = body_part(&ctx, body)?;
+            if !part.ty.is_empty() && !headers.contains_key(http::header::CONTENT_TYPE) {
+                headers.insert(
+                    http::header::CONTENT_TYPE,
+                    HeaderValue::from_str(&part.ty)
+                        .map_err(|_| rquickjs::Error::new_from_js("Blob.type", "Content-Type"))?,
+                );
+            }
+            part.data
         };
 
         Ok(Self {
