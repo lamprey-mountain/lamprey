@@ -66,7 +66,6 @@ impl DataSession for Postgres {
 
     async fn session_get_by_token(&mut self, token: SessionToken) -> Result<Session> {
         let mut conn = self.acquire().await?;
-        tracing::debug!("session_get_by_token: {:?}", token);
         let session = query_as!(
             DbSession,
             r#"SELECT id, user_id, token, status as "status: _", name, expires_at, type as ty, application_id, last_seen_at, ip_addr::text, user_agent, country_code, country_name, city_name, authorized_at, deauthorized_at, sudo_expires_at FROM session WHERE token = $1"#,
@@ -76,7 +75,6 @@ impl DataSession for Postgres {
             .await
             .map_err(|e| match e {
                 sqlx::Error::RowNotFound => {
-                    tracing::debug!("session_get_by_token: row not found for {:?}", token);
                     Error::ApiError(ApiError::from_code(
                         ErrorCode::UnknownSession,
                     ))
