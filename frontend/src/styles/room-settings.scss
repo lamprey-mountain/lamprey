@@ -785,7 +785,7 @@
 }
 
 .room-settings-automod .automod-test {
-	background: oklch(from $bg-150 l c h / .5);
+	background: oklch(from $bg-150 l c h / 0.5);
 	overflow-y: auto;
 	width: 100%;
 
@@ -835,7 +835,7 @@
 
 .room-settings-automod.testing > .automod-main {
 	max-width: 60ch;
-	padding-right: .5rem;
+	padding-right: 0.5rem;
 }
 
 .room-settings-automod > .automod-main {

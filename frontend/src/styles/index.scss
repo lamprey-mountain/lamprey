@@ -2909,10 +2909,8 @@ button.big {
 		border: solid $sep-300 1px;
 		border-radius: 4px;
 		padding: 8px;
-		display: flex;
 		align-items: center;
 		gap: 8px;
-		border-radius: 4px;
 
 		& .warning {
 			flex: 1;
@@ -4535,7 +4533,10 @@ input[type="color"] {
 }
 
 .admin-media {
-	--resource-columns: minmax(0, 2fr) minmax(5rem, 1fr) 7rem minmax(5rem, 1fr) 5.5rem;
+	--resource-columns: minmax(0, 2fr) minmax(5rem, 1fr) 7rem minmax(
+		5rem,
+		1fr
+	) 5.5rem;
 
 	& .uploader:hover {
 		color: $link-400;

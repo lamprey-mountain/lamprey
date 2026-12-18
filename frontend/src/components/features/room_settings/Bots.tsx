@@ -18,7 +18,14 @@ import { RoomRoster } from "./RoomRoster";
 
 export function Bots(props: VoidProps<{ room: RoomT }>) {
 	const api2 = useApi();
-	const editRolesClear = () => setEditRoles();
+	const editRolesClear = (event: MouseEvent) => {
+		if (
+			event.target instanceof Element &&
+			event.target.closest("menu.edit-roles")
+		)
+			return;
+		setEditRoles();
+	};
 	document.addEventListener("click", editRolesClear);
 	onCleanup(() => document.removeEventListener("click", editRolesClear));
 
@@ -178,7 +185,6 @@ const EditRoles = (props: {
 				translate: `${menuFloating.x}px ${menuFloating.y}px`,
 			}}
 			ref={setMenuRef}
-			onClick={(e) => e.stopImmediatePropagation()}
 		>
 			<For each={getRoles()}>
 				{(r) => (
