@@ -4,8 +4,8 @@ const SOURCE: &str = include_str!("streams.js");
 const CHUNK_SIZE: usize = 64 * 1024;
 
 /// install the web streams globals
-pub fn setup(ctx: &Ctx<'_>) -> JsResult<()> {
-    ctx.eval::<(), _>(SOURCE)
+pub fn setup<'js>(ctx: &Ctx<'js>) -> JsResult<Object<'js>> {
+    ctx.eval(SOURCE)
 }
 
 /// create a readable stream from raw bytes
@@ -36,7 +36,8 @@ mod tests {
 
         ctx.with(|ctx| {
             Class::<Blob>::define(&ctx.globals()).unwrap();
-            setup(&ctx).unwrap();
+            let helpers = setup(&ctx).unwrap();
+            ctx.globals().set("streams", helpers).unwrap();
             ctx.eval::<Promise, _>(source)
                 .unwrap()
                 .finish::<String>()
@@ -174,6 +175,63 @@ mod tests {
             "#);
 
         assert_eq!(result, "abab");
+    }
+
+    #[test]
+    fn cancelling_one_branch_does_not_close_the_other() {
+        let result = run(r#"
+                (async () => {
+                    const [left, right] = ReadableStream.from(["a", "b"]).tee();
+                    await left.cancel();
+                    let out = "";
+                    for await (const chunk of right) out += chunk;
+                    return out;
+                })()
+            "#);
+        assert_eq!(result, "ab");
+    }
+
+    #[test]
+    fn both_cancellations_release_the_source_once_even_with_a_read_in_flight() {
+        let result = run(r#"
+            (async () => {
+                const results = [];
+                for (const buffered of [true, false]) {
+                    let calls = 0;
+                    const source = new ReadableStream({
+                        start(c) { if (buffered) c.enqueue("buffered"); },
+                        cancel(reasons) { ++calls; results.push(reasons.join("+")); },
+                    });
+                    const [left, right] = source.tee();
+                    // Allow the initial pulls to fill both queues or block on a read.
+                    for (let i = 0; i < 8; ++i) await Promise.resolve();
+                    await Promise.all([left.cancel("l"), right.cancel("r")]);
+                    results.push(calls, source.locked);
+                }
+                return results.join();
+            })()
+        "#);
+        assert_eq!(result, "l+r,1,false,l+r,1,false");
+    }
+
+    #[test]
+    fn byte_tee_rejects_non_bytes_on_both_branches_before_delivery() {
+        let result = run(r#"
+            (async () => {
+                const errors = [];
+                for (const value of ["text", null, new DataView(new ArrayBuffer(1))]) {
+                    const source = ReadableStream.from([value]);
+                    const branches = streams.teeBytes(source);
+                    for (const branch of branches) {
+                        try { await branch.getReader().read(); }
+                        catch (e) { errors.push(e.name); }
+                    }
+                    if (source.locked) throw Error("source still locked");
+                }
+                return String(errors.filter(e => e === "TypeError").length);
+            })()
+        "#);
+        assert_eq!(result, "6");
     }
 
     #[test]

@@ -201,6 +201,65 @@
         }
     }
 
+    // Disturbance survives releaseLock. HTTP bodies also need independent copies
+    // of bytes, unlike ordinary streams which tee object references.
+    const disturbed = new WeakSet();
+    function tee(source, copyBytes) {
+        const reader = source.getReader();
+        let pending;
+        let finished = false;
+        const branches = [0, 1].map(() => {
+            const branch = { cancelled: false };
+            branch.stream = new ReadableStream({
+                start(controller) { branch.controller = controller; },
+                pull() {
+                    if (!finished) pending ??= pump();
+                    return pending;
+                },
+                cancel(reason) {
+                    branch.cancelled = true;
+                    branch.reason = reason;
+                    if (!finished && branches.every((b) => b.cancelled)) {
+                        finished = true;
+                        try {
+                            return reader.cancel(branches.map((b) => b.reason));
+                        } finally {
+                            // An in-flight pump owns release until its read settles.
+                            if (!pending) reader.releaseLock();
+                        }
+                    }
+                },
+            });
+            return branch;
+        });
+
+        async function pump() {
+            try {
+                const { done, value } = await reader.read();
+                if (finished) return;
+                if (done) finished = true;
+                if (!done && copyBytes && !(value instanceof Uint8Array)) {
+                    throw new TypeError("Expected byte stream");
+                }
+                // Validate and copy before either consumer sees the chunk.
+                const copy = !done && copyBytes && !branches[1].cancelled
+                    ? new Uint8Array(value) : value;
+                for (const [i, branch] of branches.entries()) {
+                    if (branch.cancelled) continue;
+                    if (done) branch.controller.close();
+                    else branch.controller.enqueue(i === 1 ? copy : value);
+                }
+            } catch (error) {
+                finished = true;
+                for (const b of branches) if (!b.cancelled) b.controller.error(error);
+            } finally {
+                pending = undefined;
+                if (finished) reader.releaseLock();
+            }
+        }
+        return branches.map((b) => b.stream);
+    }
+
     class ReadableStream {
         #source;
         #strategy;
@@ -285,6 +344,7 @@
         }
 
         cancel(reason) {
+            if (this.locked) return Promise.reject(new TypeError("stream is locked"));
             return this.#cancel(reason);
         }
 
@@ -366,41 +426,7 @@
         }
 
         tee() {
-            const reader = this.getReader();
-            const branches = [0, 1].map(() => {
-                let controller;
-                const stream = new ReadableStream({
-                    start(value) {
-                        controller = value;
-                    },
-                });
-                return { stream, controller };
-            });
-
-            (async () => {
-                try {
-                    for (;;) {
-                        const result = await reader.read();
-                        if (result.done) {
-                            for (const branch of branches) {
-                                branch.controller.close();
-                            }
-                            return;
-                        }
-                        for (const branch of branches) {
-                            branch.controller.enqueue(result.value);
-                        }
-                    }
-                } catch (error) {
-                    for (const branch of branches) {
-                        branch.controller.error(error);
-                    }
-                } finally {
-                    reader.releaseLock();
-                }
-            })();
-
-            return branches.map((branch) => branch.stream);
+            return tee(this, false);
         }
 
         values(options = {}) {
@@ -428,6 +454,7 @@
         }
 
         #read() {
+            disturbed.add(this);
             if (this.#state === "errored") {
                 return Promise.reject(this.#storedError);
             }
@@ -452,6 +479,7 @@
         }
 
         #readBYOB(view) {
+            disturbed.add(this);
             const bytes = toBytesView(view);
             if (bytes.byteLength === 0) {
                 return Promise.reject(
@@ -707,6 +735,7 @@
         }
 
         #cancel(reason) {
+            disturbed.add(this);
             if (this.#state === "closed") {
                 return Promise.resolve();
             }
@@ -1234,4 +1263,8 @@
         CountQueuingStrategy,
         ByteLengthQueuingStrategy,
     });
+    return {
+        disturbed: (stream) => disturbed.has(stream),
+        teeBytes: (stream) => tee(stream, true),
+    };
 })();
