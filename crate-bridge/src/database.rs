@@ -330,9 +330,25 @@ impl Database for SqliteDatabase {
 
     async fn portal_delete(&self, id: PortalId) -> Result<()> {
         let id = id.to_string();
-        query!("DELETE FROM portal WHERE id = ?", id)
-            .execute(&self.pool)
+        let mut txn = self.pool.begin().await?;
+        sqlx::query(
+            "DELETE FROM message_attachment WHERE message_id IN (SELECT id FROM message WHERE portal_id = ?)",
+        )
+        .bind(&id)
+        .execute(&mut *txn)
+        .await?;
+        sqlx::query("DELETE FROM reaction WHERE portal_id = ?")
+            .bind(&id)
+            .execute(&mut *txn)
             .await?;
+        sqlx::query("DELETE FROM message WHERE portal_id = ?")
+            .bind(&id)
+            .execute(&mut *txn)
+            .await?;
+        query!("DELETE FROM portal WHERE id = ?", id)
+            .execute(&mut *txn)
+            .await?;
+        txn.commit().await?;
         Ok(())
     }
 
