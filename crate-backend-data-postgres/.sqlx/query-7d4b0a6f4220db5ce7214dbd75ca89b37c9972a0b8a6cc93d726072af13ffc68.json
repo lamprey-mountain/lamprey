@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select\n    channel.id,\n    channel.type as \"ty: DbChannelType\",\n    u.message_id as \"last_read_id?\",\n    coalesce(u.message_id < channel.last_message_id, true) as \"is_unread!\",\n    coalesce(u.mention_count, 0) as \"mention_count!\",\n    (\n        channel.type in ('Dm', 'Gdm')\n        and not exists (\n            select 1 from dm_visible v\n            where v.channel_id = channel.id and v.user_id = $2\n        )\n    ) as \"hidden!\"\nfrom channel\nleft join unread u on u.channel_id = channel.id and u.user_id = $2\nwhere channel.id = ANY($1)",
+  "query": "select\n    channel.id,\n    channel.type as \"ty: DbChannelType\",\n    u.message_id as \"last_read_id?\",\n    coalesce(u.message_id < channel.last_message_id, true) as \"is_unread!\",\n    coalesce(u.mention_count, 0) as \"mention_count!\",\n    (\n        channel.type in ('Dm', 'Gdm')\n        and not exists (\n            select 1 from dm_visible v\n            where v.channel_id = channel.id and v.user_id = $2\n        )\n    ) as \"hidden!\",\n    st.expires_at as \"slowmode_thread_expire_at?\"\nfrom channel\nleft join unread u on u.channel_id = channel.id and u.user_id = $2\nleft join channel_slowmode_thread st\n    on st.channel_id = channel.id and st.user_id = $2 and st.expires_at > now()\nwhere channel.id = ANY($1)",
   "describe": {
     "columns": [
       {
@@ -81,6 +81,17 @@
         "name": "hidden!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "slowmode_thread_expire_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "channel_slowmode_thread",
+            "name": "expires_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -95,8 +106,9 @@
       true,
       null,
       null,
-      null
+      null,
+      true
     ]
   },
-  "hash": "1424029371c68c790397955356fd2f28dcd66168783a3ae26622e6da8009a7b7"
+  "hash": "7d4b0a6f4220db5ce7214dbd75ca89b37c9972a0b8a6cc93d726072af13ffc68"
 }

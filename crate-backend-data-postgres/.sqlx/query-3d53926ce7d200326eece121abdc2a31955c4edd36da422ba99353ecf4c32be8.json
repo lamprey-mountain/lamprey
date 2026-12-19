@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "select\n    channel.id,\n    channel.type as \"ty: DbChannelType\",\n    u.message_id as \"last_read_id?\",\n    coalesce(u.message_id < channel.last_message_id, true) as \"is_unread!\",\n    coalesce(u.mention_count, 0) as \"mention_count!\",\n    (\n        channel.type in ('Dm', 'Gdm')\n        and not exists (\n            select 1 from dm_visible v\n            where v.channel_id = channel.id and v.user_id = $2\n        )\n    ) as \"hidden!\"\nfrom channel\nleft join unread u on u.channel_id = channel.id and u.user_id = $2\nwhere channel.id = $1\n",
+  "query": "select\n    channel.id,\n    channel.type as \"ty: DbChannelType\",\n    u.message_id as \"last_read_id?\",\n    coalesce(u.message_id < channel.last_message_id, true) as \"is_unread!\",\n    coalesce(u.mention_count, 0) as \"mention_count!\",\n    (\n        channel.type in ('Dm', 'Gdm')\n        and not exists (\n            select 1 from dm_visible v\n            where v.channel_id = channel.id and v.user_id = $2\n        )\n    ) as \"hidden!\",\n    st.expires_at as \"slowmode_thread_expire_at?\"\nfrom channel\nleft join unread u on u.channel_id = channel.id and u.user_id = $2\nleft join channel_slowmode_thread st\n    on st.channel_id = channel.id and st.user_id = $2 and st.expires_at > now()\nwhere channel.id = $1\n",
   "describe": {
     "columns": [
       {
@@ -81,6 +81,17 @@
         "name": "hidden!",
         "type_info": "Bool",
         "origin": "Expression"
+      },
+      {
+        "ordinal": 6,
+        "name": "slowmode_thread_expire_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "channel_slowmode_thread",
+            "name": "expires_at"
+          }
+        }
       }
     ],
     "parameters": {
@@ -95,8 +106,9 @@
       true,
       null,
       null,
-      null
+      null,
+      true
     ]
   },
-  "hash": "bc3e7c9bad84ae03bce4400847d2b53c44f220905d789d77d1a6c184e22001ce"
+  "hash": "3d53926ce7d200326eece121abdc2a31955c4edd36da422ba99353ecf4c32be8"
 }

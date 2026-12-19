@@ -126,6 +126,7 @@ impl ServiceChannels {
                 channel.is_unread = Some(p.is_unread);
                 channel.last_read_id = p.last_read_id.map(Into::into);
                 channel.mention_count = Some(p.mention_count as u64);
+                channel.slowmode_thread_expire_at = p.slowmode_thread_expire_at.map(Into::into);
                 if matches!(channel.ty, ChannelType::Dm | ChannelType::Gdm) {
                     channel.hidden = Some(p.hidden);
                 }

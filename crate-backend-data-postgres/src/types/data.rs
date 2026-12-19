@@ -253,6 +253,7 @@ pub struct DbChannelPrivate {
     pub is_unread: bool,
     pub mention_count: i64,
     pub hidden: bool,
+    pub slowmode_thread_expire_at: Option<PrimitiveDateTime>,
 }
 
 pub struct DbChannelCreate {

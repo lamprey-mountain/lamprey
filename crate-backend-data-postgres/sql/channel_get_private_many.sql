@@ -10,7 +10,10 @@ select
             select 1 from dm_visible v
             where v.channel_id = channel.id and v.user_id = $2
         )
-    ) as "hidden!"
+    ) as "hidden!",
+    st.expires_at as "slowmode_thread_expire_at?"
 from channel
 left join unread u on u.channel_id = channel.id and u.user_id = $2
+left join channel_slowmode_thread st
+    on st.channel_id = channel.id and st.user_id = $2 and st.expires_at > now()
 where channel.id = ANY($1)
