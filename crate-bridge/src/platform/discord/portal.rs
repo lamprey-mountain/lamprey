@@ -1,17 +1,25 @@
 use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::future::Future;
+use std::sync::Arc;
+use std::time::Duration;
 
-use tokio::sync::broadcast;
-use tracing::{debug, error, warn};
-use twilight_http::Client as HttpClient;
+use opentelemetry::trace::FutureExt;
+use tracing::{Instrument, debug, error, warn};
+use twilight_http::{Client as HttpClient, Error as HttpError, error::ErrorType};
 use twilight_model::channel::message::AllowedMentions;
 use twilight_model::channel::message::embed::{Embed, EmbedImage};
 use twilight_model::channel::{Channel, ChannelType, Message};
 use twilight_model::http::attachment::Attachment as HttpAttachment;
 use twilight_model::id::Id;
 
-use crate::bridge_old::{MessageData, Portal, PortalEvent, PortalHandle, PortalId, ThreadId};
-use crate::platform::discord::{ChannelId, WebhookId};
+use crate::bridge_old::{
+    MessageData, Portal, PortalEvent, PortalEventEnvelope, PortalHandle, PortalId, ThreadId,
+};
+use crate::platform::backfill::{
+    BackfillOutcome, BackfillResult, CursorTracker, PortalLoop, emit_backfill_event,
+    finish_backfill, is_permanent_http_status, run_portal_loop, update_peer_cursor,
+};
+use crate::platform::discord::ChannelId;
 use crate::prelude::*;
 use crate::types::Platform;
 use crate::util::mentions::MessageTransformer;
@@ -22,9 +30,9 @@ pub struct DiscordPortal {
     handle: PortalHandle,
     http: Arc<HttpClient>,
     http_client: reqwest::Client,
-    /// last lamprey message id that was bridged, used to keep the persisted
-    /// backfill cursor monotonic
-    lamprey_cursor: Mutex<lamprey::MessageId>,
+    /// monotonic lamprey backfill cursor with live write deferral
+    lamprey_cursor: CursorTracker<lamprey::MessageId>,
+    backfill_retry_delay: Duration,
 }
 
 impl DiscordPortal {
@@ -35,7 +43,26 @@ impl DiscordPortal {
         http: Arc<HttpClient>,
         http_client: reqwest::Client,
     ) -> (PortalId, Result<()>) {
-        let lamprey_cursor = Mutex::new(
+        Self::spawn_with_retry_delay(
+            portal_id,
+            portal,
+            handle,
+            http,
+            http_client,
+            super::TASK_RESTART_DELAY,
+        )
+        .await
+    }
+
+    pub(super) async fn spawn_with_retry_delay(
+        portal_id: PortalId,
+        portal: Portal,
+        handle: PortalHandle,
+        http: Arc<HttpClient>,
+        http_client: reqwest::Client,
+        backfill_retry_delay: Duration,
+    ) -> (PortalId, Result<()>) {
+        let lamprey_cursor = CursorTracker::new(
             portal
                 .lamprey
                 .as_ref()
@@ -50,114 +77,121 @@ impl DiscordPortal {
             http,
             http_client,
             lamprey_cursor,
+            backfill_retry_delay,
         };
         (portal_id, me.run().await)
     }
 
     async fn run(self) -> Result<()> {
-        let mut events = self.handle.subscribe();
-
-        self.backfill().await?;
-
-        loop {
-            let envelope = match events.recv().await {
-                Ok(e) => e,
-                Err(broadcast::error::RecvError::Lagged(n)) => {
-                    crate::telemetry::lag("discord", "portal", n);
-                    warn!(portal_id=%self.portal_id, n, "portal event receiver lagged, skipping");
-                    continue;
-                }
-                Err(broadcast::error::RecvError::Closed) => break,
-            };
-
-            envelope
-                .observe(
-                    "discord",
-                    self.portal_id,
-                    self.handle_event(&envelope.event, envelope.thread),
-                )
-                .await;
-        }
-
-        Ok(())
+        run_portal_loop(&self).await
     }
 
-    async fn backfill(&self) -> Result<()> {
-        crate::telemetry::backfill("discord", self.portal_id, self.fetch_history()).await
-    }
-
-    async fn fetch_history(&self) -> Result<bool> {
-        let _permit = self.handle.bridge.backfill_semaphore.acquire().await?;
-        // TODO: non-blocking backfill (see LampreyPortal comment)
+    fn backfill_future(&self) -> impl Future<Output = BackfillResult> + Send + 'static {
+        let portal_id = self.portal_id;
         let discord_cfg = self.portal.discord.as_ref().unwrap();
-        // prefer the persisted cursor so we catch up after a reconnect
-        let mut last_id = self
-            .handle
+        let channel_id = discord_cfg.channel_id;
+        let fallback_last_id = discord_cfg.last_id;
+        let handle = self.handle.clone();
+        let http = self.http.clone();
+        Self::backfill(handle, http, channel_id, fallback_last_id).instrument(tracing::debug_span!(
+            "discord backfill",
+            portal_id = %portal_id,
+            channel_id = %channel_id,
+        ))
+    }
+
+    async fn backfill(
+        handle: PortalHandle,
+        http: Arc<HttpClient>,
+        channel_id: ChannelId,
+        fallback_last_id: discord::MessageId,
+    ) -> BackfillResult {
+        let mut last_id = handle
             .bridge
             .db
-            .portal_get_by_discord_channel(discord_cfg.channel_id.to_string())
+            .portal_get_by_discord_channel(channel_id.to_string())
             .await?
             .and_then(|portal| portal.discord)
             .map(|discord| discord.last_id)
-            .unwrap_or(discord_cfg.last_id);
+            .unwrap_or(fallback_last_id);
 
-        debug!(last_id=%last_id, "start backfill");
+        if !handle.wait_for_peer().await {
+            return Ok(BackfillOutcome::Closed);
+        }
+
+        let permit = handle.bridge.backfill_semaphore.acquire().await?;
+        let covered_epoch = handle.backfill_epoch(Platform::Discord);
+        debug!(last_id = %last_id, "start backfill");
 
         loop {
-            let messages = self
-                .http
-                .channel_messages(discord_cfg.channel_id)
-                .after(last_id)
-                .limit(100)
-                .await;
-            let messages = match messages {
-                Ok(r) => match r.model().await {
-                    Ok(m) => m,
-                    Err(e) => {
-                        warn!(%last_id, "failed to fetch messages: {e:?}");
-                        return Ok(false);
-                    }
-                },
-                Err(e) => {
-                    warn!(%last_id, "failed to fetch messages: {e:?}");
-                    return Ok(false);
-                }
-            };
-
-            debug!(count=%messages.len(), "backfill messages");
-
-            // break if messages is empty
-            if messages.is_empty() {
-                return Ok(true);
+            if !handle.is_backfill_epoch_valid(Platform::Discord, covered_epoch) {
+                return Ok(BackfillOutcome::Invalidated);
             }
 
-            let mut messages = messages;
+            let mut messages = http
+                .channel_messages(channel_id)
+                .after(last_id)
+                .limit(100)
+                .await?
+                .model()
+                .await?;
+            debug!(count = %messages.len(), "backfill messages");
+            if messages.is_empty() {
+                break;
+            }
             messages.reverse();
-            let messages = messages;
 
             for message in messages {
                 let message_id = message.id;
                 let event = PortalEvent::MessageCreate(MessageData::Discord {
                     message: Box::new(message),
                 });
-
-                self.handle.broadcast("discord", event, None, true);
+                if let Some(early) =
+                    emit_backfill_event(&handle, Platform::Discord, covered_epoch, event).await
+                {
+                    return Ok(early);
+                }
                 last_id = message_id;
             }
         }
+
+        drop(permit);
+        finish_backfill(&handle, Platform::Discord, covered_epoch).await
     }
 
-    /// persist the backfill cursor so reconnects don't replay old messages
-    #[tracing::instrument(name = "bridge.cursor", skip_all, fields(source = "lamprey", portal_id = %self.portal_id, sequence = %last_id))]
-    async fn update_lamprey_cursor(&self, last_id: lamprey::MessageId) {
-        {
-            let mut cursor = self.lamprey_cursor.lock().unwrap();
-            if last_id <= *cursor {
-                return;
-            }
-            *cursor = last_id;
+    /// best-effort lookup of a bridged discord reply target
+    ///
+    /// falls back to the parent channel when replying inside a thread to the
+    /// starter message, and returns `None` on errors so missing or inaccessible
+    /// reply targets never block message delivery
+    async fn fetch_reply_message(
+        &self,
+        channel_id: ChannelId,
+        parent_channel_id: ChannelId,
+        discord_msg_id: discord::MessageId,
+    ) -> Option<(ChannelId, Message)> {
+        let mut candidates = vec![channel_id];
+        if channel_id != parent_channel_id {
+            candidates.push(parent_channel_id);
         }
+        for target_channel in candidates {
+            match self.http.message(target_channel, discord_msg_id).await {
+                Ok(res) => match res.model().await {
+                    Ok(msg) => return Some((target_channel, msg)),
+                    Err(err) => {
+                        debug!(%target_channel, %discord_msg_id, "failed to decode reply target: {err}");
+                    }
+                },
+                Err(err) => {
+                    debug!(%target_channel, %discord_msg_id, "failed to fetch reply target: {err}");
+                }
+            }
+        }
+        None
+    }
 
+    #[tracing::instrument(name = "bridge.cursor", skip_all, fields(source = "lamprey", portal_id = %self.portal_id, sequence = %last_id))]
+    async fn persist_lamprey_cursor(&self, last_id: lamprey::MessageId) -> bool {
         let result = self
             .handle
             .bridge
@@ -165,9 +199,10 @@ impl DiscordPortal {
             .portal_update_lamprey_last_id(self.portal_id, last_id)
             .await;
         crate::telemetry::cursor("lamprey", result.is_ok());
-        if let Err(err) = result {
+        if let Err(err) = &result {
             warn!(portal_id = %self.portal_id, "failed to update lamprey cursor: {err}");
         }
+        result.is_ok()
     }
 
     // Message-based thread channel ids equal their starter message id; private
@@ -220,11 +255,10 @@ impl DiscordPortal {
         (is_thread && channel.parent_id == Some(parent_id)).then_some(channel)
     }
 
-    async fn handle_event(&self, event: &PortalEvent, thread: Option<ThreadId>) -> Result<()> {
+    async fn handle_event(&self, envelope: &PortalEventEnvelope) -> Result<()> {
+        let event = &envelope.event;
+        let thread = envelope.thread;
         match event {
-            PortalEvent::Backfill(Platform::Discord) => {
-                self.backfill().await?;
-            }
             PortalEvent::Typing(_) => {
                 // discord doesn't have any good way of bridging typing notifications
                 // NOTE: maybe i could send typing notifs through the bridge bot if anyone is typing on lamprey?
@@ -243,6 +277,21 @@ impl DiscordPortal {
                     MessageData::Discord { .. } => return Ok(()),
                 };
 
+                // skip messages authored by puppets synced from another platform so
+                // concurrent backfill cannot echo them back before db.message_create commits
+                if let Some(db_user) = self
+                    .handle
+                    .bridge
+                    .db
+                    .puppet_get_by_lamprey_id(msg.author_id.to_string())
+                    .await?
+                {
+                    if db_user.source_platform != Platform::Lamprey {
+                        update_peer_cursor(self, msg.id, envelope).await;
+                        return Ok(());
+                    }
+                }
+
                 // check if message has already been bridged
                 if self
                     .handle
@@ -252,12 +301,12 @@ impl DiscordPortal {
                     .await?
                     .is_some()
                 {
-                    self.update_lamprey_cursor(msg.id).await;
+                    update_peer_cursor(self, msg.id, envelope).await;
                     return Ok(());
                 }
 
                 let discord_cfg = self.portal.discord.as_ref().unwrap();
-                let (webhook_id, webhook_token) = parse_webhook_url(&discord_cfg.webhook_url)?;
+                let (webhook_id, webhook_token) = discord_cfg.parse_webhook_url()?;
                 let thread_id = self.resolve_thread(thread).await?;
                 let channel_id = thread_id.unwrap_or(discord_cfg.channel_id);
 
@@ -267,7 +316,7 @@ impl DiscordPortal {
                     _ => {
                         debug!("unsupported lamprey message type");
                         // TODO: format and send anyways?
-                        self.update_lamprey_cursor(msg.id).await;
+                        update_peer_cursor(self, msg.id, envelope).await;
                         return Ok(());
                     }
                 };
@@ -303,35 +352,34 @@ impl DiscordPortal {
                         .await?
                     {
                         if let Some(discord_msg_id) = bridge_msg.discord_message_id {
-                            let discord_msg = self
-                                .http
-                                .message(channel_id, discord_msg_id)
-                                .await?
-                                .model()
-                                .await?;
-                            let reply_content = format_discord_reply_content(&discord_msg);
-
-                            let author_display = if discord_msg.webhook_id.is_some() {
-                                discord_msg.author.name.clone()
-                            } else {
-                                format!("<@{}>", discord_msg.author.id)
-                            };
-
-                            let description = format!(
-                                "**[replying to](https://canary.discord.com/channels/{}/{}/{})** {} \n{}",
-                                discord_cfg.guild_id,
-                                channel_id,
-                                discord_msg_id,
-                                author_display,
-                                reply_content,
-                            );
-                            content = format!("<@{}> {}", discord_msg.author.id, content);
-                            embeds.push(embed_with_description(description));
-                            if let Some(att) = discord_msg.attachments.first() {
-                                embeds.push(embed_with_image(att.url.clone()));
+                            if let Some((reply_channel_id, discord_msg)) = self
+                                .fetch_reply_message(
+                                    channel_id,
+                                    discord_cfg.channel_id,
+                                    discord_msg_id,
+                                )
+                                .await
+                            {
+                                let reply_content = format_discord_reply_content(&discord_msg);
+                                let author_display = if discord_msg.webhook_id.is_some() {
+                                    discord_msg.author.name.clone()
+                                } else {
+                                    format!("<@{}>", discord_msg.author.id)
+                                };
+                                let description = format!(
+                                    "**[replying to](https://canary.discord.com/channels/{}/{}/{})** {} \n{}",
+                                    discord_cfg.guild_id,
+                                    reply_channel_id,
+                                    discord_msg_id,
+                                    author_display,
+                                    reply_content,
+                                );
+                                content = format!("<@{}> {}", discord_msg.author.id, content);
+                                embeds.push(embed_with_description(description));
+                                if let Some(att) = discord_msg.attachments.first() {
+                                    embeds.push(embed_with_image(att.url.clone()));
+                                }
                             }
-                        } else {
-                            // TODO: handle unknown reply
                         }
                     }
                 }
@@ -440,7 +488,7 @@ impl DiscordPortal {
                     }
                 }
 
-                self.update_lamprey_cursor(msg.id).await;
+                update_peer_cursor(self, msg.id, envelope).await;
             }
             PortalEvent::MessageUpdate(data) => {
                 let (msg, _user, _room_member, info) = match data {
@@ -454,7 +502,7 @@ impl DiscordPortal {
                 };
 
                 let discord_cfg = self.portal.discord.as_ref().unwrap();
-                let (webhook_id, webhook_token) = parse_webhook_url(&discord_cfg.webhook_url)?;
+                let (webhook_id, webhook_token) = discord_cfg.parse_webhook_url()?;
                 let thread_id = self.resolve_thread(thread).await?;
 
                 let Some(portal_msg) = self
@@ -755,26 +803,69 @@ impl DiscordPortal {
     }
 }
 
-fn parse_webhook_url(url: &url::Url) -> Result<(WebhookId, String)> {
-    // skip empty segments so trailing slashes and doubled slashes still parse
-    let mut segments = url
-        .path_segments()
-        .into_iter()
-        .flatten()
-        .filter(|segment| !segment.is_empty())
-        .rev();
-    let token = segments
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("invalid webhook url"))?
-        .to_owned();
-    let id: WebhookId = segments
-        .next()
-        .ok_or_else(|| anyhow::anyhow!("invalid webhook url"))?
-        .parse()?;
-    Ok((id, token))
+impl PortalLoop for DiscordPortal {
+    type PeerMessageId = lamprey::MessageId;
+
+    fn portal_id(&self) -> PortalId {
+        self.portal_id
+    }
+
+    fn own_platform(&self) -> Platform {
+        Platform::Discord
+    }
+
+    fn peer_platform(&self) -> Platform {
+        Platform::Lamprey
+    }
+
+    fn handle(&self) -> &PortalHandle {
+        &self.handle
+    }
+
+    fn peer_cursor(&self) -> &CursorTracker<Self::PeerMessageId> {
+        &self.lamprey_cursor
+    }
+
+    fn retry_delay(&self) -> Duration {
+        self.backfill_retry_delay
+    }
+
+    fn peer_create_id(&self, envelope: &PortalEventEnvelope) -> Option<Self::PeerMessageId> {
+        match &envelope.event {
+            PortalEvent::MessageCreate(MessageData::Lamprey { message, .. }) => Some(message.id),
+            _ => None,
+        }
+    }
+
+    fn is_permanent_delivery_error(&self, err: &Error, is_thread: bool) -> bool {
+        is_permanent_delivery_error(err, is_thread)
+    }
+
+    fn backfill_future(&self) -> impl Future<Output = BackfillResult> + Send + 'static {
+        self.backfill_future()
+    }
+
+    fn handle_event(
+        &self,
+        envelope: &PortalEventEnvelope,
+    ) -> impl Future<Output = Result<()>> + Send {
+        self.handle_event(envelope)
+    }
+
+    fn persist_peer_cursor(
+        &self,
+        last_id: Self::PeerMessageId,
+    ) -> impl Future<Output = bool> + Send {
+        self.persist_lamprey_cursor(last_id)
+    }
 }
 
-fn http_attachment(filename: String, bytes: Vec<u8>, id: u64, spoiler: bool) -> HttpAttachment {
+pub(super) fn http_attachment(
+    filename: String,
+    bytes: Vec<u8>,
+    id: u64,
+    spoiler: bool,
+) -> HttpAttachment {
     HttpAttachment {
         title: None,
         description: None,
@@ -787,11 +878,11 @@ fn http_attachment(filename: String, bytes: Vec<u8>, id: u64, spoiler: bool) -> 
     }
 }
 
-fn embed_with_description(description: String) -> Embed {
+fn empty_embed() -> Embed {
     Embed {
         author: None,
         color: None,
-        description: Some(description),
+        description: None,
         fields: vec![],
         flags: None,
         footer: None,
@@ -806,14 +897,15 @@ fn embed_with_description(description: String) -> Embed {
     }
 }
 
+fn embed_with_description(description: String) -> Embed {
+    Embed {
+        description: Some(description),
+        ..empty_embed()
+    }
+}
+
 fn embed_with_image(url: String) -> Embed {
     Embed {
-        author: None,
-        color: None,
-        description: None,
-        fields: vec![],
-        flags: None,
-        footer: None,
         image: Some(EmbedImage {
             height: None,
             proxy_url: None,
@@ -824,13 +916,7 @@ fn embed_with_image(url: String) -> Embed {
             placeholder_version: None,
             flags: None,
         }),
-        kind: "rich".to_owned(),
-        provider: None,
-        thumbnail: None,
-        timestamp: None,
-        title: None,
-        url: None,
-        video: None,
+        ..empty_embed()
     }
 }
 
@@ -855,18 +941,18 @@ fn format_discord_reply_content(discord_msg: &Message) -> String {
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::http_attachment;
-
-    #[test]
-    fn http_attachment_retains_spoiler_status() {
-        let spoiler = http_attachment("secret.png".to_owned(), vec![1, 2, 3], 0, true);
-        assert_eq!(spoiler.filename, "secret.png");
-        assert_eq!(spoiler.is_spoiler, Some(true));
-
-        let regular = http_attachment("normal.png".to_owned(), vec![1, 2, 3], 1, false);
-        assert_eq!(regular.filename, "normal.png");
-        assert_eq!(regular.is_spoiler, None);
+/// return whether a discord delivery error is a permanent per-message rejection
+fn is_permanent_delivery_error(err: &Error, is_thread: bool) -> bool {
+    for cause in err.chain() {
+        if let Some(http_err) = cause.downcast_ref::<HttpError>() {
+            return match http_err.kind() {
+                ErrorType::Validation => true,
+                ErrorType::Response { status, .. } => {
+                    is_permanent_http_status(status.get(), is_thread)
+                }
+                _ => false,
+            };
+        }
     }
+    false
 }

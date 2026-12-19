@@ -11,6 +11,7 @@ use tracing_opentelemetry::OpenTelemetrySpanExt;
 
 use crate::{
     bridge_old::{PortalEvent, PortalEventEnvelope, PortalHandle, ThreadId},
+    platform::backfill::{BackfillOutcome, BackfillResult},
     prelude::*,
 };
 
@@ -75,8 +76,8 @@ pub(crate) fn cursor(platform: &'static str, success: bool) {
 pub(crate) async fn backfill(
     platform: &'static str,
     portal: PortalId,
-    work: impl Future<Output = Result<bool>>,
-) -> Result<()> {
+    work: impl Future<Output = BackfillResult>,
+) -> BackfillResult {
     let start = Instant::now();
     let span = tracing::info_span!("bridge.backfill", platform, portal_id = %portal, otel.status_code = tracing::field::Empty);
     async {
@@ -85,13 +86,16 @@ pub(crate) async fn backfill(
             start.elapsed().as_secs_f64(),
             &[
                 KeyValue::new("platform", platform),
-                KeyValue::new("success", matches!(result, Ok(true))),
+                KeyValue::new(
+                    "success",
+                    matches!(result, Ok(BackfillOutcome::Completed { .. })),
+                ),
             ],
         );
-        if !matches!(result, Ok(true)) {
+        if result.is_err() {
             tracing::Span::current().record("otel.status_code", "ERROR");
         }
-        result.map(|_| ())
+        result
     }
     .instrument(span)
     .await
@@ -104,14 +108,8 @@ impl PortalHandle {
         source: &'static str,
         event: PortalEvent,
         thread: Option<ThreadId>,
-        backfill: bool,
     ) {
-        let envelope = if backfill {
-            PortalEventEnvelope::backfill(event)
-        } else {
-            PortalEventEnvelope::live(event, thread)
-        };
-        self.route(source, Arc::new(envelope));
+        self.route(source, Arc::new(PortalEventEnvelope::live(event, thread)));
     }
 
     pub(crate) fn route(
@@ -150,7 +148,7 @@ impl PortalEventEnvelope {
         platform: &'static str,
         portal: PortalId,
         work: impl Future<Output = Result<()>>,
-    ) {
+    ) -> Result<()> {
         let kind: &'static str = (&self.event).into();
         let span = tracing::info_span!("bridge.handle", portal_id = %portal, platform, kind, otel.status_code = tracing::field::Empty);
         let _ = span.set_parent(self.parent.clone());
@@ -173,13 +171,13 @@ impl PortalEventEnvelope {
                     KeyValue::new("success", result.is_ok()),
                 ],
             );
-            if let Err(err) = result {
+            if result.is_err() {
                 tracing::Span::current().record("otel.status_code", "ERROR");
-                tracing::error!(portal_id = %portal, platform, kind, %err, "portal handler failed");
             }
+            result
         }
         .instrument(span)
-        .await;
+        .await
     }
 }
 
@@ -223,9 +221,15 @@ mod tests {
     }
 
     #[tokio::test]
-    async fn recoverable_fetch_failures_do_not_stop_the_portal() {
+    async fn observations_preserve_backfill_and_handler_outcomes() {
         let id = PortalId::new();
-        backfill("discord", id, async { Ok(false) }).await.unwrap();
+        let event = PortalEventEnvelope::live(PortalEvent::ChannelDelete, None);
+        let error = event
+            .observe("discord", id, async { anyhow::bail!("retry") })
+            .await;
+        assert_eq!(error.unwrap_err().to_string(), "retry");
+        let stale = backfill("discord", id, async { Ok(BackfillOutcome::Invalidated) }).await;
+        assert!(matches!(stale, Ok(BackfillOutcome::Invalidated)));
         let fatal = backfill("lamprey", id, async { anyhow::bail!("database") }).await;
         assert_eq!(fatal.unwrap_err().to_string(), "database");
     }

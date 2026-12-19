@@ -1,11 +1,8 @@
-use std::{
-    collections::HashMap,
-    sync::{Arc, Mutex},
-};
+use std::{collections::HashMap, future::Future, time::Duration};
 
 use common::{
     v1::types::{
-        Channel, ChannelCreate, ChannelPatch, ChannelType, EmbedCreate, MessageAttachmentCreate,
+        Channel, ChannelCreate, ChannelType, EmbedCreate, MessageAttachmentCreate,
         MessageAttachmentCreateType, MessageAttachmentType, MessageCreate, MessageType,
         ParseMentions, RoomMemberPut,
         misc::{
@@ -16,15 +13,21 @@ use common::{
     },
     v2::types::{AUTOMOD_USER_ID, ChannelId, SERVER_USER_ID, media::MediaReference},
 };
+use reqwest::Error as ReqwestError;
 use sdk::http::{Http, MessageCreateOptions};
 use time::OffsetDateTime;
-use tokio::sync::broadcast;
-use tracing::{debug, error, warn};
+use tracing::{Instrument, debug, error, warn};
 
 use crate::bridge_old as bridge;
 use crate::{
-    bridge_old::{Portal, PortalEvent, PortalHandle, ThreadId},
-    platform::lamprey::client::{ImportUrl, LampreyClient},
+    bridge_old::{MessageData, Portal, PortalEvent, PortalEventEnvelope, PortalHandle, ThreadId},
+    platform::{
+        backfill::{
+            BackfillOutcome, BackfillResult, CursorTracker, PortalLoop, emit_backfill_event,
+            finish_backfill, is_permanent_http_status, run_portal_loop, update_peer_cursor,
+        },
+        lamprey::client::{ImportUrl, LampreyClient},
+    },
     prelude::*,
     types::Platform,
     util::mentions::MessageTransformer,
@@ -34,11 +37,11 @@ pub struct LampreyPortal {
     portal_id: PortalId,
     portal: Portal,
     handle: PortalHandle,
-    http: Http,
+    ly: LampreyClient,
     channel_id: ChannelId,
-    /// last discord message id that was bridged, used to keep the persisted
-    /// backfill cursor monotonic
-    discord_cursor: Mutex<discord::MessageId>,
+    /// monotonic discord backfill cursor with live write deferral
+    discord_cursor: CursorTracker<discord::MessageId>,
+    backfill_retry_delay: Duration,
 }
 
 impl LampreyPortal {
@@ -49,7 +52,26 @@ impl LampreyPortal {
         http: Http,
         channel_id: ChannelId,
     ) -> (PortalId, Result<()>) {
-        let discord_cursor = Mutex::new(
+        Self::spawn_with_retry_delay(
+            portal_id,
+            portal,
+            handle,
+            http,
+            channel_id,
+            super::TASK_RESTART_DELAY,
+        )
+        .await
+    }
+
+    pub(super) async fn spawn_with_retry_delay(
+        portal_id: PortalId,
+        portal: Portal,
+        handle: PortalHandle,
+        http: Http,
+        channel_id: ChannelId,
+        backfill_retry_delay: Duration,
+    ) -> (PortalId, Result<()>) {
+        let discord_cursor = CursorTracker::new(
             portal
                 .discord
                 .as_ref()
@@ -57,118 +79,101 @@ impl LampreyPortal {
                 .last_id,
         );
 
+        let ly = LampreyClient::new(http, handle.bridge.clone(), channel_id);
         let me = Self {
             portal_id,
             portal,
             handle,
-            http,
+            ly,
             channel_id,
             discord_cursor,
+            backfill_retry_delay,
         };
         (portal_id, me.run().await)
     }
 
     async fn run(self) -> Result<()> {
-        let mut events = self.handle.subscribe();
-
-        // TODO(?): maybe store this in LampreyPortal (instead of http?). or maybe inline LampreyClient logic into LampreyPortal?
-        let ly = LampreyClient::new(
-            self.http.clone(),
-            self.handle.bridge.clone(),
-            self.channel_id,
-        );
-
-        self.backfill(&ly).await?;
-
-        loop {
-            let envelope = match events.recv().await {
-                Ok(e) => e,
-                Err(broadcast::error::RecvError::Lagged(n)) => {
-                    crate::telemetry::lag("lamprey", "portal", n);
-                    warn!(portal_id=%self.portal_id, n, "portal event receiver lagged, skipping");
-                    continue;
-                }
-                Err(broadcast::error::RecvError::Closed) => break,
-            };
-
-            envelope
-                .observe(
-                    "lamprey",
-                    self.portal_id,
-                    self.handle_event(&ly, &envelope.event, envelope.thread),
-                )
-                .await;
-        }
-
-        Ok(())
+        run_portal_loop(&self).await
     }
 
-    async fn backfill(&self, ly: &LampreyClient) -> Result<()> {
-        crate::telemetry::backfill("lamprey", self.portal_id, self.fetch_history(ly)).await
+    fn backfill_future(&self) -> impl Future<Output = BackfillResult> + Send + 'static {
+        let portal_id = self.portal_id;
+        let channel_id = self.channel_id;
+        let fallback_last_id = self.portal.lamprey.as_ref().expect("handle None").last_id;
+        let handle = self.handle.clone();
+        let ly = LampreyClient::new(self.ly.http.clone(), self.handle.bridge.clone(), channel_id);
+        Self::backfill(handle, ly, channel_id, fallback_last_id).instrument(tracing::debug_span!(
+            "lamprey backfill",
+            portal_id = %portal_id,
+            channel_id = %channel_id,
+        ))
     }
 
-    async fn fetch_history(&self, ly: &LampreyClient) -> Result<bool> {
-        let _permit = self.handle.bridge.backfill_semaphore.acquire().await?;
-        // TODO: backfill should be a task that doesn't block the portal
-        // HOWEVER, the portal should bridge messages until backfilling is done
-        // prefer the persisted cursor so we catch up after a reconnect
-        let mut last_id = self
-            .handle
+    async fn backfill(
+        handle: PortalHandle,
+        ly: LampreyClient,
+        channel_id: ChannelId,
+        fallback_last_id: lamprey::MessageId,
+    ) -> BackfillResult {
+        let mut last_id = handle
             .bridge
             .db
-            .portal_get_by_lamprey_channel(self.channel_id.to_string())
+            .portal_get_by_lamprey_channel(channel_id.to_string())
             .await?
             .and_then(|portal| portal.lamprey)
             .map(|lamprey| lamprey.last_id)
-            .unwrap_or_else(|| self.portal.lamprey.as_ref().expect("handle None").last_id);
+            .unwrap_or(fallback_last_id);
 
-        debug!(last_id=%last_id, "start backfill");
+        if !handle.wait_for_peer().await {
+            return Ok(BackfillOutcome::Closed);
+        }
+
+        let permit = handle.bridge.backfill_semaphore.acquire().await?;
+        let covered_epoch = handle.backfill_epoch(Platform::Lamprey);
+        debug!(last_id = %last_id, "start backfill");
 
         loop {
-            let messages = match ly.fetch_after(last_id).await {
-                Ok(m) => m,
-                Err(e) => {
-                    warn!(%last_id, "failed to fetch_after messages: {e:?}");
-                    return Ok(false);
-                }
-            };
-
-            // break if messages is empty
-            if messages.is_empty() {
-                return Ok(true);
+            if !handle.is_backfill_epoch_valid(Platform::Lamprey, covered_epoch) {
+                return Ok(BackfillOutcome::Invalidated);
             }
 
-            debug!(count=%messages.len(), "backfill messages");
+            let messages = ly.fetch_after(last_id).await?;
+            if messages.is_empty() {
+                break;
+            }
+            debug!(count = %messages.len(), "backfill messages");
 
             for message in messages {
+                if !handle.is_backfill_epoch_valid(Platform::Lamprey, covered_epoch) {
+                    return Ok(BackfillOutcome::Invalidated);
+                }
+
                 let message_id = message.id;
                 let author_id = message.author_id;
+                let user = ly.http.user_get(UserIdReq::UserId(author_id)).await?.inner;
                 let event = PortalEvent::MessageCreate(bridge_old::MessageData::Lamprey {
                     message: Box::new(message),
-                    user: Box::new(ly.http.user_get(UserIdReq::UserId(author_id)).await?.inner),
+                    user: Box::new(user),
                     room_member: None,
                     info: Box::new(bridge_old::LampreyInfo {
                         cdn_url: ly.http.cdn_url().clone(),
                     }),
                 });
-
-                self.handle.broadcast("lamprey", event, None, true);
+                if let Some(early) =
+                    emit_backfill_event(&handle, Platform::Lamprey, covered_epoch, event).await
+                {
+                    return Ok(early);
+                }
                 last_id = message_id;
             }
         }
+
+        drop(permit);
+        finish_backfill(&handle, Platform::Lamprey, covered_epoch).await
     }
 
-    /// persist the backfill cursor so reconnects don't replay old messages
     #[tracing::instrument(name = "bridge.cursor", skip_all, fields(source = "discord", portal_id = %self.portal_id, sequence = %last_id))]
-    async fn update_discord_cursor(&self, last_id: discord::MessageId) {
-        {
-            let mut cursor = self.discord_cursor.lock().unwrap();
-            if last_id <= *cursor {
-                return;
-            }
-            *cursor = last_id;
-        }
-
+    async fn persist_discord_cursor(&self, last_id: discord::MessageId) -> bool {
         let result = self
             .handle
             .bridge
@@ -176,9 +181,20 @@ impl LampreyPortal {
             .portal_update_discord_last_id(self.portal_id, last_id)
             .await;
         crate::telemetry::cursor("discord", result.is_ok());
-        if let Err(err) = result {
+        if let Err(err) = &result {
             warn!(portal_id = %self.portal_id, "failed to update discord cursor: {err}");
         }
+        result.is_ok()
+    }
+
+    fn is_own_webhook(&self, webhook_id: Option<discord::WebhookId>) -> bool {
+        webhook_id.is_some()
+            && webhook_id
+                == self
+                    .portal
+                    .discord
+                    .as_ref()
+                    .and_then(|d| d.resolved_webhook_id())
     }
 
     // Message-based thread channel ids equal their starter message id; private
@@ -211,6 +227,7 @@ impl LampreyPortal {
     /// by the message id without any other state
     async fn thread_from_message(&self, message_id: lamprey::MessageId) -> Option<Channel> {
         let channel = self
+            .ly
             .http
             .channel_get(ChannelId::from(message_id.into_inner()))
             .await
@@ -222,21 +239,16 @@ impl LampreyPortal {
         (is_thread && channel.parent_id == Some(self.channel_id)).then_some(channel)
     }
 
-    async fn handle_event(
-        &self,
-        ly: &LampreyClient,
-        event: &PortalEvent,
-        thread: Option<ThreadId>,
-    ) -> Result<()> {
+    async fn handle_event(&self, envelope: &PortalEventEnvelope) -> Result<()> {
+        let ly = &self.ly;
+        let event = &envelope.event;
+        let thread = envelope.thread;
         let channel_id = self
             .resolve_thread_channel(thread)
             .await?
             .unwrap_or(self.channel_id);
 
         match event {
-            PortalEvent::Backfill(Platform::Lamprey) => {
-                self.backfill(ly).await?;
-            }
             PortalEvent::Typing(user) => {
                 ly.http
                     .for_puppet(user.lamprey_id)?
@@ -255,9 +267,16 @@ impl LampreyPortal {
                     bridge_old::MessageData::Discord { message } => message,
                 };
 
+                // skip messages sent through our own webhook so concurrent backfill
+                // cannot echo them back before db.message_create commits
+                if self.is_own_webhook(dm.webhook_id) {
+                    update_peer_cursor(self, dm.id, envelope).await;
+                    return Ok(());
+                }
+
                 // don't bridge "thread created" message
                 if matches!(dm.kind, discord::MessageType::ThreadCreated) {
-                    self.update_discord_cursor(dm.id).await;
+                    update_peer_cursor(self, dm.id, envelope).await;
                     return Ok(());
                 }
 
@@ -270,7 +289,7 @@ impl LampreyPortal {
                     .await?
                     .is_some()
                 {
-                    self.update_discord_cursor(dm.id).await;
+                    update_peer_cursor(self, dm.id, envelope).await;
                     return Ok(());
                 }
 
@@ -461,7 +480,8 @@ impl LampreyPortal {
                 .await?;
 
                 // FIXME: make sure i don't accidentally overwrite a row (race condition)
-                self.handle
+                if let Err(err) = self
+                    .handle
                     .bridge
                     .db
                     .message_create(
@@ -475,9 +495,12 @@ impl LampreyPortal {
                             discord_message_id: Some(dm.id),
                         },
                     )
-                    .await?;
+                    .await
+                {
+                    error!(portal_id = %self.portal_id, "failed to store bridged message: {err}");
+                }
 
-                self.update_discord_cursor(dm.id).await;
+                update_peer_cursor(self, dm.id, envelope).await;
             }
             PortalEvent::MessageUpdate(data) => {
                 let dm = match data {
@@ -491,9 +514,7 @@ impl LampreyPortal {
                 // edits of messages we sent with our own webhook are echoes of our
                 // own bridging (eg. an edit we applied from lamprey), so sending
                 // them back would loop between the two platforms
-                if dm.webhook_id.is_some()
-                    && dm.webhook_id == self.portal.discord.as_ref().and_then(|d| d.webhook_id)
-                {
+                if self.is_own_webhook(dm.webhook_id) {
                     return Ok(());
                 }
 
@@ -769,6 +790,7 @@ impl LampreyPortal {
                 let channel = match source_message_id {
                     Some(message_id) => {
                         let created = self
+                            .ly
                             .http
                             .thread_create_from_message(self.channel_id, message_id, &create)
                             .await;
@@ -786,7 +808,7 @@ impl LampreyPortal {
                             },
                         }
                     }
-                    None => self.http.thread_create(self.channel_id, &create).await?,
+                    None => self.ly.http.thread_create(self.channel_id, &create).await?,
                 };
 
                 let portal_id = bridge::PortalId::new();
@@ -836,4 +858,94 @@ impl LampreyPortal {
 
         Ok(())
     }
+}
+
+impl PortalLoop for LampreyPortal {
+    type PeerMessageId = discord::MessageId;
+
+    fn portal_id(&self) -> PortalId {
+        self.portal_id
+    }
+
+    fn own_platform(&self) -> Platform {
+        Platform::Lamprey
+    }
+
+    fn peer_platform(&self) -> Platform {
+        Platform::Discord
+    }
+
+    fn handle(&self) -> &PortalHandle {
+        &self.handle
+    }
+
+    fn peer_cursor(&self) -> &CursorTracker<Self::PeerMessageId> {
+        &self.discord_cursor
+    }
+
+    fn retry_delay(&self) -> Duration {
+        self.backfill_retry_delay
+    }
+
+    fn peer_create_id(&self, envelope: &PortalEventEnvelope) -> Option<Self::PeerMessageId> {
+        match &envelope.event {
+            PortalEvent::MessageCreate(MessageData::Discord { message }) => Some(message.id),
+            _ => None,
+        }
+    }
+
+    fn is_permanent_delivery_error(&self, err: &Error, is_thread: bool) -> bool {
+        is_permanent_delivery_error(err, is_thread)
+    }
+
+    fn backfill_future(&self) -> impl Future<Output = BackfillResult> + Send + 'static {
+        self.backfill_future()
+    }
+
+    fn handle_event(
+        &self,
+        envelope: &PortalEventEnvelope,
+    ) -> impl Future<Output = Result<()>> + Send {
+        self.handle_event(envelope)
+    }
+
+    fn persist_peer_cursor(
+        &self,
+        last_id: Self::PeerMessageId,
+    ) -> impl Future<Output = bool> + Send {
+        self.persist_discord_cursor(last_id)
+    }
+}
+
+/// extract an http status code from reqwest or sdk route error chains
+fn lamprey_http_status(err: &Error) -> Option<u16> {
+    for cause in err.chain() {
+        if let Some(reqwest_err) = cause.downcast_ref::<ReqwestError>() {
+            if let Some(status) = reqwest_err.status() {
+                return Some(status.as_u16());
+            }
+        }
+        let msg = cause.to_string();
+        for prefix in [
+            "message_create_with_options failed: status=",
+            "request failed with status ",
+        ] {
+            if let Some((_, rest)) = msg.split_once(prefix) {
+                if let Some(code) = rest
+                    .split(|c: char| !c.is_ascii_digit())
+                    .next()
+                    .filter(|s| !s.is_empty())
+                    .and_then(|s| s.parse::<u16>().ok())
+                {
+                    return Some(code);
+                }
+            }
+        }
+    }
+    None
+}
+
+/// return whether a lamprey delivery error is a permanent per-message rejection
+fn is_permanent_delivery_error(err: &Error, is_thread: bool) -> bool {
+    lamprey_http_status(err).is_some_and(|status| is_permanent_http_status(status, is_thread))
 }

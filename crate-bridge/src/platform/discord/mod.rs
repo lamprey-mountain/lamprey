@@ -74,7 +74,7 @@ pub const MIN_MESSAGE_ID: MessageId = Id::new(1);
 
 const RECONNECT_MIN_DELAY: Duration = Duration::from_secs(1);
 const RECONNECT_MAX_DELAY: Duration = Duration::from_secs(60);
-const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
+pub(super) const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
 const DISCORD_API_BASE: &str = "https://discord.com/api";
 
 const GATEWAY_INTENTS: Intents = Intents::GUILDS
@@ -873,12 +873,16 @@ impl Discord {
                         );
                         continue;
                     }
-                    if let Some(portal) = self.init_portal_from_db(thread.id).await {
-                        self.send_portal_event(
-                            portal.id,
-                            PortalEvent::Backfill(Platform::Discord),
-                            None,
-                        );
+                    if let Some((portal, newly_initialized)) =
+                        self.init_portal_from_db(thread.id).await
+                    {
+                        if !newly_initialized {
+                            self.send_portal_event(
+                                portal.id,
+                                PortalEvent::Backfill(Platform::Discord),
+                                None,
+                            );
+                        }
                         continue;
                     }
                     self.route_thread_create(thread);
@@ -887,11 +891,12 @@ impl Discord {
             GatewayEvent::ThreadMembersUpdate(event) => {
                 debug!(thread_id = %event.id, "ignoring thread members update");
             }
-            GatewayEvent::GuildCreate(guild) => {
-                if let GuildCreate::Available(guild) = *guild {
+            GatewayEvent::GuildCreate(guild) => match *guild {
+                GuildCreate::Available(guild) => {
                     self.handle_guild_create(guild).await;
                 }
-            }
+                GuildCreate::Unavailable(_) => {}
+            },
             _ => debug!("unhandled discord event"),
         }
     }
@@ -971,17 +976,29 @@ impl Discord {
     }
 
     async fn handle_guild_create(&mut self, guild: Guild) {
+        self.handle_guild_channels(guild.id, &guild.channels, &guild.threads)
+            .await;
+    }
+
+    async fn handle_guild_channels(
+        &mut self,
+        guild_id: GuildId,
+        channels: &[Channel],
+        threads: &[Channel],
+    ) {
         let realm_id = self.realm_data.iter().find_map(|(id, realm)| {
             if let Some(r_discord) = &realm.discord {
-                if r_discord.guild_id == guild.id && realm.continuous {
+                if r_discord.guild_id == guild_id && realm.continuous {
                     return Some(*id);
                 }
             }
             None
         });
 
-        for channel in guild.channels.iter().chain(guild.threads.iter()) {
-            // catch up on anything that was bridged while we were disconnected
+        for channel in channels.iter().chain(threads.iter()) {
+            // catch up on anything missed before this gateway snapshot arrived,
+            // including messages sent after startup backfill finished or during
+            // a disconnect
             if let Some(portal_id) = self.portal_lookup.get(&channel.id).copied() {
                 self.send_portal_event(portal_id, PortalEvent::Backfill(Platform::Discord), None);
                 continue;
@@ -989,8 +1006,14 @@ impl Discord {
 
             // the portal may already exist in the database if its creation event
             // is still in flight or was missed, so check before creating a new one
-            if let Some(portal) = self.init_portal_from_db(channel.id).await {
-                self.send_portal_event(portal.id, PortalEvent::Backfill(Platform::Discord), None);
+            if let Some((portal, newly_initialized)) = self.init_portal_from_db(channel.id).await {
+                if !newly_initialized {
+                    self.send_portal_event(
+                        portal.id,
+                        PortalEvent::Backfill(Platform::Discord),
+                        None,
+                    );
+                }
                 continue;
             }
 
@@ -1158,7 +1181,7 @@ impl Discord {
             return;
         };
 
-        handle.broadcast("discord", event, thread, false);
+        handle.broadcast("discord", event, thread);
     }
 
     fn route_portal_event(&self, channel_id: ChannelId, event: PortalEvent) {
@@ -1244,7 +1267,7 @@ impl Discord {
     ///
     /// handles portals created concurrently on the other platform or missed
     /// during broadcast lag so channels are not bridged twice
-    async fn init_portal_from_db(&mut self, channel_id: ChannelId) -> Option<Portal> {
+    async fn init_portal_from_db(&mut self, channel_id: ChannelId) -> Option<(Portal, bool)> {
         let Some(portal) = self
             .bridge
             .db
@@ -1257,12 +1280,13 @@ impl Discord {
             return None;
         };
 
-        if !self.portal_data.contains_key(&portal.id) {
+        let newly_initialized = !self.portal_data.contains_key(&portal.id);
+        if newly_initialized {
             let handle = self.bridge.create_portal_handle(portal.id);
             self.init_portal(&portal, &handle);
         }
 
-        Some(portal)
+        Some((portal, newly_initialized))
     }
 
     fn init_state(&mut self, init: BridgeInit) {

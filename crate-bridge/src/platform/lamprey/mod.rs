@@ -37,8 +37,10 @@ mod interactions;
 mod portal;
 mod presence;
 mod realm;
+#[cfg(test)]
+mod tests;
 
-const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
+pub(super) const TASK_RESTART_DELAY: Duration = Duration::from_secs(5);
 
 pub fn spawn(bridge: BridgeHandle, config: LampreyConfig) -> PlatformHandle {
     let (ready_tx, ready_rx) = oneshot::channel();
@@ -256,115 +258,14 @@ impl Lamprey {
                     channels, threads, ..
                 } => {
                     for channel in channels.iter().chain(threads.iter()) {
-                        if let Some(parent_id) = channel.parent_id {
-                            self.thread_parents.insert(channel.id, parent_id);
-                        }
-
-                        if let Some(portal_id) = self.portal_lookup.get(&channel.id).copied() {
-                            self.send_portal_event(
-                                portal_id,
-                                PortalEvent::Backfill(Platform::Lamprey),
-                                None,
-                            );
-                            continue;
-                        }
-
-                        // the portal may already exist in the database if its creation event
-                        // is still in flight or was missed, so check before creating a new one
-                        if let Some(portal) = self.init_portal_from_db(&channel.id).await {
-                            self.send_portal_event(
-                                portal.id,
-                                PortalEvent::Backfill(Platform::Lamprey),
-                                None,
-                            );
-                            continue;
-                        }
-
-                        // threads hang off of their parent channel's portal
-                        if let Some(parent_id) = channel.parent_id {
-                            if self.portal_lookup.contains_key(&parent_id) {
-                                self.route_portal_event(
-                                    &parent_id,
-                                    PortalEvent::ThreadCreate(ChannelData::Lamprey {
-                                        channel: Box::new(channel.clone()),
-                                    }),
-                                );
-                                continue;
-                            }
-                        }
-
-                        let Some(room_id) = channel.room_id else {
-                            continue;
-                        };
-
-                        let Some(realm_id) = self.realm_data.iter().find_map(|(id, realm)| {
-                            let r_lamprey = realm.lamprey.as_ref()?;
-                            (r_lamprey.room_id == room_id && realm.continuous).then_some(*id)
-                        }) else {
-                            continue;
-                        };
-
-                        if let Some(handle) = self.realm_handles.get(&realm_id) {
-                            let _ = handle.events.send(Arc::new(RealmEvent::ChannelCreate(
-                                ChannelData::Lamprey {
-                                    channel: Box::new(channel.clone()),
-                                },
-                            )));
-                        }
+                        self.sync_channel(channel).await;
                     }
                 }
 
                 // events relevant to realms
                 // MessageSync::RoomUpdate { room } => todo!(),
                 MessageSync::ChannelCreate { channel } => {
-                    if let Some(parent_id) = channel.parent_id {
-                        self.thread_parents.insert(channel.id, parent_id);
-                    }
-
-                    let channel_data = ChannelData::Lamprey {
-                        channel: channel.clone(),
-                    };
-
-                    // events can be replayed after a reconnect; never bridge the
-                    // same channel twice
-                    if let Some(portal) = self.init_portal_from_db(&channel.id).await {
-                        self.send_portal_event(
-                            portal.id,
-                            PortalEvent::Backfill(Platform::Lamprey),
-                            None,
-                        );
-                        return Ok(());
-                    }
-
-                    if let Some(parent_id) = channel.parent_id {
-                        if self.portal_lookup.contains_key(&parent_id) {
-                            self.route_portal_event(
-                                &parent_id,
-                                PortalEvent::ThreadCreate(channel_data),
-                            );
-                            return Ok(());
-                        }
-                    }
-
-                    let Some(room_id) = channel.room_id else {
-                        return Ok(());
-                    };
-
-                    let Some(realm_id) = self.realm_data.iter().find_map(|(id, realm)| {
-                        if let Some(r_lamprey) = &realm.lamprey {
-                            if r_lamprey.room_id == room_id && realm.continuous {
-                                return Some(*id);
-                            }
-                        }
-                        None
-                    }) else {
-                        return Ok(());
-                    };
-
-                    let handle = self.realm_handles.get(&realm_id).unwrap();
-                    let _ = handle
-                        .events
-                        .send(Arc::new(RealmEvent::ChannelCreate(channel_data)));
+                    self.sync_channel(channel).await;
                 }
                 MessageSync::ChannelUpdate { channel } => {
                     if self.lookup_portal(&channel.id).is_some() {
@@ -758,7 +659,7 @@ impl Lamprey {
             return;
         };
 
-        handle.broadcast("lamprey", event, thread, false);
+        handle.broadcast("lamprey", event, thread);
     }
 
     fn route_portal_event(&self, channel_id: &ChannelId, event: PortalEvent) {
@@ -926,11 +827,61 @@ impl Lamprey {
         }
     }
 
+    /// reconcile a channel from an ambient snapshot or create event
+    async fn sync_channel(&mut self, channel: &Channel) {
+        if let Some(parent_id) = channel.parent_id {
+            self.thread_parents.insert(channel.id, parent_id);
+        }
+
+        if let Some(portal_id) = self.portal_lookup.get(&channel.id).copied() {
+            self.send_portal_event(portal_id, PortalEvent::Backfill(Platform::Lamprey), None);
+            return;
+        }
+
+        // the portal may already exist in the database if its creation event
+        // is still in flight or was missed, so check before creating a new one
+        if let Some((portal, newly_initialized)) = self.init_portal_from_db(&channel.id).await {
+            if !newly_initialized {
+                self.send_portal_event(portal.id, PortalEvent::Backfill(Platform::Lamprey), None);
+            }
+            return;
+        }
+
+        let channel_data = ChannelData::Lamprey {
+            channel: Box::new(channel.clone()),
+        };
+
+        // threads hang off of their parent channel's portal
+        if let Some(parent_id) = channel.parent_id {
+            if self.portal_lookup.contains_key(&parent_id) {
+                self.route_portal_event(&parent_id, PortalEvent::ThreadCreate(channel_data));
+                return;
+            }
+        }
+
+        let Some(room_id) = channel.room_id else {
+            return;
+        };
+
+        let Some(realm_id) = self.realm_data.iter().find_map(|(id, realm)| {
+            let r_lamprey = realm.lamprey.as_ref()?;
+            (r_lamprey.room_id == room_id && realm.continuous).then_some(*id)
+        }) else {
+            return;
+        };
+
+        if let Some(handle) = self.realm_handles.get(&realm_id) {
+            let _ = handle
+                .events
+                .send(Arc::new(RealmEvent::ChannelCreate(channel_data)));
+        }
+    }
+
     /// initialize a portal from the database if not loaded yet
     ///
     /// handles portals created concurrently on the other platform or missed
     /// during broadcast lag so channels are not bridged twice
-    async fn init_portal_from_db(&mut self, channel_id: &ChannelId) -> Option<Portal> {
+    async fn init_portal_from_db(&mut self, channel_id: &ChannelId) -> Option<(Portal, bool)> {
         let Some(portal) = self
             .bridge
             .db
@@ -943,12 +894,13 @@ impl Lamprey {
             return None;
         };
 
-        if !self.portal_data.contains_key(&portal.id) {
+        let newly_initialized = !self.portal_data.contains_key(&portal.id);
+        if newly_initialized {
             let handle = self.bridge.create_portal_handle(portal.id);
             self.init_portal(&portal, &handle);
         }
 
-        Some(portal)
+        Some((portal, newly_initialized))
     }
 
     fn init_state(&mut self, init: BridgeInit) {
