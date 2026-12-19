@@ -13,6 +13,7 @@ pub(crate) mod prelude {
     // TODO: maybe use a custom error type?
     pub type Error = anyhow::Error;
     pub type Result<T> = ::core::result::Result<T, anyhow::Error>;
+    pub type CoreResult<T, E> = ::core::result::Result<T, E>;
 
     pub use serde::{Deserialize, Serialize};
     pub use std::sync::Arc;

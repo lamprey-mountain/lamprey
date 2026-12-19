@@ -55,7 +55,7 @@ impl DiscordPortal {
     }
 
     async fn run(self) -> Result<()> {
-        let mut events = self.handle.events.subscribe();
+        let mut events = self.handle.subscribe();
 
         self.backfill().await?;
 

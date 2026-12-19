@@ -110,7 +110,6 @@ impl PortalHandle {
         let span = tracing::info_span!("bridge.route", portal_id = %self.id, source, kind, backfill, thread = thread.is_some());
         let _entered = span.enter();
         let sent = self
-            .events
             .send(Arc::new(PortalEventEnvelope {
                 event,
                 thread,

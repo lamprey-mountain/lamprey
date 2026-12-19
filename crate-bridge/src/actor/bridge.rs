@@ -150,11 +150,31 @@ impl BridgeEvent {
 
 pub struct BridgeActor {
     rx: mpsc::Receiver<BridgeCommand>,
-    events: broadcast::Sender<Arc<BridgeEvent>>,
+    events: ActorEvents,
     db: Arc<dyn Database>,
-    bridge_handle: crate::bridge_old::BridgeHandle,
     pending_links: HashMap<lamprey::ChannelId, PendingLink>,
     pending_realm_links: HashMap<lamprey::RoomId, PendingRealmLink>,
+}
+
+/// Only the actor publishes committed deletions. Retire the channel before
+/// notifying observers, even if nobody is listening to bridge events.
+struct ActorEvents {
+    tx: broadcast::Sender<Arc<BridgeEvent>>,
+    bridge: bridge_old::BridgeHandle,
+}
+
+impl ActorEvents {
+    fn send(
+        &self,
+        event: Arc<BridgeEvent>,
+    ) -> CoreResult<usize, broadcast::error::SendError<Arc<BridgeEvent>>> {
+        match *event {
+            BridgeEvent::PortalDeleted(id) => self.bridge.remove_portal_handle(id),
+            BridgeEvent::RealmDeleted(id) => self.bridge.remove_realm_handle(id),
+            _ => {}
+        }
+        self.tx.send(event)
+    }
 }
 
 impl BridgeActor {
@@ -166,9 +186,11 @@ impl BridgeActor {
     ) -> Self {
         Self {
             rx,
-            events,
+            events: ActorEvents {
+                tx: events,
+                bridge: bridge_handle,
+            },
             db,
-            bridge_handle,
             pending_links: HashMap::new(),
             pending_realm_links: HashMap::new(),
         }
@@ -278,7 +300,7 @@ impl BridgeActor {
 
                         match self.db.portal_create(portal.clone()).await {
                             Ok(()) => {
-                                let handle = self.bridge_handle.create_portal_handle(portal.id);
+                                let handle = self.events.bridge.create_portal_handle(portal.id);
                                 let _ = self
                                     .events
                                     .send(Arc::new(BridgeEvent::PortalCreated(portal, handle)));
@@ -306,16 +328,27 @@ impl BridgeActor {
             }
 
             BridgeCommand::PortalUnlink { discord_channel_id } => {
-                if let Ok(Some(portal)) = self
+                let portal = match self
                     .db
                     .portal_get_by_discord_channel(discord_channel_id.to_string())
                     .await
                 {
-                    let _ = self.db.portal_delete(portal.id).await;
-                    let _ = self
-                        .events
-                        .send(Arc::new(BridgeEvent::PortalDeleted(portal.id)));
+                    Ok(Some(portal)) => portal,
+                    Ok(None) => return,
+                    Err(err) => {
+                        error!(%discord_channel_id, "failed to look up portal to unlink: {err}");
+                        return;
+                    }
+                };
+
+                if let Err(err) = self.db.portal_delete(portal.id).await {
+                    error!(portal_id = %portal.id, "failed to delete portal: {err}");
+                    return;
                 }
+
+                let _ = self
+                    .events
+                    .send(Arc::new(BridgeEvent::PortalDeleted(portal.id)));
             }
             BridgeCommand::RealmLinkRequest {
                 discord_guild_id,
@@ -391,7 +424,7 @@ impl BridgeActor {
                         };
 
                         if self.db.realm_create(realm.clone()).await.is_ok() {
-                            let handle = self.bridge_handle.create_realm_handle(realm.id);
+                            let handle = self.events.bridge.create_realm_handle(realm.id);
                             let _ = self
                                 .events
                                 .send(Arc::new(BridgeEvent::RealmInit(realm, handle)));

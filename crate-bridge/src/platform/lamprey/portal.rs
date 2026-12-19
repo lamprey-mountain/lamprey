@@ -69,7 +69,7 @@ impl LampreyPortal {
     }
 
     async fn run(self) -> Result<()> {
-        let mut events = self.handle.events.subscribe();
+        let mut events = self.handle.subscribe();
 
         // TODO(?): maybe store this in LampreyPortal (instead of http?). or maybe inline LampreyClient logic into LampreyPortal?
         let ly = LampreyClient::new(
