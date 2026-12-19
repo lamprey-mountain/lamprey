@@ -8,6 +8,7 @@ pub mod document;
 pub mod emoji;
 pub mod harvest;
 pub mod interaction;
+pub mod invite;
 pub mod media;
 pub mod message;
 pub mod notification;
@@ -38,6 +39,7 @@ pub fn register(r: &mut Routes) {
         auth::register(r);
         harvest::register(r);
         interaction::register(r);
+        invite::register(r);
         media::register(r);
         notification::register(r);
         pack::register(r);

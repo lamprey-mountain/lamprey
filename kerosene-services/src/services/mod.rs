@@ -79,6 +79,7 @@ pub mod harvest;
 pub mod health;
 pub mod http;
 pub mod interactions;
+pub mod invites;
 pub mod ips;
 pub mod media;
 pub mod member_lists;

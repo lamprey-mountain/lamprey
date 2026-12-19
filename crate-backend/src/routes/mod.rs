@@ -18,7 +18,6 @@ mod e2ee;
 mod federation;
 mod flume;
 mod internal;
-mod invite;
 mod moderation;
 mod oauth;
 mod preferences;
@@ -42,7 +41,6 @@ fn routes_v1(s: Arc<ServerState>) -> OpenApiRouter<Arc<ServerState>> {
         .merge(federation::routes(Arc::clone(&s)))
         .merge(flume::routes())
         .merge(internal::routes())
-        .merge(invite::routes())
         .merge(moderation::routes())
         .merge(oauth::routes())
         .merge(public::routes())
