@@ -505,26 +505,6 @@ impl Database for SqliteDatabase {
             .await?;
         }
 
-        if let Some(ref l_id) = lamprey_message_id {
-            query!(
-                "UPDATE portal SET lamprey_last_id = MAX(lamprey_last_id, ?) WHERE id = ?",
-                l_id,
-                portal_id_str,
-            )
-            .execute(&mut *txn)
-            .await?;
-        }
-
-        if let Some(ref d_id) = discord_message_id {
-            query!(
-                "UPDATE portal SET discord_last_id = MAX(discord_last_id, ?) WHERE id = ?",
-                d_id,
-                portal_id_str,
-            )
-            .execute(&mut *txn)
-            .await?;
-        }
-
         txn.commit().await?;
         Ok(())
     }
