@@ -67,11 +67,11 @@ pub mod calendar_export {
     tags = ["calendar"],
     scopes = [Full],
     permissions = [ChannelView],
-    response(OK, body = CalendarEventList, description = "ok"),
+    response(OK, body = PaginationResponse<CalendarEvent>, description = "ok"),
 )]
 pub mod calendar_event_list {
-    use crate::v1::types::ChannelId;
-    use crate::v1::types::calendar::{CalendarEventList, CalendarEventListQuery};
+    use crate::v1::types::calendar::{CalendarEvent, CalendarEventListQuery};
+    use crate::v1::types::{ChannelId, PaginationResponse};
 
     pub struct Request {
         #[path]
@@ -83,7 +83,7 @@ pub mod calendar_event_list {
 
     pub struct Response {
         #[json]
-        pub body: CalendarEventList,
+        pub body: PaginationResponse<CalendarEvent>,
     }
 }
 
@@ -634,9 +634,7 @@ pub mod calendar_instance_rsvp_get {
     response(OK, description = "ok"),
 )]
 pub mod calendar_instance_rsvp_put {
-    use crate::v1::types::calendar::{
-        CalendarInstanceSeq, CalendarParticipant, CalendarParticipantPut,
-    };
+    use crate::v1::types::calendar::{CalendarInstanceSeq, CalendarParticipantPut};
     use crate::v1::types::misc::UserIdReq;
     use crate::v1::types::{CalendarEventId, ChannelId};
 
@@ -657,10 +655,7 @@ pub mod calendar_instance_rsvp_put {
         pub participant: CalendarParticipantPut,
     }
 
-    pub struct Response {
-        #[json]
-        pub participant: CalendarParticipant,
-    }
+    pub struct Response {}
 }
 
 /// Calendar instance RSVP delete

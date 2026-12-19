@@ -414,8 +414,9 @@ impl DataCalendar for Postgres {
             *event_id,
             seq as i64
         )
-        .fetch_one(conn.ext())
-        .await?;
+        .fetch_optional(conn.ext())
+        .await?
+        .ok_or_else(|| ApiError::from_code(ErrorCode::NotFound))?;
 
         Ok(overwrite.into())
     }

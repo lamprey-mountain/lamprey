@@ -2,6 +2,7 @@ use crate::prelude::*;
 
 pub mod ack;
 pub mod auth;
+pub mod calendar;
 pub mod channel;
 pub mod document;
 pub mod emoji;
@@ -44,6 +45,7 @@ pub fn register(r: &mut Routes) {
         redex::register(r);
         relationship::register(r);
         channel::register(r);
+        calendar::register(r);
         document::register(r);
         emoji::register(r);
         message::register(r);
