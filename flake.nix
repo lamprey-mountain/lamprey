@@ -123,13 +123,13 @@
             };
           });
 
-        backendFeatures = [ ];
-        backendDeps = depsFor "lamprey-backend" backendFeatures;
+        keroseneFeatures = [ ];
+        keroseneDeps = depsFor "lamprey-backend" keroseneFeatures;
 
-        backend = craneLib.buildPackage (common // {
-            cargoArtifacts = backendDeps;
-            pname = "lamprey-backend";
-            cargoExtraArgs = cargoArgsFor "lamprey-backend" backendFeatures;
+        kerosene = craneLib.buildPackage (common // {
+            cargoArtifacts = keroseneDeps;
+            pname = "kerosene";
+            cargoExtraArgs = cargoArgsFor "lamprey-backend" keroseneFeatures;
             src = filterSrcFor ([
               "crate-backend"
               "crate-backend-core"
@@ -157,7 +157,7 @@
         scanner-nsfw = mkCrate "scanner-nsfw" [ "scanner-nsfw" ] [ ];
 
         containers = import ./nix/containers.nix {
-          inherit pkgs backend bridge voice scanner-malware scanner-nsfw;
+          inherit pkgs kerosene bridge voice scanner-malware scanner-nsfw;
         };
 
         wasm-cargo-artifacts = craneLib.buildDepsOnly (common // {
@@ -349,12 +349,12 @@
           ly = (mkCrate "lamprey-cli" [ "crate-cli" "crate-sdk" ] [ ]).overrideAttrs (old: {
             meta = (old.meta or { }) // { mainProgram = "ly"; };
           });
-          inherit backend bridge voice frontend scanner-malware scanner-nsfw wasm-markdown emoji emoji-spritesheets orrey-openapi agent-sandbox spawn-sandbox;
-          inherit (containers) backend-oci bridge-oci voice-oci scanner-malware-oci scanner-nsfw-oci;
+          inherit kerosene bridge voice frontend scanner-malware scanner-nsfw wasm-markdown emoji emoji-spritesheets orrey-openapi agent-sandbox spawn-sandbox;
+          inherit (containers) kerosene-oci bridge-oci voice-oci scanner-malware-oci scanner-nsfw-oci;
         };
 
         devShells.default = craneLib.devShell {
-          inputsFrom = [ backend ];
+          inputsFrom = [ kerosene ];
           packages = with pkgs; [nodejs pnpm chromium wasm-pack];
           env = {
             PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD = "1";

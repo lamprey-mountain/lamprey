@@ -1,14 +1,14 @@
 {
   pkgs,
-  backend,
+  kerosene,
   bridge,
   voice,
   scanner-malware,
   scanner-nsfw,
 }:
 {
-  backend-oci = pkgs.dockerTools.streamLayeredImage {
-    name = "backend";
+  kerosene-oci = pkgs.dockerTools.streamLayeredImage {
+    name = "kerosene";
     tag = "latest";
     contents = [
       pkgs.dockerTools.caCertificates
@@ -18,7 +18,7 @@
     ];
     config = {
       Entrypoint =
-        [ "${pkgs.tini}/bin/tini" "--" "${backend}/bin/lamprey" ];
+        [ "${pkgs.tini}/bin/tini" "--" "${kerosene}/bin/lamprey" ];
       Healthcheck = {
         Test = [
           "CMD"

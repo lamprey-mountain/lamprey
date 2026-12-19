@@ -37,8 +37,8 @@ jobs:
     strategy:
       matrix:
         derivation:
-          - backend
-          - backend-oci
+          - kerosene
+          - kerosene-oci
           - bridge
           - bridge-oci
           - voice
@@ -64,13 +64,10 @@ jobs:
       - populate-cache
     strategy:
       matrix:
-        include:
-          - derivation: backend
-            image: kerosene
-          - derivation: bridge
-            image: bridge
-          - derivation: voice
-            image: voice
+        derivation:
+          - kerosene
+          - bridge
+          - voice
     steps:
       - name: setup
         run: |
@@ -83,5 +80,5 @@ jobs:
       - name: push
         run: |
           ./result | nix run -- nixpkgs#podman load
-          nix run nixpkgs#podman -- tag ${{matrix.derivation}}:latest git.celery.eu.org/lamprey/${{matrix.image}}:latest
-          nix run nixpkgs#podman -- push git.celery.eu.org/lamprey/${{matrix.image}}:latest
+          nix run nixpkgs#podman -- tag ${{matrix.derivation}}:latest git.celery.eu.org/lamprey/${{matrix.derivation}}:latest
+          nix run nixpkgs#podman -- push git.celery.eu.org/lamprey/${{matrix.derivation}}:latest
