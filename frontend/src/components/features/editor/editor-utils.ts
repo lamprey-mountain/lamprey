@@ -1,4 +1,5 @@
 import { type Command, TextSelection } from "prosemirror-state";
+import * as Y from "yjs";
 
 /** create a command that wraps or unwraps selected text with some characters */
 export function createWrapCommand(wrap: string): Command {
@@ -28,6 +29,20 @@ export function createWrapCommand(wrap: string): Command {
 		dispatch?.(tr);
 		return true;
 	};
+}
+
+// JSON carries base64url positions; MessagePack carries the Yjs bytes directly.
+function decodePosition(value: string | Uint8Array) {
+	const bytes = typeof value === "string" ? base64UrlDecode(value) : value;
+	return Y.relativePositionToJSON(Y.decodeRelativePosition(bytes));
+}
+
+export function decodeCursor(
+	head: string | Uint8Array,
+	tail?: string | Uint8Array | null,
+) {
+	const position = decodePosition(head);
+	return { head: position, anchor: tail ? decodePosition(tail) : position };
 }
 
 /** decode unpadded url safe base64 */

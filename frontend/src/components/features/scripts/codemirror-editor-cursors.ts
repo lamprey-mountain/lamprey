@@ -18,7 +18,7 @@ import type { MessageClient, MessageSync, Stream } from "sdk";
 import * as Y from "yjs";
 import type { Api } from "@/api";
 import { getColor } from "@/lib/colors";
-import { base64UrlDecode, base64UrlEncode } from "../editor/editor-utils";
+import { base64UrlEncode, decodeCursor } from "../editor/editor-utils";
 
 type CursorData = {
 	name: string;
@@ -105,14 +105,7 @@ export const handleCodeMirrorPresence = (
 		let cursor = null;
 		if (msg.cursor_head) {
 			try {
-				const head = Y.decodeRelativePosition(base64UrlDecode(msg.cursor_head));
-				const anchor = msg.cursor_tail
-					? Y.decodeRelativePosition(base64UrlDecode(msg.cursor_tail))
-					: head;
-				cursor = {
-					head: Y.relativePositionToJSON(head),
-					anchor: Y.relativePositionToJSON(anchor),
-				};
+				cursor = decodeCursor(msg.cursor_head, msg.cursor_tail);
 			} catch (e) {
 				console.error("failed to decode cursor", e);
 			}
