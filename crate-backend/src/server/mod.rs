@@ -1,4 +1,5 @@
 mod http;
+pub(crate) mod security;
 
 #[cfg(feature = "webtransport")]
 mod webtransport;

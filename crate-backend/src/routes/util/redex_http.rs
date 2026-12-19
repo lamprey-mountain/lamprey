@@ -6,7 +6,7 @@ use axum::{
     extract::{Request, State, rejection::LengthLimitError},
     http::StatusCode,
     middleware::Next,
-    response::{Html, IntoResponse, Response},
+    response::{IntoResponse, Response},
 };
 use axum_extra::TypedHeader;
 use common::v1::types::{
@@ -18,7 +18,7 @@ use common::v1::types::{
 use headers::Host;
 use lamprey_script::engine::ExecutionEvent;
 
-use crate::prelude::*;
+use crate::{prelude::*, server::security};
 
 pub async fn redex_http(
     TypedHeader(host): TypedHeader<Host>,
@@ -125,7 +125,9 @@ pub async fn redex_http(
                 Ok(event) => match &*event {
                     ExecutionEvent::HttpResponse(res) => {
                         let (parts, bytes) = res.to_owned().into_parts();
-                        let res = http::Response::from_parts(parts, axum::body::Body::from(bytes));
+                        let mut res =
+                            http::Response::from_parts(parts, axum::body::Body::from(bytes));
+                        res.extensions_mut().insert(security::RedexResponse);
                         return Ok(res);
                     }
                     ExecutionEvent::Finished(EvalOutcome::Crashed) => {
@@ -186,23 +188,8 @@ fn set_execution_headers(headers: &mut http::HeaderMap, redex_id: RedexId, eval_
     }
 }
 
-fn render_page(name: &str, template: &str, html_url: &str, status: StatusCode) -> Result<Response> {
-    let rendered = minijinja::Environment::new()
-        .render_named_str(
-            name,
-            template,
-            minijinja::context! {
-                html_url => html_url,
-            },
-        )
-        .map_err(|e| Error::Internal(format!("failed to render {name}: {e}")))?;
-
-    Ok((status, Html(rendered)).into_response())
-}
-
 fn redex_root(html_url: &str) -> Result<Response> {
-    render_page(
-        "redex_root.html",
+    security::landing(
         include_str!("../../html/redex_root.html"),
         html_url,
         StatusCode::OK,
@@ -210,8 +197,7 @@ fn redex_root(html_url: &str) -> Result<Response> {
 }
 
 fn redex_not_found(html_url: &str) -> Result<Response> {
-    render_page(
-        "redex_not_found.html",
+    security::landing(
         include_str!("../../html/redex_not_found.html"),
         html_url,
         StatusCode::NOT_FOUND,

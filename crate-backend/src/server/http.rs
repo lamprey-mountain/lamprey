@@ -2,7 +2,7 @@ use axum::{
     Json, Router,
     extract::DefaultBodyLimit,
     middleware,
-    response::{Html, IntoResponse, Redirect, Response},
+    response::{IntoResponse, Redirect, Response},
     routing::get,
 };
 use common::v1::types::error::{ApiError, ErrorCode};
@@ -16,6 +16,7 @@ use tracing::warn;
 use utoipa::OpenApi;
 use utoipa_axum::router::OpenApiRouter;
 
+use super::security;
 use crate::{
     prelude::*,
     routes::{self, util::redex_http::redex_http},
@@ -104,10 +105,7 @@ fn with_versioned_api_docs(router: Router, api: utoipa::openapi::OpenApi) -> Rou
                 &format!("{prefix}/openapi.json"),
                 get(move || async move { Json(version_api) }),
             )
-            .route(
-                &format!("{prefix}/openapi"),
-                get(|| async { Html(include_str!("../html/scalar.html")) }),
-            )
+            .route(&format!("{prefix}/openapi"), get(security::docs))
     })
 }
 
@@ -135,10 +133,7 @@ pub fn create_router_media(globals: Globals) -> Router {
     let router = router
         .route("/", get(move || async move { media_root(&html_url) }))
         .route("/api/docs.json", get(|| async { Json(api) }))
-        .route(
-            "/api/docs",
-            get(|| async { Html(include_str!("../html/scalar.html")) }),
-        );
+        .route("/api/docs", get(security::docs));
 
     router
         .layer(DefaultBodyLimit::max(1024 * 1024 * 16))
@@ -180,6 +175,7 @@ pub fn apply_default_middleware(_globals: Globals, router: Router) -> Router {
         )))
         .layer(CatchPanicLayer::new())
         .layer(opentelemetry_instrumentation_tower::http::server::Layer::new())
+        .layer(middleware::map_response(security::headers))
 }
 
 async fn api_fallback() -> impl IntoResponse {
@@ -187,17 +183,11 @@ async fn api_fallback() -> impl IntoResponse {
 }
 
 fn media_root(html_url: &str) -> Result<Response> {
-    let rendered = minijinja::Environment::new()
-        .render_named_str(
-            "media_root.html",
-            include_str!("../html/media_root.html"),
-            minijinja::context! {
-                html_url => html_url,
-            },
-        )
-        .map_err(|e| Error::Internal(format!("failed to render media_root.html: {e}")))?;
-
-    Ok((StatusCode::NOT_FOUND, Html(rendered)).into_response())
+    security::landing(
+        include_str!("../html/media_root.html"),
+        html_url,
+        StatusCode::NOT_FOUND,
+    )
 }
 
 /// serve an axum router on a transport
@@ -233,7 +223,17 @@ mod tests {
 
     #[tokio::test]
     async fn media_root_returns_404_html() {
-        let res = media_root("https://chat.example.com/").unwrap();
+        let res = security::headers(media_root("https://chat.example.com/").unwrap()).await;
+        let policy = res.headers()[header::CONTENT_SECURITY_POLICY]
+            .to_str()
+            .unwrap();
+        let nonce = policy
+            .split_once("style-src 'nonce-")
+            .unwrap()
+            .1
+            .trim_end_matches('\'')
+            .to_owned();
+        assert!(!policy.contains("script-src"));
         assert_eq!(res.status(), StatusCode::NOT_FOUND);
         assert_eq!(
             res.headers().get(header::CONTENT_TYPE).unwrap(),
@@ -241,6 +241,11 @@ mod tests {
         );
         let body = to_bytes(res.into_body(), usize::MAX).await.unwrap();
         let body = std::str::from_utf8(&body).unwrap();
-        assert!(body.contains(r#"href="https://chat.example.com/""#));
+        assert!(body.contains(&format!(r#"<style nonce="{nonce}">"#)));
+        // MiniJinja's HTML escaping also encodes slashes in attribute values.
+        assert!(
+            body.replace("&#x2f;", "/")
+                .contains(r#"href="https://chat.example.com/""#)
+        );
     }
 }

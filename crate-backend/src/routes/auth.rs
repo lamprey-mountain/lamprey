@@ -1,7 +1,7 @@
 use std::sync::Arc;
 
 use axum::extract::State;
-use axum::response::{Html, IntoResponse};
+use axum::response::IntoResponse;
 use common::v1::routes;
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::util::Time;
@@ -214,7 +214,7 @@ async fn auth_oauth_redirect(
         MessageSync::AuditLogEntryCreate { entry },
     )
     .await?;
-    Ok(Html(include_str!("../html/oauth.html")))
+    Ok(crate::server::security::oauth_success())
 }
 
 pub fn routes() -> OpenApiRouter<Arc<ServerState>> {
