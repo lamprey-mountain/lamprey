@@ -269,6 +269,10 @@ pub enum RoomFeature {
     /// - automatic title generation for threads
     /// - automatic summary generation for threads
     Llm,
+
+    /// Allow all redexes in this room to use privileged APIs such as outbound fetch.
+    /// Only a server administrator can change this feature.
+    RedexTrusted,
     // /// can set discoverable
     // Discoverable,
 }
@@ -320,9 +324,14 @@ impl RoomType {
 }
 
 impl RoomFeature {
-    /// whether server operators can enable/disable this feature
+    /// Whether this feature requires Admin on the server room, even to disable it.
+    pub fn requires_server_admin(&self) -> bool {
+        matches!(self, RoomFeature::RedexTrusted)
+    }
+
+    /// Whether server RoomManage alone can enable or disable this feature.
     pub fn can_server_operators_enable(&self) -> bool {
-        true
+        !self.requires_server_admin()
     }
 
     /// whether room admins can enable/disable this feature

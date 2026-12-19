@@ -156,11 +156,14 @@ pub trait DataRoom {
         require_sudo: Option<bool>,
     ) -> Result<RoomVerId>;
     async fn user_owns_room_requiring_mfa(&mut self, user_id: UserId) -> Result<bool>;
-    async fn room_set_features(
+    /// Change one flag without overwriting concurrent edits to other features.
+    /// Returns whether the stored value changed.
+    async fn room_set_feature(
         &mut self,
         room_id: RoomId,
-        features: &[RoomFeature],
-    ) -> Result<RoomVerId>;
+        feature: RoomFeature,
+        enabled: bool,
+    ) -> Result<bool>;
 }
 
 #[async_trait]

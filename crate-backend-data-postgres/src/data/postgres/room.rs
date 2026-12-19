@@ -544,32 +544,35 @@ impl DataRoom for Postgres {
         Ok(result)
     }
 
-    async fn room_set_features(
+    async fn room_set_feature(
         &mut self,
         room_id: RoomId,
-        features: &[RoomFeature],
-    ) -> Result<RoomVerId> {
-        let mut tx = self.begin_tx().await?;
+        feature: RoomFeature,
+        enabled: bool,
+    ) -> Result<bool> {
+        let mut conn = self.acquire().await?;
         let version_id = RoomVerId::new();
-        let db_features: Vec<DbRoomFeature> = features
-            .iter()
-            .map(|f| match f {
-                RoomFeature::Scripts => DbRoomFeature::Scripts,
-                RoomFeature::Automod => DbRoomFeature::Automod,
-                RoomFeature::Documents => DbRoomFeature::Documents,
-                RoomFeature::Vanity => DbRoomFeature::Vanity,
-                RoomFeature::Llm => DbRoomFeature::Llm,
-            })
-            .collect();
-        query!(
-            "UPDATE room SET version_id = $2, features = $3 WHERE id = $1",
+        let feature = match feature {
+            RoomFeature::Scripts => DbRoomFeature::Scripts,
+            RoomFeature::Automod => DbRoomFeature::Automod,
+            RoomFeature::Documents => DbRoomFeature::Documents,
+            RoomFeature::Vanity => DbRoomFeature::Vanity,
+            RoomFeature::Llm => DbRoomFeature::Llm,
+            RoomFeature::RedexTrusted => DbRoomFeature::RedexTrusted,
+        };
+        let result = query!(
+            "UPDATE room
+               SET version_id = $2,
+                   features = CASE WHEN $4::boolean THEN array_append(features, $3::room_feature)
+                                   ELSE array_remove(features, $3::room_feature) END
+             WHERE id = $1 AND ($3::room_feature = ANY(features)) <> $4",
             *room_id,
             *version_id,
-            db_features as _,
+            feature as _,
+            enabled,
         )
-        .execute(tx.ext())
+        .execute(conn.ext())
         .await?;
-        tx.commit().await?;
-        Ok(version_id)
+        Ok(result.rows_affected() != 0)
     }
 }

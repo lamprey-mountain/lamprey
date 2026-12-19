@@ -1,7 +1,9 @@
-import type { api } from "sdk";
+import { type api, SERVER_ROOM_ID } from "sdk";
 import { For, Show } from "solid-js";
 import { useApi, useRooms } from "@/api";
+import { useCurrentUser } from "@/contexts/currentUser";
 import { useModals } from "@/contexts/modal";
+import { usePermissions } from "@/hooks/usePermissions";
 import { Item, Menu, Separator, Submenu } from "./Parts.tsx";
 
 type RoomAdminMenuProps = {
@@ -29,6 +31,11 @@ const FEATURES: Feature[] = [
 		label: "llm",
 		description: "llm-based thread titles and summaries",
 	},
+	{
+		id: "RedexTrusted",
+		label: "trusted redexes",
+		description: "allow all redexes in this room to make outbound HTTPS requests",
+	},
 ];
 
 export function RoomAdminMenu(props: RoomAdminMenuProps) {
@@ -36,6 +43,14 @@ export function RoomAdminMenu(props: RoomAdminMenuProps) {
 	const rooms2 = useRooms();
 	const room = rooms2.use(() => props.room_id);
 	const [, modalCtl] = useModals();
+	const currentUser = useCurrentUser();
+	const server = usePermissions(
+		() => currentUser()?.id,
+		() => SERVER_ROOM_ID,
+		() => undefined,
+	);
+	const features = () =>
+		FEATURES.filter((f) => f.id !== "RedexTrusted" || server.has("Admin"));
 
 	const copyRoomId = () => navigator.clipboard.writeText(props.room_id);
 	const logToConsole = () => console.log(JSON.parse(JSON.stringify(room())));
@@ -59,8 +74,16 @@ export function RoomAdminMenu(props: RoomAdminMenuProps) {
 		if (data) rooms2.upsert(data);
 	};
 
-	const toggleFeature = (feature: api["RoomFeature"]) =>
-		hasFeature(feature) ? disableFeature(feature) : enableFeature(feature);
+	const toggleFeature = (feature: api["RoomFeature"]) => {
+		if (hasFeature(feature)) return disableFeature(feature);
+		if (feature !== "RedexTrusted") return enableFeature(feature);
+		modalCtl.confirm(
+			"Trust all current and future redexes in this room? They will be able to send data to external HTTPS services.",
+			async (confirmed) => {
+				if (confirmed) await enableFeature(feature);
+			},
+		);
+	};
 
 	const quarantine = () => {
 		modalCtl.confirm(
@@ -128,7 +151,7 @@ export function RoomAdminMenu(props: RoomAdminMenuProps) {
 	return (
 		<Menu>
 			<Submenu content="features">
-				<For each={FEATURES}>
+				<For each={features()}>
 					{(feature) => (
 						<Item
 							onClick={() => toggleFeature(feature.id)}

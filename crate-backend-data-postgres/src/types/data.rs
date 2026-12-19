@@ -848,6 +848,7 @@ pub enum DbRoomFeature {
     Documents,
     Vanity,
     Llm,
+    RedexTrusted,
 }
 
 impl From<DbRoomFeature> for RoomFeature {
@@ -858,6 +859,7 @@ impl From<DbRoomFeature> for RoomFeature {
             DbRoomFeature::Documents => RoomFeature::Documents,
             DbRoomFeature::Vanity => RoomFeature::Vanity,
             DbRoomFeature::Llm => RoomFeature::Llm,
+            DbRoomFeature::RedexTrusted => RoomFeature::RedexTrusted,
         }
     }
 }

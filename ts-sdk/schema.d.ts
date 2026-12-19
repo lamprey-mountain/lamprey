@@ -12900,7 +12900,7 @@ export interface components {
          * @description features enabled for this room
          * @enum {string}
          */
-        RoomFeature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
+        RoomFeature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm" | "RedexTrusted";
         RoomFeatures: components["schemas"]["RoomFeature"][];
         /** @description a list of rooms, along with the auth user's member object for each room */
         RoomList: {
@@ -26487,7 +26487,7 @@ export interface operations {
             header?: never;
             path: {
                 room_id: string;
-                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
+                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm" | "RedexTrusted";
             };
             cookie?: never;
         };
@@ -26565,7 +26565,7 @@ export interface operations {
             header?: never;
             path: {
                 room_id: string;
-                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm";
+                feature: "Scripts" | "Automod" | "Documents" | "Vanity" | "Llm" | "RedexTrusted";
             };
             cookie?: never;
         };

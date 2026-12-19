@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE room\n               SET version_id = $2,\n                   features = CASE WHEN $4::boolean THEN array_append(features, $3::room_feature)\n                                   ELSE array_remove(features, $3::room_feature) END\n             WHERE id = $1 AND ($3::room_feature = ANY(features)) <> $4",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        {
+          "Custom": {
+            "name": "room_feature",
+            "kind": {
+              "Enum": [
+                "Scripts",
+                "Automod",
+                "Documents",
+                "Vanity",
+                "Llm",
+                "RedexTrusted"
+              ]
+            }
+          }
+        },
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a7cd507764ecc9d4d61a5da64a67af22df5ed4b323d61a482fd6ec9f6e16dd1f"
+}

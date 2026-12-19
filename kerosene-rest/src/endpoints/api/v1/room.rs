@@ -1,11 +1,13 @@
 use common::v1::types::{
-    AuditLogEntryType, MessageSync, PaginationResponse, Permission, RoomType, SERVER_ROOM_ID,
+    AuditLogEntryType, MessageSync, PaginationResponse, Permission, RoomFeature, RoomType,
+    SERVER_ROOM_ID,
     ack::{AckState, AckType},
     application::Scope,
     util::Changes,
 };
 use headers::{ETag, HeaderMapExt, LastModified};
 use http::{HeaderMap, StatusCode};
+use kerosene_core::types::permission::Permissions;
 use lamprey_backend_services::{
     compat::types::DbRoomCreate, services::search::SearchRoomsVisibility,
 };
@@ -822,6 +824,16 @@ pub async fn security_set(
     Ok(routes::room_security_set::Response { room })
 }
 
+// false means the caller must pass the room-level checks. Admin-only
+// features never fall back to room permissions, even for the room owner.
+fn check_server_feature(feature: RoomFeature, server: &Permissions) -> Result<bool> {
+    if feature.requires_server_admin() {
+        server.ensure_all_server(&[Permission::Admin])?;
+        return Ok(true);
+    }
+    Ok(server.has(Permission::RoomManage) && feature.can_server_operators_enable())
+}
+
 #[handler(routes::room_feature_enable)]
 pub async fn feature_enable(
     req: Req<routes::room_feature_enable::Endpoint>,
@@ -836,15 +848,14 @@ pub async fn feature_enable(
     let body = req.inner();
 
     let perms_server = srv.perms.for_server(auth_user.id).await.cast_internal()?;
+    let server_allowed = check_server_feature(body.feature, &perms_server)?;
     let room_old = srv
         .rooms
         .get(body.room_id, Some(auth_user.id))
         .await
         .cast_internal()?;
 
-    if perms_server.has(Permission::RoomManage) && body.feature.can_server_operators_enable() {
-        // allowed
-    } else {
+    if !server_allowed {
         let mut perms_room = srv
             .perms
             .for_room3(Some(auth_user.id), body.room_id)
@@ -871,14 +882,9 @@ pub async fn feature_enable(
         }
     }
 
-    let mut features = room_old.features.0.clone();
-    if features.contains(&body.feature) {
-        return Ok(routes::room_feature_enable::Response { room: room_old });
-    }
-    features.push(body.feature);
-
     let mut data = globals.begin().await.cast_internal()?;
-    data.room_set_features(body.room_id, &features)
+    let changed = data
+        .room_set_feature(body.room_id, body.feature, true)
         .await
         .cast_internal()?;
     data.commit().await.cast_internal()?;
@@ -889,6 +895,10 @@ pub async fn feature_enable(
         .get(body.room_id, Some(auth_user.id))
         .await
         .cast_internal()?;
+
+    if !changed {
+        return Ok(routes::room_feature_enable::Response { room: room_new });
+    }
 
     let changes = Changes::new()
         .change("features", &room_old.features, &room_new.features)
@@ -936,15 +946,14 @@ pub async fn feature_disable(
     let body = req.inner();
 
     let perms_server = srv.perms.for_server(auth_user.id).await.cast_internal()?;
+    let server_allowed = check_server_feature(body.feature, &perms_server)?;
     let room_old = srv
         .rooms
         .get(body.room_id, Some(auth_user.id))
         .await
         .cast_internal()?;
 
-    if perms_server.has(Permission::RoomManage) && body.feature.can_server_operators_enable() {
-        // allowed
-    } else {
+    if !server_allowed {
         let mut perms_room = srv
             .perms
             .for_room3(Some(auth_user.id), body.room_id)
@@ -971,15 +980,9 @@ pub async fn feature_disable(
         }
     }
 
-    let mut features = room_old.features.0.clone();
-    if let Some(pos) = features.iter().position(|f| f == &body.feature) {
-        features.remove(pos);
-    } else {
-        return Ok(routes::room_feature_disable::Response { room: room_old });
-    }
-
     let mut data = globals.begin().await.cast_internal()?;
-    data.room_set_features(body.room_id, &features)
+    let changed = data
+        .room_set_feature(body.room_id, body.feature, false)
         .await
         .cast_internal()?;
     data.commit().await.cast_internal()?;
@@ -990,6 +993,10 @@ pub async fn feature_disable(
         .get(body.room_id, Some(auth_user.id))
         .await
         .cast_internal()?;
+
+    if !changed {
+        return Ok(routes::room_feature_disable::Response { room: room_new });
+    }
 
     let changes = Changes::new()
         .change("features", &room_old.features, &room_new.features)
@@ -1041,3 +1048,24 @@ export_routes!(
     feature_enable,
     feature_disable
 );
+
+#[cfg(test)]
+mod feature_tests {
+    use common::v1::types::{PermissionBits, RoomFeature};
+    use kerosene_core::types::permission::Permissions;
+
+    use super::check_server_feature;
+
+    #[test]
+    fn trusted_redexes_require_server_admin_even_for_room_managers() {
+        let mut server = Permissions::builder();
+        server.perms = PermissionBits::RoomManage;
+        assert!(check_server_feature(RoomFeature::RedexTrusted, &server.clone().build()).is_err());
+        assert!(check_server_feature(RoomFeature::Scripts, &server.clone().build()).unwrap());
+        assert!(!RoomFeature::RedexTrusted.can_server_operators_enable());
+        assert!(!RoomFeature::RedexTrusted.can_room_admins_enable());
+        assert!(!RoomFeature::RedexTrusted.can_room_editors_enable());
+        server.perms = PermissionBits::Admin;
+        assert!(check_server_feature(RoomFeature::RedexTrusted, &server.build()).unwrap());
+    }
+}

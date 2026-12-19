@@ -228,7 +228,8 @@
                       "Automod",
                       "Documents",
                       "Vanity",
-                      "Llm"
+                      "Llm",
+                      "RedexTrusted"
                     ]
                   }
                 }
