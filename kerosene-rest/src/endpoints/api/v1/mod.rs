@@ -29,6 +29,7 @@ pub mod tag;
 pub mod thread;
 pub mod unfurler;
 pub mod user;
+pub mod voice;
 pub mod webhook;
 
 pub fn register(r: &mut Routes) {
@@ -62,6 +63,7 @@ pub fn register(r: &mut Routes) {
         thread::register(r);
         unfurler::register(r);
         user::register(r);
+        voice::register(r);
         webhook::register(r);
     });
 }

@@ -27,7 +27,6 @@ mod push;
 mod sync;
 mod user_connection;
 mod user_email;
-mod voice;
 
 pub mod metrics;
 pub mod util;
@@ -51,8 +50,7 @@ fn routes_v1(s: Arc<ServerState>) -> OpenApiRouter<Arc<ServerState>> {
         .merge(sync::routes())
         .merge(preferences::routes())
         .merge(user_connection::routes())
-        .merge(user_email::routes())
-        .merge(voice::routes());
+        .merge(user_email::routes());
 
     #[cfg(feature = "e2ee")]
     {
