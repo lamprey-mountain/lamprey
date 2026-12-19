@@ -6,7 +6,10 @@ use opentelemetry_appender_tracing::layer::OpenTelemetryTracingBridge;
 use opentelemetry_otlp::{
     WithExportConfig, WithTonicConfig, tonic_types::transport::ClientTlsConfig,
 };
-use opentelemetry_sdk::{Resource, logs::SdkLoggerProvider, trace::SdkTracerProvider};
+use opentelemetry_sdk::{
+    Resource, logs::SdkLoggerProvider, propagation::TraceContextPropagator,
+    trace::SdkTracerProvider,
+};
 use prometheus::Registry;
 use tracing_subscriber::{EnvFilter, Registry as SubscriberRegistry, layer::SubscriberExt};
 
@@ -184,6 +187,8 @@ fn setup(
     tracing::subscriber::set_global_default(subscriber)?;
     opentelemetry::global::set_meter_provider(providers.metrics.clone());
     if let Some(provider) = &providers.traces {
+        // tower uses the global propagator to extract the upstream HTTP span
+        opentelemetry::global::set_text_map_propagator(TraceContextPropagator::new());
         opentelemetry::global::set_tracer_provider(provider.clone());
     }
     Ok(providers)
