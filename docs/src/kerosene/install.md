@@ -34,7 +34,7 @@ services:
       POSTGRES_PASSWORD: changeme
   backend:
     container_name: lamprey-backend
-    image: git.celery.eu.org/lamprey/lamprey-backend:latest
+    image: git.celery.eu.org/lamprey/kerosene:latest
     restart: unless-stopped
     command: serve
     depends_on:
