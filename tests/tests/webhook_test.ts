@@ -1,5 +1,5 @@
 import { assertEquals } from "@std/assert";
-import { createTester } from "../common.ts";
+import { BASE_URL, createTester } from "../common.ts";
 
 Deno.test("Webhooks", async (t) => {
 	const alice = await createTester("alice-wh");
@@ -44,6 +44,19 @@ Deno.test("Webhooks", async (t) => {
 		});
 		assertEquals(message.latest_version.content, "ahoy from webhook!");
 		messageId = message.id;
+	});
+
+	await t.step("Unknown webhook service is not treated as native", async () => {
+		const response = await fetch(
+			`${BASE_URL}/api/v1/webhook/${webhookId}/${webhookToken}/unknown`,
+			{
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({ content: "must not post" }),
+			},
+		);
+		await response.text();
+		assertEquals(response.status, 404);
 	});
 
 	await t.step("Get the webhook-sent message", async () => {

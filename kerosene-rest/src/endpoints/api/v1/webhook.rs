@@ -1,3 +1,5 @@
+mod compat;
+
 use common::v1::types::{MessageSync, Permission, UserId, oauth::Scope};
 
 use crate::{prelude::*, util::request::ReqAuth};
@@ -368,6 +370,7 @@ export_routes!(
     update,
     update_with_token,
     execute,
+    compat,
     message_get,
     message_edit,
     message_delete,

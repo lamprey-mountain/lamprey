@@ -341,3 +341,43 @@ pub mod webhook_message_delete {
 
     pub struct Response {}
 }
+
+/// Execute an incoming webhook using a third-party wire format.
+///
+/// Use the native execute endpoint for Lamprey messages. `service` selects
+/// `discord` (JSON or multipart, optional `?wait=true`), `github` (JSON with
+/// `X-GitHub-Event`) or `slack` (JSON). The URL token identifies the webhook.
+#[endpoint(
+    post,
+    path = "/webhook/{webhook_id}/{token}/{service}",
+    tags = ["webhook"],
+    response(OK, description = "Service-specific acknowledgment or message"),
+    response(CREATED, description = "Notification posted"),
+    response(NO_CONTENT, description = "Accepted without a response body"),
+)]
+pub mod webhook_execute_compat {
+    use crate::util::body::Body;
+    use crate::v1::types::WebhookId;
+
+    pub struct Request {
+        #[path]
+        pub webhook_id: WebhookId,
+        #[path]
+        pub token: String,
+        #[path]
+        pub service: String,
+        #[header]
+        pub content_type: String,
+        #[body]
+        pub body: Body,
+    }
+
+    pub struct Response {
+        #[status]
+        pub status: http::StatusCode,
+        #[header]
+        pub content_type: Option<String>,
+        #[body]
+        pub body: Body,
+    }
+}
