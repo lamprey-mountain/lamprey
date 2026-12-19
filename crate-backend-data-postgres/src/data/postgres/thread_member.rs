@@ -260,6 +260,21 @@ impl DataThreadMember for Postgres {
         Ok(items.into_iter().map(Into::into).collect())
     }
 
+    async fn thread_joined_users(
+        &mut self,
+        channel_ids: &[ChannelId],
+    ) -> Result<Vec<(ChannelId, UserId)>> {
+        let ids: Vec<_> = channel_ids.iter().map(|id| **id).collect();
+        let mut conn = self.acquire().await?;
+        let rows = sqlx::query_file!("sql/thread_joined_users.sql", &ids)
+            .fetch_all(conn.ext())
+            .await?;
+        Ok(rows
+            .into_iter()
+            .map(|r| (r.channel_id.into(), r.user_id.into()))
+            .collect())
+    }
+
     async fn thread_member_bulk_fetch(
         &mut self,
         user_id: UserId,

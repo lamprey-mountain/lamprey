@@ -275,20 +275,36 @@ impl ServiceChannels {
 
         self.populate_recipients(&mut channels).await?;
 
-        for channel in &mut channels {
-            // PERF: n+1 query
-            let mut data = self.globals.begin_read().await?;
-            let members = data.thread_member_list_all(channel.id).await?;
-            let mut online_count = 0;
-            for member in members {
-                if self.globals.services().presence.get(member.user_id).status != Status::Offline {
-                    online_count += 1;
-                }
+        self.populate_online(&mut channels, channel_ids).await?;
+        Ok(channels)
+    }
+
+    async fn populate_online(
+        &self,
+        channels: &mut [Channel],
+        channel_ids: &[ChannelId],
+    ) -> Result<()> {
+        if channels.is_empty() {
+            return Ok(());
+        }
+        let mut counts = HashMap::new();
+        let members = self
+            .globals
+            .begin_read()
+            .await?
+            .thread_joined_users(channel_ids)
+            .await?;
+        let srv = self.globals.services();
+        for (channel_id, member_id) in members {
+            if srv.presence.get(member_id).status != Status::Offline {
+                *counts.entry(channel_id).or_insert(0) += 1;
             }
-            channel.online_count = online_count;
+        }
+        for channel in channels {
+            channel.online_count = counts.get(&channel.id).copied().unwrap_or_default();
         }
 
-        Ok(channels)
+        Ok(())
     }
 
     pub async fn invalidate(&self, thread_id: ChannelId) {

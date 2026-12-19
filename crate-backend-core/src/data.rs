@@ -570,6 +570,12 @@ pub trait DataThreadMember {
     ) -> Result<PaginationResponse<ThreadMember>>;
     async fn thread_member_list_all(&mut self, thread_id: ChannelId) -> Result<Vec<ThreadMember>>;
 
+    /// Joined user ids grouped by thread, for bulk presence counts.
+    async fn thread_joined_users(
+        &mut self,
+        channel_ids: &[ChannelId],
+    ) -> Result<Vec<(ChannelId, UserId)>>;
+
     /// fetch thread member object for all of these threads
     async fn thread_member_bulk_fetch(
         &mut self,
