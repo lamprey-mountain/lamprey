@@ -5,9 +5,9 @@ use axum::response::{IntoResponseParts, ResponseParts};
 use common::v1::types::{UserId, util::Time};
 use headers::{
     AcceptRanges, Authorization, CacheControl, ContentLength, ETag, HeaderMapExt, IfMatch,
-    IfModifiedSince, IfNoneMatch, IfRange, LastModified, authorization::Bearer,
+    IfModifiedSince, IfNoneMatch, IfRange, LastModified, Vary, authorization::Bearer,
 };
-use http::{HeaderMap, HeaderValue, request::Parts};
+use http::{HeaderMap, HeaderValue, header, request::Parts};
 use kerosene_core::error::ErrorCode;
 use typed_headers::{
     Accept as TypedAccept, HeaderMapExt as TypedHeaderMapExt,
@@ -75,7 +75,7 @@ pub struct HeadersResponse {
     pub content_length: Option<ContentLength>,
     pub content_type: Option<headers::ContentType>,
     pub content_range: Option<headers::ContentRange>,
-    // TODO: handle vary
+    pub vary: Option<Vary>,
 }
 
 /// parsed accept header
@@ -268,35 +268,43 @@ impl HeadersRequest {
     }
 }
 
+impl HeadersResponse {
+    fn apply(self, headers: &mut HeaderMap) {
+        if let Some(etag) = self.etag {
+            headers.typed_insert(etag);
+        }
+        if let Some(last_modified) = self.last_modified {
+            headers.typed_insert(last_modified);
+        }
+        if let Some(accept_ranges) = self.accept_ranges {
+            headers.typed_insert(accept_ranges);
+        }
+        if let Some(cache_control) = self.cache_control {
+            headers.typed_insert(cache_control);
+        }
+        if let Some(content_disposition) = self.content_disposition {
+            headers.insert(http::header::CONTENT_DISPOSITION, content_disposition);
+        }
+        if let Some(content_length) = self.content_length {
+            headers.typed_insert(content_length);
+        }
+        if let Some(content_type) = self.content_type {
+            headers.typed_insert(content_type);
+        }
+        if let Some(content_range) = self.content_range {
+            headers.typed_insert(content_range);
+        }
+        if let Some(vary) = self.vary {
+            add_vary(headers, vary);
+        }
+    }
+}
+
 impl IntoResponseParts for HeadersResponse {
     type Error = Error;
 
     fn into_response_parts(self, mut res: ResponseParts) -> Result<ResponseParts> {
-        if let Some(etag) = self.etag {
-            res.headers_mut().typed_insert(etag);
-        }
-        if let Some(last_modified) = self.last_modified {
-            res.headers_mut().typed_insert(last_modified);
-        }
-        if let Some(accept_ranges) = self.accept_ranges {
-            res.headers_mut().typed_insert(accept_ranges);
-        }
-        if let Some(cache_control) = self.cache_control {
-            res.headers_mut().typed_insert(cache_control);
-        }
-        if let Some(content_disposition) = self.content_disposition {
-            res.headers_mut()
-                .insert(http::header::CONTENT_DISPOSITION, content_disposition);
-        }
-        if let Some(content_length) = self.content_length {
-            res.headers_mut().typed_insert(content_length);
-        }
-        if let Some(content_type) = self.content_type {
-            res.headers_mut().typed_insert(content_type);
-        }
-        if let Some(content_range) = self.content_range {
-            res.headers_mut().typed_insert(content_range);
-        }
+        self.apply(res.headers_mut());
         Ok(res)
     }
 }
@@ -304,31 +312,31 @@ impl IntoResponseParts for HeadersResponse {
 impl From<HeadersResponse> for HeaderMap {
     fn from(value: HeadersResponse) -> Self {
         let mut headers = HeaderMap::new();
-        if let Some(etag) = value.etag {
-            headers.typed_insert(etag);
-        }
-        if let Some(last_modified) = value.last_modified {
-            headers.typed_insert(last_modified);
-        }
-        if let Some(accept_ranges) = value.accept_ranges {
-            headers.typed_insert(accept_ranges);
-        }
-        if let Some(cache_control) = value.cache_control {
-            headers.typed_insert(cache_control);
-        }
-        if let Some(content_disposition) = value.content_disposition {
-            headers.insert(http::header::CONTENT_DISPOSITION, content_disposition);
-        }
-        if let Some(content_length) = value.content_length {
-            headers.typed_insert(content_length);
-        }
-        if let Some(content_type) = value.content_type {
-            headers.typed_insert(content_type);
-        }
-        if let Some(content_range) = value.content_range {
-            headers.typed_insert(content_range);
-        }
+        value.apply(&mut headers);
         headers
+    }
+}
+
+/// Preserve other cache keys (e.g. CORS), including multiple Vary lines.
+pub(super) fn add_vary(headers: &mut HeaderMap, vary: Vary) {
+    let Some(current) = headers.typed_get::<Vary>() else {
+        headers.typed_insert(vary);
+        return;
+    };
+    if vary.is_any() {
+        headers.typed_insert(vary);
+    } else if !current.is_any() {
+        for name in vary.iter_strs() {
+            if !current
+                .iter_strs()
+                .any(|key| key.eq_ignore_ascii_case(name))
+            {
+                headers.append(
+                    header::VARY,
+                    HeaderValue::from_str(name).expect("valid Vary token"),
+                );
+            }
+        }
     }
 }
 
@@ -340,4 +348,39 @@ pub fn client_ip(headers: &HeaderMap) -> Option<IpAddr> {
         .and_then(|s| s.split(',').next())
         .map(|s| s.trim())
         .and_then(|s| s.parse().ok())
+}
+
+#[cfg(test)]
+mod tests {
+    use axum::response::IntoResponse;
+
+    use super::*;
+
+    #[test]
+    fn vary_preserves_existing_fields_and_wildcards() {
+        let accept = || HeadersResponse {
+            vary: Some(Vary::from(header::ACCEPT)),
+            ..Default::default()
+        };
+        assert_eq!(HeaderMap::from(accept())[header::VARY], "accept");
+        let mut headers = HeaderMap::new();
+        headers.append(header::VARY, HeaderValue::from_static("Origin"));
+        headers.append(
+            header::VARY,
+            HeaderValue::from_static("Accept-Encoding, User-Agent"),
+        );
+        let response = (accept(), (headers, ()).into_response()).into_response();
+        let mut headers = response.into_parts().0.headers;
+        add_vary(&mut headers, Vary::from(header::ORIGIN));
+        let vary = headers.typed_get::<Vary>().unwrap();
+        assert_eq!(
+            vary.iter_strs().collect::<Vec<_>>(),
+            ["Origin", "Accept-Encoding", "User-Agent", "accept"]
+        );
+
+        add_vary(&mut headers, Vary::any());
+        add_vary(&mut headers, Vary::from(header::ACCEPT));
+        assert_eq!(headers.get_all(header::VARY).iter().count(), 1);
+        assert_eq!(headers[header::VARY], "*");
+    }
 }

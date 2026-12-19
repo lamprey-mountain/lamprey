@@ -6,8 +6,9 @@ use axum::{
     response::Response,
 };
 use common::util::{body::Body as CommonBody, routes::EncodableResponse};
+use headers::Vary;
 
-use crate::util::headers::Accept;
+use crate::util::headers::{Accept, add_vary};
 
 /// encode an endpoint response in the format preferred by the request
 pub fn encode<R>(response: R, accept: Accept) -> http::Response<CommonBody>
@@ -15,12 +16,24 @@ where
     R: EncodableResponse,
     R::Body: serde::Serialize,
 {
-    match accept {
-        Accept::Msgpack => response.encode_with("application/msgpack", |body| {
-            rmp_serde::to_vec_named(body).unwrap()
-        }),
-        Accept::Json => response.encode(),
+    let content_type = match accept {
+        Accept::Msgpack => "application/msgpack",
+        Accept::Json => "application/json",
+    };
+    // Raw downloads and bodyless responses bypass the serializer. They don't
+    // vary by Accept, even if the uploaded file happens to be JSON.
+    let mut negotiated = false;
+    let mut response = response.encode_with(content_type, |body| {
+        negotiated = true;
+        match accept {
+            Accept::Msgpack => rmp_serde::to_vec_named(body).unwrap(),
+            Accept::Json => serde_json::to_vec(body).unwrap(),
+        }
+    });
+    if negotiated {
+        add_vary(response.headers_mut(), Vary::from(header::ACCEPT));
     }
+    response
 }
 
 /// middleware that converts json error responses to msgpack when the client
@@ -31,9 +44,9 @@ where
 /// binary values are sent as msgpack bytes instead of base64).
 pub async fn msgpack_errors(req: Request, next: Next) -> Response {
     let accept = Accept::from_headers(req.headers());
-    let res = next.run(req).await;
+    let mut res = next.run(req).await;
 
-    if accept != Accept::Msgpack || res.status().is_success() {
+    if res.status().is_success() {
         return res;
     }
 
@@ -47,6 +60,10 @@ pub async fn msgpack_errors(req: Request, next: Next) -> Response {
         return res;
     }
 
+    add_vary(res.headers_mut(), Vary::from(header::ACCEPT));
+    if accept != Accept::Msgpack {
+        return res;
+    }
     let (mut parts, body) = res.into_parts();
 
     let Ok(bytes) = axum::body::to_bytes(body, usize::MAX).await else {
@@ -67,4 +84,39 @@ pub async fn msgpack_errors(req: Request, next: Next) -> Response {
     );
 
     Response::from_parts(parts, Body::from(msgpack))
+}
+
+#[cfg(test)]
+mod tests {
+    use common::v1::routes::{
+        automod::automod_rule_list, flume::flume_ping, media_proxy::media_get,
+    };
+
+    use super::*;
+
+    #[test]
+    fn only_negotiated_responses_vary_on_accept() {
+        for (accept, mime) in [
+            (Accept::Json, "application/json"),
+            (Accept::Msgpack, "application/msgpack"),
+        ] {
+            let response = encode(automod_rule_list::Response { rules: vec![] }, accept);
+            assert_eq!(response.headers()[header::VARY], "accept");
+            assert_eq!(response.headers()[header::CONTENT_TYPE], mime);
+        }
+        let raw = media_get::Response {
+            status: http::StatusCode::OK,
+            headers: [(
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("application/json"),
+            )]
+            .into_iter()
+            .collect(),
+            body: CommonBody::empty(),
+        };
+        let empty = flume_ping::Response {};
+        for response in [encode(raw, Accept::Msgpack), encode(empty, Accept::Json)] {
+            assert!(!response.headers().contains_key(header::VARY));
+        }
+    }
 }
