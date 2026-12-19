@@ -93,6 +93,45 @@ Deno.test("Webhooks", async (t) => {
 		assertEquals(message.latest_version.content, "ahoy from webhook!");
 	});
 
+	await t.step("GitHub authenticates ignored events and posts issues", async () => {
+		const url = `${BASE_URL}/api/v1/webhook/${webhookId}`;
+		const post = (token: string, event: string, payload = {}) =>
+			fetch(`${url}/${token}/github`, {
+				method: "POST",
+				headers: {
+					"Content-Type": "application/json",
+					"X-GitHub-Event": event,
+				},
+				body: JSON.stringify(payload),
+			});
+		const denied = await post("wrong", "ping");
+		await denied.text();
+		assertEquals(denied.status, 404);
+		const ping = await post(webhookToken, "ping");
+		assertEquals(await ping.text(), "");
+		assertEquals(ping.status, 204);
+		const invalid = await post(webhookToken, "push");
+		await invalid.text();
+		assertEquals(invalid.status, 400);
+		const sent = await post(webhookToken, "issues", {
+			action: "opened",
+			repository: { full_name: "org/repo" },
+			sender: { login: "bob" },
+			issue: {
+				number: 7,
+				title: "Example",
+				html_url: "https://github.com/org/repo/issues/7",
+			},
+		});
+		const message = await sent.json();
+		assertEquals(sent.status, 201);
+		assertEquals(message.author_id, webhookId);
+		assertEquals(message.channel_id, channelId);
+		const embed = message.latest_version.embeds[0];
+		assertEquals(embed.title, "[org/repo] Issue #7: Example");
+		assertEquals(embed.author_name, "bob");
+	});
+
 	await t.step("Edit the webhook message", async () => {
 		const updated = await alice({
 			url: `/webhook/${webhookId}/${webhookToken}/message/${messageId}`,

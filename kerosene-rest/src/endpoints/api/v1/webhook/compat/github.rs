@@ -1,10 +1,215 @@
-use common::v1::routes::webhook_execute_compat as compat;
+#[cfg(test)]
+mod tests;
 
-use crate::prelude::*;
+use common::util::body::Body;
+use common::v1::routes::webhook_execute_compat as compat;
+use common::v1::types::{
+    EmbedCreate, MessageCreate, ParseMentions, util::truncate::truncate_with_ellipsis,
+};
+use http::StatusCode;
+use serde::Deserialize;
+use url::Url;
+
+use crate::{prelude::*, util::headers::ContentType};
+
+// GitHub caps webhook payloads at 25 MiB, including the full list of changed paths.
+const MAX_PAYLOAD: usize = 25 * 1024 * 1024;
+
+#[derive(Deserialize)]
+struct Push {
+    repository: Repository,
+    #[serde(rename = "ref")]
+    reference: String,
+    compare: Url,
+    pusher: GitAuthor,
+    commits: Vec<Commit>,
+    #[serde(default)]
+    deleted: bool,
+}
+
+#[derive(Deserialize)]
+struct Commit {
+    id: String,
+    message: String,
+    author: GitAuthor,
+}
+
+#[derive(Deserialize)]
+struct GitAuthor {
+    name: String,
+}
+
+#[derive(Deserialize)]
+struct Change {
+    repository: Repository,
+    sender: Sender,
+    action: String,
+    issue: Option<Item>,
+    pull_request: Option<Item>,
+}
+
+#[derive(Deserialize)]
+struct Sender {
+    login: String,
+}
+
+#[derive(Deserialize)]
+struct Item {
+    number: u64,
+    title: String,
+    html_url: Url,
+    #[serde(default)]
+    merged: bool,
+}
+
+#[derive(Deserialize)]
+struct Repository {
+    full_name: String,
+}
+
+impl Push {
+    fn into_embed(self) -> ApiResult<EmbedCreate> {
+        let branch = self
+            .reference
+            .strip_prefix("refs/heads/")
+            .or_else(|| self.reference.strip_prefix("refs/tags/"))
+            .unwrap_or(&self.reference);
+        let summary = match (self.deleted, self.commits.len()) {
+            (true, _) => "deleted".into(),
+            (false, 0) => "updated".into(),
+            (false, 1) => "1 new commit".into(),
+            (false, count) => format!("{count} new commits"),
+        };
+        let title = format!("[{}:{branch}] {summary}", self.repository.full_name);
+        let mut lines = Vec::new();
+        for commit in self.commits.iter().take(10) {
+            if commit.id.is_empty() || !commit.id.bytes().all(|c| c.is_ascii_hexdigit()) {
+                return Err(invalid());
+            }
+            let subject = commit.message.lines().next().unwrap_or_default();
+            lines.push(format!(
+                "`{:.7}` {} — {}",
+                commit.id,
+                truncate_with_ellipsis(subject, 256),
+                truncate_with_ellipsis(&commit.author.name, 100)
+            ));
+        }
+        if self.commits.len() > lines.len() {
+            lines.push(format!("… and {} more", self.commits.len() - lines.len()));
+        }
+        Ok(EmbedCreate {
+            title: Some(truncate_with_ellipsis(&title, 256).into_owned()),
+            description: (!lines.is_empty()).then(|| lines.join("\n")),
+            author_name: Some(truncate_with_ellipsis(&self.pusher.name, 256).into_owned()),
+            url: Some(self.compare),
+            ..Default::default()
+        })
+    }
+}
+
+impl Change {
+    fn into_embed(self, event: &str) -> ApiResult<EmbedCreate> {
+        let (kind, item) = match event {
+            "issues" => ("Issue", self.issue.ok_or_else(invalid)?),
+            "pull_request" => ("Pull request", self.pull_request.ok_or_else(invalid)?),
+            _ => return Err(invalid()),
+        };
+        let action = if event == "pull_request" && self.action == "closed" && item.merged {
+            "merged"
+        } else {
+            &self.action
+        };
+        let title = format!(
+            "[{}] {kind} #{}: {}",
+            self.repository.full_name, item.number, item.title
+        );
+        Ok(EmbedCreate {
+            title: Some(truncate_with_ellipsis(&title, 256).into_owned()),
+            description: Some(format!("{kind} {}", truncate_with_ellipsis(action, 64))),
+            author_name: Some(truncate_with_ellipsis(&self.sender.login, 256).into_owned()),
+            url: Some(item.html_url),
+            ..Default::default()
+        })
+    }
+}
 
 pub(super) async fn execute(
-    _req: Req<compat::Endpoint>,
-    _headers: &http::HeaderMap,
+    req: Req<compat::Endpoint>,
+    headers: &http::HeaderMap,
 ) -> Result<compat::Response> {
-    Err(Error::Unimplemented)
+    let srv = req.services();
+    let body = req.into_inner();
+    let webhook = srv
+        .webhook
+        .get_with_token(body.webhook_id, &body.token)
+        .await
+        .cast_internal()?;
+    if ContentType::from_header_value(&body.content_type) != ContentType::Json {
+        return Err(invalid().into());
+    }
+    let event = headers
+        .get("x-github-event")
+        .and_then(|v| v.to_str().ok())
+        .ok_or_else(invalid)?;
+    let bytes = axum::body::to_bytes(axum::body::Body::new(body.body), MAX_PAYLOAD)
+        .await
+        .map_err(|_| invalid())?;
+    let Some(message) = notification(event, &bytes)? else {
+        return Ok(compat::Response {
+            status: StatusCode::NO_CONTENT,
+            content_type: None,
+            body: Body::empty(),
+        });
+    };
+    srv.channels
+        .get(webhook.channel_id, None)
+        .await
+        .cast_internal()?
+        .ensure_has_text()?;
+    let message = srv
+        .messages
+        .create_as_webhook(webhook.channel_id, (*webhook.id).into(), message, None)
+        .await
+        .cast_internal()?;
+    Ok(compat::Response {
+        status: StatusCode::CREATED,
+        content_type: Some("application/json".into()),
+        body: Body::from(serde_json::to_vec(&message).map_err(ServerError::internal)?),
+    })
+}
+
+fn notification(event: &str, body: &[u8]) -> ApiResult<Option<MessageCreate>> {
+    let embed = match event {
+        "push" => serde_json::from_slice::<Push>(body)
+            .map_err(|_| invalid())?
+            .into_embed()?,
+        "issues" | "pull_request" => serde_json::from_slice::<Change>(body)
+            .map_err(|_| invalid())?
+            .into_embed(event)?,
+        "" => return Err(invalid()),
+        _ => {
+            serde_json::from_slice::<serde::de::IgnoredAny>(body).map_err(|_| invalid())?;
+            return Ok(None);
+        }
+    };
+    if embed
+        .url
+        .as_ref()
+        .is_some_and(|url| !matches!(url.scheme(), "http" | "https") || url.as_str().len() > 4096)
+    {
+        return Err(invalid());
+    }
+    embed.validate().map_err(|_| invalid())?;
+    Ok(Some(
+        MessageCreate::default()
+            .embed(embed)
+            .mentions(ParseMentions::nothing()),
+    ))
+}
+
+fn invalid() -> ApiError {
+    ApiError::with_message(
+        ErrorCode::InvalidData,
+        "Invalid GitHub webhook payload".into(),
+    )
 }
