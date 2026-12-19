@@ -1,3 +1,7 @@
+pub mod websocket;
+#[cfg(feature = "webtransport")]
+pub mod webtransport;
+
 use futures::Stream;
 use tokio::io::{AsyncRead, AsyncWrite};
 
@@ -20,8 +24,3 @@ pub trait TransportStream: AsyncWrite + AsyncRead + Send + Unpin + 'static {}
 
 // NOTE: do i want to blanket impl this?
 impl<T> TransportStream for T where T: AsyncWrite + AsyncRead + Send + Unpin + 'static {}
-
-// TODO: pub mod websocket;
-
-#[cfg(feature = "webtransport")]
-pub mod webtransport;
