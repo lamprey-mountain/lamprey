@@ -13,7 +13,10 @@ import {
 import { getDate } from "@/utils/general";
 import { AuditLogSkeleton } from "./AuditLogSkeleton";
 
-type AuditSource = { scope: "room" | "server" | "user"; id: string };
+type AuditSource = { id: string } & (
+	| { scope: "user" | "server" | "room" | "application" }
+	| { scope: "channel"; channelId: string }
+);
 
 export function AuditLogList(props: AuditSource) {
 	const api = useApi();
@@ -25,10 +28,16 @@ export function AuditLogList(props: AuditSource) {
 		user_id: user() || undefined,
 		type: action() || undefined,
 	});
-	const log =
-		props.scope === "user"
-			? api.auditLog.useUserList(() => props.id, filters)
-			: api.auditLog.useList(() => props.id, undefined, filters);
+	const personal = props.scope === "user" || props.scope === "application";
+	const log = personal
+		? api.auditLog.useUserList(() => props.id, filters)
+		: api.auditLog.useList(
+				() => props.id,
+				props.scope === "channel"
+					? () => (props.scope === "channel" ? props.channelId : undefined)
+					: undefined,
+				filters,
+			);
 	const users = createMemo(() => {
 		const choices =
 			props.scope === "server"
@@ -82,7 +91,7 @@ export function AuditLogList(props: AuditSource) {
 		<>
 			<h2>{t("audit_log.title")}</h2>
 			<div class="audit-filters">
-				<Show when={props.scope !== "user"}>
+				<Show when={!personal}>
 					<div>
 						<h3 class="dim">{t("audit_log.user")}</h3>
 						<Dropdown

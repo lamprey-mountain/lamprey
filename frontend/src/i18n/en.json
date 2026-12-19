@@ -628,6 +628,8 @@
 		"nudge": "{{author}} nudged you"
 	},
 	"audit_log": {
+		"save_first": "save the application to see its audit log",
+		"channel_unavailable": "audit log is not available for this channel",
 		"title": "audit log",
 		"user": "user",
 		"action": "action",
