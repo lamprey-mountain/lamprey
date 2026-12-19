@@ -81,6 +81,43 @@ impl WebuiConfig {
     }
 }
 
+/// The UI may be served separately from the API, sync and media origins.
+/// Use origins only: credentials, paths and query strings do not belong in CSP.
+fn frontend_csp(config: &kerosene_core::config::Config) -> String {
+    let api = config.api_url.origin().ascii_serialization();
+    let cdn = config.cdn_url.origin().ascii_serialization();
+    // 'self' does not consistently include WebSockets across browsers.
+    let socket = api.replacen("http", "ws", 1);
+    let mut connect = format!("'self' blob: {api} {socket} {cdn}");
+    if let Some(url) = config.webtransport_url() {
+        connect.push(' ');
+        connect.push_str(&url.origin().ascii_serialization());
+    }
+
+    let mut frames = String::from("'self'");
+    if let Some(suffix) = config.scripts.public_suffix() {
+        let suffix = suffix.trim_matches('.');
+        if suffix.split('.').all(|label| {
+            !label.is_empty()
+                && label
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
+        }) {
+            frames.push_str(&format!(" {}://*.{suffix}", config.api_url.scheme()));
+        }
+    }
+
+    // Solid uses inline styles. The voice test track is the one external media
+    // URL used by playMusic(); don't allow arbitrary third-party media.
+    format!(
+        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; \
+        script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
+        img-src 'self' data: blob: {cdn}; font-src 'self' data:; manifest-src 'self'; \
+        media-src 'self' data: blob: {cdn} https://dump.celery.eu.org/resoundingly-one-bullsnake.opus; \
+        worker-src 'self' blob:; connect-src {connect}; frame-src {frames}"
+    )
+}
+
 pub fn register(r: &mut Routes) {
     r.route("/config.json", get(config_handler));
     r.route("/invite/{code}", get(invite_meta_handler));
@@ -137,10 +174,14 @@ async fn frontend_handler(uri: Uri, State(globals): State<Globals>) -> Result<im
         }
 
         if let Some(data) = content_data {
-            return Ok(Response::builder()
-                .header(header::CONTENT_TYPE, mime_from_ext(&path))
-                .body(Body::from(data))
-                .map_err(Error::internal)?);
+            let mime = mime_from_ext(&path);
+            let mut response = Response::builder().header(header::CONTENT_TYPE, mime);
+            // Workers enforce the policy on the JS response itself, not the
+            // document's. The sync worker must be able to connect to the API.
+            if mime == "application/javascript" {
+                response = response.header(header::CONTENT_SECURITY_POLICY, frontend_csp(config));
+            }
+            return Ok(response.body(Body::from(data)).map_err(Error::internal)?);
         }
     }
 
@@ -572,6 +613,7 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
     Ok(Response::builder()
         .status(meta.status.unwrap_or(StatusCode::OK))
         .header(header::CONTENT_TYPE, "text/html")
+        .header(header::CONTENT_SECURITY_POLICY, frontend_csp(config))
         .body(Body::from(rendered))
         .map_err(Error::internal)?)
 }
@@ -653,6 +695,34 @@ mod tests {
             }
         }
         serde_json::from_value(base).expect("valid test config")
+    }
+
+    #[test]
+    fn frontend_policy_uses_configured_origins_for_sync_media_and_previews() {
+        let config = test_config(serde_json::json!({
+            "api_url": "https://api.example.com:8443/path?q=secret",
+            "cdn_url": "https://cdn.example.com/files",
+            "webtransport": { "url": "https://sync.example.com:4433/sync" },
+            "scripts": { "enabled": true, "suffix": ".redex.example.com" }
+        }));
+        let policy = frontend_csp(&config);
+        let directives: Vec<_> = policy.split("; ").collect();
+        assert!(directives.contains(&"frame-ancestors 'none'"));
+        assert!(directives.contains(&"script-src 'self' 'wasm-unsafe-eval'"));
+        assert!(directives.contains(&"frame-src 'self' https://*.redex.example.com"));
+        assert!(directives.contains(&"img-src 'self' data: blob: https://cdn.example.com"));
+        assert!(directives.contains(&"connect-src 'self' blob: https://api.example.com:8443 wss://api.example.com:8443 https://cdn.example.com https://sync.example.com:4433"));
+        assert!(!policy.contains("secret"));
+    }
+
+    #[test]
+    fn frontend_policy_handles_local_http_and_rejects_non_domain_suffixes() {
+        let mut config = test_config(serde_json::json!({ "api_url": "http://localhost:3000" }));
+        assert!(frontend_csp(&config).contains("ws://localhost:3000"));
+        assert!(!frontend_csp(&config).contains("*."));
+        config.scripts.enabled = true;
+        config.scripts.suffix = Some("example.com; script-src *".into());
+        assert!(!frontend_csp(&config).contains('*'));
     }
 
     #[test]

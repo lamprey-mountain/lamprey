@@ -75,10 +75,7 @@ pub struct HeadersResponse {
     pub content_length: Option<ContentLength>,
     pub content_type: Option<headers::ContentType>,
     pub content_range: Option<headers::ContentRange>,
-    // TODO: handle these headers
-    // content-security-policy
-    // permissions-policy
-    // vary
+    // TODO: handle vary
 }
 
 /// parsed accept header
