@@ -91,6 +91,41 @@ Deno.test("Webhooks", async (t) => {
 		});
 	});
 
+	await t.step("Slack returns plain ok and posts to the webhook channel", async () => {
+		const url = `${BASE_URL}/api/v1/webhook/${webhookId}`;
+		const post = (token: string, payload: unknown) =>
+			fetch(`${url}/${token}/slack`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json; charset=utf-8" },
+				body: JSON.stringify(payload),
+			});
+		const denied = await post("wrong", { text: "not sent" });
+		await denied.text();
+		assertEquals(denied.status, 404);
+		const invalid = await post(webhookToken, {});
+		await invalid.text();
+		assertEquals(invalid.status, 400);
+		const sent = await post(webhookToken, {
+			text: "Slack <@everyone>",
+			username: "someone else",
+			channel: "#elsewhere",
+			attachments: [{ title: "Build", text: "done" }],
+		});
+		assertEquals(await sent.text(), "ok");
+		assertEquals(sent.status, 200);
+		assertEquals(sent.headers.get("content-type")?.split(";")[0], "text/plain");
+		const messages = await alice({
+			url: `/channel/${channelId}/message`,
+			status: 200,
+		});
+		const message = messages.items.find((item: { latest_version: { content?: string } }) =>
+			item.latest_version.content === "Slack <@everyone>"
+		);
+		assertEquals(message.author_id, webhookId);
+		assertEquals(message.latest_version.mentions, undefined);
+		assertEquals(message.latest_version.embeds[0].title, "Build");
+	});
+
 	await t.step("Alice deletes the webhook", async () => {
 		await alice({
 			url: `/webhook/${webhookId}`,
