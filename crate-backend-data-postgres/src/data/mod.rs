@@ -17,6 +17,7 @@ use common::v1::types::repo::{
     Bookmark, BookmarkListParams, BookmarkPatch, BookmarkState, Change, ChangeSource, Repo,
 };
 use common::v1::types::room_template::{RoomTemplateCode, RoomTemplateCreate, RoomTemplatePatch};
+use common::v1::types::thread::ThreadInfo;
 use common::v1::types::util::Time;
 use common::v1::types::{
     ApplicationId, BookmarkId, ChangeId, Channel, ChannelId, ChannelPatch, ChannelReorder,
@@ -262,6 +263,11 @@ pub trait DataMessage {
         channel_id: ChannelId,
         message_ids: &[MessageId],
     ) -> Result<Vec<Message>>;
+    async fn thread_info(
+        &mut self,
+        channel_ids: &[ChannelId],
+    ) -> Result<HashMap<ChannelId, ThreadInfo>>;
+    async fn thread_messages(&mut self, posts: &[(ChannelId, MessageId)]) -> Result<Vec<Message>>;
     async fn message_list(
         &mut self,
         channel_id: ChannelId,

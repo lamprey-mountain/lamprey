@@ -1,0 +1,73 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- One pass over public posts for all requested threads. Aggregate before\n-- joining members: posts by people who left still count, but they shouldn't\n-- be shown as participants. UUIDv7 order matches message pagination. Postgres\n-- doesn't have min/max(uuid); use bytewise order on canonical UUID strings.\nWITH posts AS (\n    SELECT m.channel_id, m.author_id, count(*) AS n,\n           min(m.id::text COLLATE \"C\") AS first_id,\n           max(m.id::text COLLATE \"C\") AS last_id\n    FROM message m\n    JOIN message_version mv ON mv.version_id = m.latest_version_id\n    WHERE m.channel_id = ANY($1::uuid[])\n      AND m.deleted_at IS NULL AND m.removed_at IS NULL AND NOT m.ephemeral\n      AND mv.type IN ('DefaultMarkdown', 'ThreadInitial')\n    GROUP BY m.channel_id, m.author_id\n), totals AS (\n    SELECT channel_id, sum(n)::bigint AS n,\n           min(first_id)::uuid AS first_id, max(last_id)::uuid AS last_id\n    FROM posts GROUP BY channel_id\n), ranked AS (\n    SELECT tm.channel_id, tm.user_id, tm.joined_at,\n           row_number() OVER (PARTITION BY tm.channel_id ORDER BY\n               p.n DESC NULLS LAST, p.last_id DESC NULLS LAST,\n               tm.joined_at DESC, tm.user_id) AS rank\n    FROM thread_member tm\n    LEFT JOIN posts p ON p.channel_id = tm.channel_id AND p.author_id = tm.user_id\n    WHERE tm.channel_id = ANY($1) AND tm.membership = 'Join'\n)\nSELECT c.id, coalesce(t.n, 0) AS \"message_count!\",\n       CASE WHEN c.type = 'ThreadForum2' AND t.first_id <> c.id THEN NULL\n            ELSE t.first_id END AS \"first_id?\",\n       t.last_id AS \"last_id?\", r.user_id AS \"user_id?\", r.joined_at AS \"joined_at?\"\nFROM channel c\nLEFT JOIN totals t ON t.channel_id = c.id\nLEFT JOIN ranked r ON r.channel_id = c.id AND r.rank <= 8\nWHERE c.id = ANY($1)\nORDER BY c.id, r.rank\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "channel",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "message_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 2,
+        "name": "first_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 3,
+        "name": "last_id?",
+        "type_info": "Uuid",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 4,
+        "name": "user_id?",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "thread_member",
+            "name": "user_id"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "joined_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "thread_member",
+            "name": "joined_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      null,
+      null,
+      false,
+      false
+    ]
+  },
+  "hash": "d2127f74784c7bb5f1460be362d647c32b39112c9f1284f9a0847429dcb835ee"
+}

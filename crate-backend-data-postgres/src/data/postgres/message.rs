@@ -13,8 +13,11 @@ use common::v1::types::message::{
 };
 use common::v1::types::mirror::ChannelSync;
 use common::v1::types::reaction::{ReactionCounts, ReactionKey};
+use common::v1::types::thread::ThreadInfo;
 use common::v1::types::util::Time;
-use common::v1::types::{ChannelSeq, ChannelType, Mentions, MentionsRole, MentionsUser, UserId};
+use common::v1::types::{
+    ChannelSeq, ChannelType, Mentions, MentionsRole, MentionsUser, ThreadMemberMinimal, UserId,
+};
 use common::v2::types::RoomId;
 use sqlx::{query, query_as, query_file_as, query_file_scalar, query_scalar};
 use tracing::info;
@@ -701,6 +704,45 @@ impl DataMessage for Postgres {
             .fetch_all(conn.ext())
             .await?;
         Ok(rows.into_iter().map(|r| r.into()).collect())
+    }
+
+    async fn thread_info(
+        &mut self,
+        channel_ids: &[ChannelId],
+    ) -> Result<HashMap<ChannelId, ThreadInfo>> {
+        let ids: Vec<_> = channel_ids.iter().map(|id| **id).collect();
+        let mut conn = self.acquire().await?;
+        let rows = sqlx::query_file!("sql/thread_info.sql", &ids)
+            .fetch_all(conn.ext())
+            .await?;
+        let mut summaries = HashMap::with_capacity(ids.len());
+        for row in rows {
+            let info = summaries
+                .entry(row.id.into())
+                .or_insert_with(|| ThreadInfo {
+                    first_message_id: row.first_id.map(Into::into),
+                    last_message_id: row.last_id.map(Into::into),
+                    message_count: row.message_count as u64,
+                    preview_members: Vec::new(),
+                });
+            if let (Some(user_id), Some(joined_at)) = (row.user_id, row.joined_at) {
+                info.preview_members.push(ThreadMemberMinimal {
+                    user_id: user_id.into(),
+                    joined_at: joined_at.assume_utc().into(),
+                });
+            }
+        }
+        Ok(summaries)
+    }
+
+    async fn thread_messages(&mut self, posts: &[(ChannelId, MessageId)]) -> Result<Vec<Message>> {
+        // Check the channel/message pairs again, even for cached summaries.
+        let (channels, messages): (Vec<_>, Vec<_>) = posts.iter().map(|(c, m)| (**c, **m)).unzip();
+        let mut conn = self.acquire().await?;
+        let rows = query_file_as!(DbMessage, "sql/thread_messages.sql", &channels, &messages)
+            .fetch_all(conn.ext())
+            .await?;
+        Ok(rows.into_iter().map(Into::into).collect())
     }
 
     async fn message_list(
