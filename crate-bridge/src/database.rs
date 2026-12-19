@@ -17,6 +17,8 @@ pub trait Database: fmt::Debug + Send + Sync {
     async fn realm_create(&self, realm: Realm) -> Result<()>;
     async fn realm_update(&self, realm: Realm) -> Result<()>;
     async fn realm_delete(&self, id: RealmId) -> Result<()>;
+    /// Atomically unlink a realm and its portals. Return only committed portal ids.
+    async fn realm_delete_with_portals(&self, id: RealmId) -> Result<Vec<PortalId>>;
     async fn realm_delete_by_guild(&self, discord_guild_id: discord::GuildId) -> Result<()>;
     async fn realm_list(&self) -> Result<Vec<Realm>>;
 
@@ -145,6 +147,45 @@ impl Database for SqliteDatabase {
             .execute(&self.pool)
             .await?;
         Ok(())
+    }
+
+    async fn realm_delete_with_portals(&self, id: RealmId) -> Result<Vec<PortalId>> {
+        let realm_id = id.to_string();
+        let mut txn = self.pool.begin_with("BEGIN IMMEDIATE").await?;
+        sqlx::query(
+            "DELETE FROM message_attachment WHERE message_id IN (SELECT id FROM message WHERE portal_id IN (SELECT id FROM portal WHERE realm_id = ?))",
+        )
+        .bind(&realm_id)
+        .execute(&mut *txn)
+        .await?;
+        sqlx::query(
+            "DELETE FROM reaction WHERE portal_id IN (SELECT id FROM portal WHERE realm_id = ?)",
+        )
+        .bind(&realm_id)
+        .execute(&mut *txn)
+        .await?;
+        sqlx::query(
+            "DELETE FROM message WHERE portal_id IN (SELECT id FROM portal WHERE realm_id = ?)",
+        )
+        .bind(&realm_id)
+        .execute(&mut *txn)
+        .await?;
+        let portal_ids: Vec<String> =
+            sqlx::query_scalar("DELETE FROM portal WHERE realm_id = ? RETURNING id")
+                .bind(&realm_id)
+                .fetch_all(&mut *txn)
+                .await?;
+        let deleted_portals: Vec<PortalId> = portal_ids
+            .into_iter()
+            .map(|id| Ok(id.parse::<Uuid>()?.into()))
+            .collect::<Result<_>>()?;
+        sqlx::query("DELETE FROM realm WHERE id = ?")
+            .bind(&realm_id)
+            .execute(&mut *txn)
+            .await?;
+        txn.commit().await?;
+
+        Ok(deleted_portals)
     }
 
     async fn realm_delete_by_guild(&self, discord_guild_id: discord::GuildId) -> Result<()> {

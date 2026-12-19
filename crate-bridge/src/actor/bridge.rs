@@ -1,3 +1,6 @@
+#[cfg(test)]
+mod realm_unlink;
+
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
@@ -404,8 +407,12 @@ impl BridgeActor {
                 }
             }
             BridgeCommand::RealmUnlink { discord_guild_id } => {
-                let Ok(realms) = self.db.realm_list().await else {
-                    return;
+                let realms = match self.db.realm_list().await {
+                    Ok(realms) => realms,
+                    Err(err) => {
+                        error!(%discord_guild_id, "failed to list realms to unlink: {err}");
+                        return;
+                    }
                 };
 
                 let Some(realm) = realms.into_iter().find(|realm| {
@@ -417,22 +424,20 @@ impl BridgeActor {
                     return;
                 };
 
-                if self.db.realm_delete(realm.id).await.is_err() {
-                    return;
-                }
-
-                // portals can't outlive the realm they belong to
-                if let Ok(portals) = self.db.portal_list().await {
-                    for portal in portals
-                        .iter()
-                        .filter(|portal| portal.realm_id == Some(realm.id))
-                    {
-                        if self.db.portal_delete(portal.id).await.is_ok() {
-                            let _ = self
-                                .events
-                                .send(Arc::new(BridgeEvent::PortalDeleted(portal.id)));
-                        }
+                // delete all child portals and the realm in one transaction so a
+                // failed unlink cannot leave partial portal deletions behind
+                let deleted_portals = match self.db.realm_delete_with_portals(realm.id).await {
+                    Ok(portals) => portals,
+                    Err(err) => {
+                        error!(realm_id = %realm.id, "failed to unlink realm: {err}");
+                        return;
                     }
+                };
+
+                for portal_id in deleted_portals {
+                    let _ = self
+                        .events
+                        .send(Arc::new(BridgeEvent::PortalDeleted(portal_id)));
                 }
 
                 let _ = self
