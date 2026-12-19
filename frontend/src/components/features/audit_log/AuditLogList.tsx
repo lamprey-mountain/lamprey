@@ -1,99 +1,83 @@
 import { ReactiveSet } from "@solid-primitives/set";
-import { type AuditLogEntry, getTimestampFromUUID } from "sdk";
 import { createMemo, createSignal, For, Show } from "solid-js";
-import { Time } from "@/atoms/Time.tsx";
-import {
-	formatAuditLogEntry,
-	formatChanges,
-	mergeAuditLogEntries,
-} from "@/lib/audit-log-util";
+import { useApi } from "@/api";
+import { useCtx } from "@/app/context";
+import { Dropdown } from "@/atoms/Dropdown";
+import { Time } from "@/atoms/Time";
+import { groupAuditEntries, summarizeChanges } from "@/lib/audit-history";
+import { formatAuditLogEntry, formatChanges, useAuditLogOptions } from "@/lib/audit-log-util";
+import { getDate } from "@/utils/general";
+import { AuditLogSkeleton } from "./AuditLogSkeleton";
 
-export function AuditLogList(props: {
-	room_id: string;
-	entries: AuditLogEntry[];
-}) {
-	const [isExpanded, setIsExpanded] = createSignal(false);
+type AuditSource = {scope: "room" | "server" | "user"; id: string};
+
+export function AuditLogList(props: AuditSource) {
+	const api = useApi();
+	const {t} = useCtx();
+	const options = useAuditLogOptions();
+	const [user, setUser] = createSignal("");
+	const [action, setAction] = createSignal("");
+	const filters = () => ({user_id: user() || undefined, type: action() || undefined});
+	const log = props.scope === "user"
+		? api.auditLog.useUserList(() => props.id, filters)
+		: api.auditLog.useList(() => props.id, undefined, filters);
+	const users = createMemo(() => {
+		const choices = props.scope === "server"
+			? [...api.users.cache.values()].map(u => ({item: u.id, label: u.name}))
+			: [...api.roomMembers.cache.values()].filter(m => m.room_id === props.id).map(m => ({item: m.user_id, label: m.override_name ?? api.users.cache.get(m.user_id)?.name ?? m.user_id}));
+		return [{item: "", label: t("audit_log.all_users")}, ...choices.sort((a,b) => a.label.localeCompare(b.label))];
+	});
+	const groups = createMemo(() => groupAuditEntries((log()?.state.ids ?? []).flatMap(id => {
+		const entry = api.auditLog.cache.get(id);
+		return entry ? [entry] : [];
+	})));
 	const expanded = new ReactiveSet<string>();
-	const merged = createMemo(() => mergeAuditLogEntries(props.entries));
-
-	const toggle = (id: string) => {
-		if (expanded.has(id)) {
-			expanded.delete(id);
-		} else {
-			expanded.add(id);
-		}
-	};
-
+	const rows = createMemo(() => groups().map(({first,entries}) => {
+		const changes = formatChanges(props.id, first, summarizeChanges(entries));
+		return {first, entries, changes, expandable: Boolean(first.reason || changes.length || entries.length > 1)};
+	}));
+	const expandable = () => rows().filter(row => row.expandable);
+	const allOpen = () => expandable().every(row => expanded.has(row.first.id));
 	const toggleAll = () => {
-		if (isExpanded()) {
-			expanded.clear();
-		} else {
-			for (const mergedEntry of merged()) {
-				expanded.add(mergedEntry.entries[0].id);
-			}
-		}
-		setIsExpanded((b) => !b);
+		if (allOpen()) expanded.clear();
+		else for (const row of expandable()) expanded.add(row.first.id);
 	};
-
-	return (
-		<>
-			<div style="display:flex;gap:4px">
-				<div>
-					<div class="dim">&nbsp;</div>
-					<button type="button" class="button" onClick={toggleAll}>
-						{isExpanded() ? "collapse" : "expand"} all
-					</button>
-				</div>
-			</div>
+	return <>
+		<h2>{t("audit_log.title")}</h2>
+		<div class="audit-filters">
+			<Show when={props.scope !== "user"}>
+				<div><h3 class="dim">{t("audit_log.user")}</h3><Dropdown selected={user()} onSelect={item => setUser(item ?? "")} options={users()} /></div>
+			</Show>
+			<div><h3 class="dim">{t("audit_log.action")}</h3><Dropdown selected={action()} onSelect={item => setAction(item ?? "")} options={options()} /></div>
+			<Show when={expandable().length > 0}><button type="button" class="button" onClick={toggleAll}>{allOpen() ? t("audit_log.collapse") : t("audit_log.expand")}</button></Show>
+		</div>
+		<Show when={log()} fallback={<AuditLogSkeleton controls={false} />}>
 			<ul class="room-settings-audit-log">
-				<For each={merged()}>
-					{(mergedEntry) => {
-						const firstEntry = mergedEntry.entries[0];
-						const ts = () => getTimestampFromUUID(firstEntry.id);
-						const entryDescription = () =>
-							formatAuditLogEntry(props.room_id, mergedEntry);
-						const changes = createMemo(() =>
-							formatChanges(props.room_id, mergedEntry),
-						);
-
-						return (
-							<li data-id={firstEntry.id}>
-								{/* biome-ignore lint/a11y/useSemanticElements: styled as an expandable row */}
-								<div
-									class="info"
-									role="button"
-									tabIndex={0}
-									onClick={() => toggle(firstEntry.id)}
-									onKeyDown={(e) => {
-										if (e.key === "Enter" || e.key === " ") {
-											e.preventDefault();
-											toggle(firstEntry.id);
-										}
-									}}
-								>
-									<div style="display:flex;gap:4px">
-										<h3>{entryDescription()}</h3>
-									</div>
-									<Time date={ts()} />
-								</div>
-								<Show
-									when={
-										(changes().length !== 0 || mergedEntry.reason) &&
-										expanded.has(firstEntry.id)
-									}
-								>
-									<ul class="metadata">
-										<Show when={mergedEntry.reason}>
-											<li>reason: {mergedEntry.reason}</li>
-										</Show>
-										{changes()}
-									</ul>
-								</Show>
-							</li>
-						);
-					}}
-				</For>
+				<For each={rows()} fallback={<li class="dim">{t("audit_log.empty")}</li>}>{({first,entries,changes,expandable}) => {
+					const open = () => expanded.has(first.id);
+					return <li data-id={first.id}>
+						<button type="button" class="info" disabled={!expandable} aria-expanded={expandable ? open() : undefined} onClick={() => open() ? expanded.delete(first.id) : expanded.add(first.id)}>
+							<Show when={expandable}><span class="disclosure" aria-hidden="true" /></Show>
+							<span class="action">
+								<Show when={first.status !== "Success"}><strong class="failed">{first.status === "Failed" ? t("audit_log.failed") : t("audit_log.unauthorized")} </strong></Show>
+								{formatAuditLogEntry(props.id, first)}
+							</span>
+							<Time date={getDate(first.started_at)} />
+						</button>
+						<Show when={open()}>
+							<ul class="metadata">
+								<Show when={first.reason}>{reason => <li>{t("audit_log.reason", {reason:reason()})}</li>}</Show>
+								{changes}
+								<Show when={entries.length > 1}>
+									<Show when={!changes.length}><li>{t("audit_log.no_net_change")}</li></Show>
+									<li class="history"><details><summary>{t("audit_log.history", {count:entries.length})}</summary>
+										<For each={entries}>{entry => <div data-id={entry.id}><Time date={getDate(entry.started_at)} format="full" /><ul>{formatChanges(props.id, entry)}</ul></div>}</For>
+									</details></li>
+							</ul>
+						</Show>
+					</li>;
+				}}</For>
 			</ul>
-		</>
-	);
+		</Show>
+	</>;
 }

@@ -4,7 +4,6 @@ import type {
 	RoomMember,
 	Tag,
 	User,
-	UserWithRelationship,
 	Webhook,
 } from "sdk";
 import { createResource, type Resource } from "solid-js";
@@ -48,30 +47,16 @@ export class AuditLogService extends BaseService<AuditLogEntry> {
 		list: PaginatedList,
 	): void {
 		// Cache related entities
-		for (const thread of data.threads) {
-			this.store.channels.upsert(thread);
-		}
-		for (const user of data.users) {
-			const userWithRelationship: UserWithRelationship = {
+		this.store.channels.upsertBulk(data.threads);
+		this.store.users.upsertBulk(
+			data.users.map((user) => ({
 				...user,
-				relationship: {
-					note: null,
-					relation: null,
-					petname: null,
-					until: null,
-				},
-			};
-			this.store.users.upsert(userWithRelationship);
-		}
-		for (const member of data.room_members) {
-			this.store.roomMembers.upsert(member);
-		}
-		for (const webhook of data.webhooks) {
-			this.store.webhooks.upsert(webhook);
-		}
-		for (const tag of data.tags) {
-			this.store.tags.upsert(tag);
-		}
+				relationship: this.store.users.cache.get(user.id)?.relationship ?? {},
+			})),
+		);
+		this.store.roomMembers.upsertBulk(data.room_members);
+		this.store.webhooks.upsertBulk(data.webhooks);
+		this.store.tags.upsertBulk(data.tags);
 
 		// Cache audit log entries
 		this.upsertBulk(data.audit_log_entries);

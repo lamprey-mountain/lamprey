@@ -1,16 +1,10 @@
-import { diffArrays } from "diff";
-import {
-	type AuditLogChange,
-	type AuditLogEntry,
-	type api,
-	getTimestampFromUUID,
-} from "sdk";
+import en from "@/i18n/en.json";
+import { changesOf, idChanges } from "./audit-history";
+import { type AuditLogChange, type AuditLogEntry, type api } from "sdk";
 import type { JSX } from "solid-js";
 import { useApi } from "@/api";
 import { useCtx } from "@/app/context";
 import { renderTemplate } from "@/lib/render-template.ts";
-
-const MERGE_WINDOW_MS = 5 * 60 * 1000; // 5 minutes
 
 type AuditLogVariant = api["AuditLogEntryType"];
 type AuditLogType = AuditLogVariant["type"];
@@ -22,224 +16,33 @@ type AuditLogVariantWithMetadata = Extract<
 >;
 type AuditLogMetadata = AuditLogVariantWithMetadata["metadata"];
 
-const AUDIT_LOG_TYPES = [
-	"RoomCreate",
-	"RoomUpdate",
-	"ChannelCreate",
-	"ChannelUpdate",
-	"ChannelReorder",
-	"MessageDelete",
-	"MessageVersionDelete",
-	"MessageDeleteBulk",
-	"MessageRemove",
-	"MessageRestore",
-	"RoleCreate",
-	"RoleUpdate",
-	"RoleDelete",
-	"RoleReorder",
-	"InviteCreate",
-	"InviteUpdate",
-	"InviteDelete",
-	"InviteDeleteBulk",
-	"ReactionDeleteAll",
-	"ReactionDeleteKey",
-	"ReactionDeleteUser",
-	"EmojiCreate",
-	"EmojiUpdate",
-	"EmojiDelete",
-	"PermissionOverwriteCreate",
-	"PermissionOverwriteUpdate",
-	"PermissionOverwriteDelete",
-	"MemberKick",
-	"MemberBan",
-	"MemberUnban",
-	"MemberPrune",
-	"MemberUpdate",
-	"MemberDisconnect",
-	"MemberDisconnectAll",
-	"MemberMove",
-	"RoleApply",
-	"RoleUnapply",
-	"BotAdd",
-	"ThreadMemberAdd",
-	"ThreadMemberRemove",
-	"UserUpdate",
-	"UserSuspend",
-	"UserUnsuspend",
-	"FriendRequest",
-	"FriendAccept",
-	"FriendDelete",
-	"BlockCreate",
-	"BlockDelete",
-	"IgnoreAdd",
-	"IgnoreRemove",
-	"SessionLogin",
-	"SessionUpdate",
-	"SessionDelete",
-	"SessionDeleteAll",
-	"AuthUpdate",
-	"AuthSudo",
-	"ApplicationCreate",
-	"ApplicationUpdate",
-	"ApplicationDelete",
-	"EmailCreate",
-	"EmailUpdate",
-	"EmailDelete",
-	"ConnectionCreate",
-	"ConnectionDelete",
-	"UserRegistered",
-	"UserDelete",
-	"UserUndelete",
-	"HarvestCreate",
-	"AdminWhisper",
-	"AdminBroadcast",
-	"RoomDelete",
-	"RoomUndelete",
-	"RoomQuarantine",
-	"RoomUnquarantine",
-	"MediaQuarantine",
-	"MediaUnquarantine",
-	"MessagePin",
-	"MessageUnpin",
-	"MessagePinReorder",
-	"CalendarEventCreate",
-	"CalendarEventUpdate",
-	"CalendarEventDelete",
-	"CalendarOverwriteCreate",
-	"CalendarOverwriteUpdate",
-	"CalendarOverwriteDelete",
-	"CalendarRsvpDelete",
-	"WebhookCreate",
-	"WebhookUpdate",
-	"WebhookDelete",
-	"RatelimitUpdate",
-	"RatelimitDelete",
-	"RatelimitDeleteAll",
-	"AutomodRuleCreate",
-	"AutomodRuleUpdate",
-	"AutomodRuleDelete",
-	"Reindex",
-	"ChannelReindex",
-	"RoomReindex",
-	"ServerUpdate",
-	"TagCreate",
-	"TagUpdate",
-	"TagDelete",
-	"RedexCreate",
-	"RedexDelete",
-	"RedexDeployCreate",
-	"RedexDeployDelete",
-] as const satisfies readonly AuditLogType[];
-
 // compile-time guards: the sdk types and the translations must stay in sync
 type AssertNever<T extends never> = T;
 type AuditLogMessages = typeof import("@/i18n/en.json")["audit_log"];
 type _AllAuditLogTypesListed = AssertNever<
-	Exclude<AuditLogType, (typeof AUDIT_LOG_TYPES)[number]>
+	Exclude<AuditLogType, keyof AuditLogMessages["actions"]>
 >;
 type _AllAuditLogTypesTranslated = AssertNever<
 	Exclude<AuditLogType, keyof AuditLogMessages>
 >;
 
-const formatTypeLabel = (type: string) =>
-	type.replace(/([a-z0-9])([A-Z])/g, "$1 $2").toLowerCase();
+type _OnlyKnownActions = AssertNever<
+	Exclude<keyof AuditLogMessages["actions"], AuditLogType>
+>;
 
-export const AUDIT_LOG_TYPE_OPTIONS = [
-	{ item: "", label: "all actions" },
-	...AUDIT_LOG_TYPES.map((type) => ({
-		item: type,
-		label: formatTypeLabel(type),
-	})),
-];
-
-type MetadataOf<K extends AuditLogType> = Extract<
-	AuditLogVariantWithMetadata,
-	{ type: K }
->["metadata"];
-
-// correlate `type` and `metadata` so narrowing on `type` narrows metadata
-export type MergedAuditLogEntry = {
-	entries: AuditLogEntry[];
-	user_id: string;
-	reason?: string | null;
-	changes?: AuditLogChange[];
-} & {
-	[K in AuditLogType]: { type: K; metadata: MetadataOf<K> };
-}[AuditLogType];
-
-/**
- * Merge audit log entries that are:
- * - Done by the same user
- * - Are of the same type (only *Update events)
- * - Are within 5 minutes of each other
- */
-export function mergeAuditLogEntries(
-	entries: AuditLogEntry[],
-): MergedAuditLogEntry[] {
-	if (entries.length === 0) return [];
-
-	const merged: MergedAuditLogEntry[] = [];
-
-	for (const entry of entries) {
-		const lastMerged = merged[merged.length - 1];
-
-		// TODO: make each entry detail line for RedexDeployCreate say "created a new deploy"
-		const canMerge =
-			entry.type.endsWith("Update") || entry.type === "RedexDeployCreate";
-
-		if (
-			canMerge &&
-			lastMerged &&
-			lastMerged.user_id === entry.user_id &&
-			lastMerged.type === entry.type
-		) {
-			const lastEntry = lastMerged.entries[lastMerged.entries.length - 1];
-			const lastTs = getTimestampFromUUID(lastEntry.id).getTime();
-			const currentTs = getTimestampFromUUID(entry.id).getTime();
-
-			if (currentTs - lastTs <= MERGE_WINDOW_MS) {
-				lastMerged.entries.push(entry);
-
-				const metadata = metadataOf(entry);
-				if ("changes" in metadata) {
-					lastMerged.changes = [
-						...(lastMerged.changes ?? []),
-						...(metadata.changes ?? []),
-					];
-				}
-
-				if (entry.reason) {
-					// NOTE: should i somehow combine reasons too?
-					lastMerged.reason = entry.reason;
-				}
-
-				continue;
-			}
-		}
-
-		merged.push(createMergedEntry(entry));
-	}
-
-	return merged;
+export function useAuditLogOptions() {
+	const { t } = useCtx();
+	const actions = Object.keys(en.audit_log.actions) as AuditLogType[];
+	return () => [
+		{ item: "", label: t("audit_log.all_actions") },
+		...actions.map((item) => ({ item, label: t(`audit_log.actions.${item}`) })),
+	];
 }
 
 function metadataOf(
-	ent: AuditLogEntry | MergedAuditLogEntry,
-): AuditLogMetadata {
-	return "metadata" in ent ? ent.metadata : ({} as AuditLogMetadata);
-}
-
-function createMergedEntry(entry: AuditLogEntry): MergedAuditLogEntry {
-	const metadata = metadataOf(entry);
-	const base = {
-		entries: [entry],
-		user_id: entry.user_id,
-		reason: entry.reason,
-		metadata,
-		changes: "changes" in metadata ? metadata.changes : undefined,
-	};
-	// the mapped union above cannot be inferred from loose field values
-	return { ...base, type: entry.type } as MergedAuditLogEntry;
+	entry: AuditLogEntry,
+): AuditLogMetadata | Record<string, never> {
+	return "metadata" in entry ? entry.metadata : {};
 }
 
 const resolveName = (
@@ -249,7 +52,7 @@ const resolveName = (
 	type: "user" | "channel" | "role" | "webhook" | "room",
 	metadataName?: string,
 ) => {
-	if (!id) return metadataName ?? "unknown";
+	if (!id) return metadataName ?? useCtx().t("audit_log.unknown");
 
 	switch (type) {
 		case "user": {
@@ -281,12 +84,15 @@ const resolveName = (
 };
 
 /** read a raw field out of the (union typed) audit log metadata */
-function getField(metadata: AuditLogMetadata, key: string): unknown {
+function getField(
+	metadata: AuditLogMetadata | Record<string, never>,
+	key: string,
+): unknown {
 	return (metadata as Record<string, unknown>)[key];
 }
 
 function getStringField(
-	metadata: AuditLogMetadata,
+	metadata: AuditLogMetadata | Record<string, never>,
 	key: string,
 ): string | undefined {
 	const value = getField(metadata, key);
@@ -298,7 +104,7 @@ function resolveEmoji(
 	api2: ReturnType<typeof useApi>,
 	key: string | undefined,
 ): string {
-	if (!key) return "unknown";
+	if (!key) return useCtx().t("audit_log.unknown");
 	if (key.startsWith("c:")) {
 		const id = key.slice(2);
 		return api2.emoji.cache.get(id)?.name ?? id;
@@ -307,30 +113,34 @@ function resolveEmoji(
 }
 
 /** the room a lookup should use: nicknames are keyed by the entry's own room */
-function resolveRoomId(
-	room_id: string,
-	ent: AuditLogEntry | MergedAuditLogEntry,
-): string {
-	const firstEntry = "entries" in ent ? ent.entries[0] : ent;
-	return firstEntry.room_id || room_id;
+function resolveRoomId(room_id: string, ent: AuditLogEntry): string {
+	return ent.room_id || room_id;
 }
 
 export function formatAuditLogEntry(
 	room_id: string,
-	ent: AuditLogEntry | MergedAuditLogEntry,
+	ent: AuditLogEntry,
 ): string | JSX.Element {
 	const { t } = useCtx();
 	const api2 = useApi();
 
-	const firstEntry = "entries" in ent ? ent.entries[0] : ent;
 	const entryRoom = resolveRoomId(room_id, ent);
 	const metadata = metadataOf(ent);
 
-	const actor = resolveName(api2, entryRoom, firstEntry.user_id, "user");
+	const actor = resolveName(api2, entryRoom, ent.user_id, "user");
 	const messageIds = getField(metadata, "message_ids");
 	const pruned = getField(metadata, "pruned");
 
+	const tagId = getStringField(metadata, "tag_id");
+	const tagName =
+		tagId && changesOf(ent).find((change) => change.key === "name");
+	const historicalName = tagName ? (tagName.new ?? tagName.old) : undefined;
 	const params: Record<string, JSX.Element | string | number> = {
+		tag_name:
+			typeof historicalName === "string"
+				? historicalName
+				: (tagId && api2.tags.cache.get(tagId)?.name) ||
+					t("audit_log.unknown_tag"),
 		actor,
 		channel_name: resolveName(
 			api2,
@@ -383,7 +193,7 @@ export function formatAuditLogEntry(
 			getStringField(metadata, "bot_name"),
 		),
 		emoji: resolveEmoji(api2, getStringField(metadata, "key")),
-		invite_code: getStringField(metadata, "code") ?? "unknown",
+		invite_code: getStringField(metadata, "code") ?? t("audit_log.unknown"),
 		count: Array.isArray(messageIds)
 			? messageIds.length
 			: typeof pruned === "number"
@@ -402,7 +212,8 @@ export function formatAuditLogEntry(
 // TODO: format users, roles, channels as mentions
 export function formatChanges(
 	room_id: string,
-	ent: AuditLogEntry | MergedAuditLogEntry,
+	ent: AuditLogEntry,
+	changes: AuditLogChange[] = changesOf(ent),
 ): Array<JSX.Element> {
 	const formatted: Array<JSX.Element> = [];
 	const api2 = useApi();
@@ -608,208 +419,167 @@ export function formatChanges(
 		}
 	}
 
-	const metadata = metadataOf(ent);
-	const changes: AuditLogChange[] | undefined =
-		("changes" in ent && ent.changes) ||
-		("changes" in metadata ? metadata.changes : undefined);
-
-	if (changes) {
-		for (const c of changes) {
-			if (ent.type === "RoleUpdate" && c.key === "allow") {
-				formatted.push(
-					...renderPermissionDiff(
-						(c.old ?? []) as Array<string>,
-						(c.new ?? []) as Array<string>,
-						"permission_granted",
-						"permission_revoked",
-					),
-				);
-			} else if (ent.type === "RoleUpdate" && c.key === "deny") {
-				formatted.push(
-					...renderPermissionDiff(
-						(c.old ?? []) as Array<string>,
-						(c.new ?? []) as Array<string>,
-						"permission_denied",
-						"permission_unset",
-					),
-				);
-			} else if (
-				(ent.type === "PermissionOverwriteCreate" ||
-					ent.type === "PermissionOverwriteUpdate") &&
-				c.key === "allow"
-			) {
-				formatted.push(
-					...renderPermissionDiff(
-						(c.old ?? []) as Array<string>,
-						(c.new ?? []) as Array<string>,
-						"permission_granted",
-						"permission_unset",
-					),
-				);
-			} else if (
-				(ent.type === "PermissionOverwriteCreate" ||
-					ent.type === "PermissionOverwriteUpdate") &&
-				c.key === "deny"
-			) {
-				formatted.push(
-					...renderPermissionDiff(
-						(c.old ?? []) as Array<string>,
-						(c.new ?? []) as Array<string>,
-						"permission_revoked",
-						"permission_unset",
-					),
-				);
-			} else if (ent.type === "ChannelUpdate" && c.key === "deleted_at") {
-				formatted.push(
-					<li>
-						{c.new
-							? t("audit_log.changes.channel_removed")
-							: t("audit_log.changes.channel_restored")}
-					</li>,
-				);
-			} else if (ent.type === "ChannelUpdate" && c.key === "archived_at") {
-				formatted.push(
-					<li>
-						{c.new
-							? t("audit_log.changes.channel_archived")
-							: t("audit_log.changes.channel_unarchived")}
-					</li>,
-				);
-			} else if (
-				(ent.type === "ChannelUpdate" || ent.type === "ChannelCreate") &&
-				c.key === "nsfw"
-			) {
-				formatted.push(
-					<li>
-						{c.new
-							? t("audit_log.changes.channel_marked_nsfw")
-							: t("audit_log.changes.channel_unmarked_nsfw")}
-					</li>,
-				);
-			} else if (
-				(ent.type === "ChannelUpdate" || ent.type === "ChannelCreate") &&
-				c.key === "pinned_thread_ids"
-			) {
-				// order changes are reorders, not pins/unpins, so compare as sets
-				const oldIds = (c.old ?? []) as Array<string>;
-				const newIds = (c.new ?? []) as Array<string>;
-				const oldSet = new Set(oldIds);
-				const newSet = new Set(newIds);
-				const added = newIds.filter((id) => !oldSet.has(id));
-				const removed = oldIds.filter((id) => !newSet.has(id));
-				for (const thread_id of added) {
+	for (const c of changes) {
+		const overwrite =
+			ent.type === "PermissionOverwriteCreate" ||
+			ent.type === "PermissionOverwriteUpdate";
+		if (
+			(ent.type === "RoleUpdate" || overwrite) &&
+			(c.key === "allow" || c.key === "deny")
+		) {
+			const allow = c.key === "allow";
+			const { added, removed } = idChanges(c);
+			const add = allow
+				? "permission_granted"
+				: overwrite
+					? "permission_revoked"
+					: "permission_denied";
+			const remove =
+				!overwrite && allow ? "permission_revoked" : "permission_unset";
+			for (const [ids, label] of [
+				[added, add],
+				[removed, remove],
+			] as const) {
+				for (const permission of ids)
 					formatted.push(
 						<li>
-							{t("audit_log.changes.thread_pinned", {
-								thread_name: resolveName(api2, entryRoom, thread_id, "channel"),
+							{renderTemplate(t(`audit_log.changes.${label}`), {
+								permission: <em class="light">{permission}</em>,
 							})}
 						</li>,
 					);
-				}
-				for (const thread_id of removed) {
-					formatted.push(
-						<li>
-							{t("audit_log.changes.thread_unpinned", {
-								thread_name: resolveName(api2, entryRoom, thread_id, "channel"),
-							})}
-						</li>,
-					);
-				}
-				if (
-					added.length === 0 &&
-					removed.length === 0 &&
-					oldIds.some((id, index) => newIds[index] !== id)
-				) {
-					formatted.push(
-						<li>{t("audit_log.changes.thread_pins_reordered")}</li>,
-					);
-				}
-			} else if (ent.type === "RoomUpdate" && c.key === "icon") {
-				if (c.old && c.new) {
-					formatted.push(<li>{t("audit_log.changes.icon_changed")}</li>);
-				} else if (c.old) {
-					formatted.push(<li>{t("audit_log.changes.icon_removed")}</li>);
-				} else if (c.new) {
-					formatted.push(<li>{t("audit_log.changes.icon_added")}</li>);
-				}
-			} else if (ent.type === "MemberUpdate" && c.key === "roles") {
-				const diff = diffArrays(
-					(c.old ?? []) as Array<string>,
-					(c.new ?? []) as Array<string>,
-				);
-				const added = diff.flatMap((i) => (i.added ? i.value : []));
-				const removed = diff.flatMap((i) => (i.removed ? i.value : []));
-				for (const r of added) {
-					formatted.push(
-						<li>
-							{t("audit_log.changes.role_added", {
-								role_name: resolveName(api2, entryRoom, r, "role"),
-							})}
-						</li>,
-					);
-				}
-				for (const r of removed) {
-					formatted.push(
-						<li>
-							{t("audit_log.changes.role_removed", {
-								role_name: resolveName(api2, entryRoom, r, "role"),
-							})}
-						</li>,
-					);
-				}
-			} else if (c.new) {
+			}
+		} else if (ent.type === "ChannelUpdate" && c.key === "deleted_at") {
+			formatted.push(
+				<li>
+					{c.new
+						? t("audit_log.changes.channel_removed")
+						: t("audit_log.changes.channel_restored")}
+				</li>,
+			);
+		} else if (ent.type === "ChannelUpdate" && c.key === "archived_at") {
+			formatted.push(
+				<li>
+					{c.new
+						? t("audit_log.changes.channel_archived")
+						: t("audit_log.changes.channel_unarchived")}
+				</li>,
+			);
+		} else if (
+			(ent.type === "ChannelUpdate" || ent.type === "ChannelCreate") &&
+			c.key === "nsfw"
+		) {
+			formatted.push(
+				<li>
+					{c.new
+						? t("audit_log.changes.channel_marked_nsfw")
+						: t("audit_log.changes.channel_unmarked_nsfw")}
+				</li>,
+			);
+		} else if (
+			(ent.type === "ChannelUpdate" || ent.type === "ChannelCreate") &&
+			c.key === "pinned_thread_ids"
+		) {
+			// order changes are reorders, not pins/unpins, so compare as sets
+			const { added, removed, reordered } = idChanges(c);
+			for (const thread_id of added) {
 				formatted.push(
 					<li>
-						{renderTemplate(t("audit_log.changes.set_field"), {
-							field: <em class="light">{c.key}</em>,
-							value: JSON.stringify(c.new) ?? "[null]",
-						})}
-					</li>,
-				);
-			} else {
-				formatted.push(
-					<li>
-						{renderTemplate(t("audit_log.changes.removed_field"), {
-							field: <em class="light">{c.key}</em>,
+						{t("audit_log.changes.thread_pinned", {
+							thread_name: resolveName(api2, entryRoom, thread_id, "channel"),
 						})}
 					</li>,
 				);
 			}
+			for (const thread_id of removed) {
+				formatted.push(
+					<li>
+						{t("audit_log.changes.thread_unpinned", {
+							thread_name: resolveName(api2, entryRoom, thread_id, "channel"),
+						})}
+					</li>,
+				);
+			}
+			if (reordered) {
+				formatted.push(<li>{t("audit_log.changes.thread_pins_reordered")}</li>);
+			}
+		} else if (ent.type === "RoomUpdate" && c.key === "icon") {
+			if (c.old && c.new) {
+				formatted.push(<li>{t("audit_log.changes.icon_changed")}</li>);
+			} else if (c.old) {
+				formatted.push(<li>{t("audit_log.changes.icon_removed")}</li>);
+			} else if (c.new) {
+				formatted.push(<li>{t("audit_log.changes.icon_added")}</li>);
+			}
+		} else if (ent.type === "MemberUpdate" && c.key === "roles") {
+			const { added, removed } = idChanges(c);
+			for (const r of added) {
+				formatted.push(
+					<li>
+						{t("audit_log.changes.role_added", {
+							role_name: resolveName(api2, entryRoom, r, "role"),
+						})}
+					</li>,
+				);
+			}
+			for (const r of removed) {
+				formatted.push(
+					<li>
+						{t("audit_log.changes.role_removed", {
+							role_name: resolveName(api2, entryRoom, r, "role"),
+						})}
+					</li>,
+				);
+			}
+		} else if (
+			(ent.type === "ChannelUpdate" || ent.type === "ChannelCreate") &&
+			c.key === "tags"
+		) {
+			const { added, removed } = idChanges(c);
+			for (const [ids, key] of [
+				[added, "tag_added"],
+				[removed, "tag_removed"],
+			] as const) {
+				for (const id of ids) {
+					const tag = api2.tags.cache.get(id);
+					formatted.push(
+						<li>
+							{renderTemplate(t(`audit_log.changes.${key}`), {
+								tag: (
+									<span
+										class="audit-tag"
+										title={id}
+										style={{ "--tag-color": tag?.color ?? undefined }}
+									>
+										{tag?.name ?? t("audit_log.unknown_tag")}
+									</span>
+								),
+							})}
+						</li>,
+					);
+				}
+			}
+		} else {
+			const field = <em class="light">{c.key}</em>;
+			// Only absence removes a field. In particular false, 0 and "" are values.
+			if (c.new == null) {
+				formatted.push(
+					<li>
+						{renderTemplate(t("audit_log.changes.removed_field"), { field })}
+					</li>,
+				);
+			} else {
+				const value =
+					typeof c.new === "boolean"
+						? t(c.new ? "audit_log.enabled" : "audit_log.disabled")
+						: JSON.stringify(c.new);
+				formatted.push(
+					<li>
+						{renderTemplate(t("audit_log.changes.set_field"), { field, value })}
+					</li>,
+				);
+			}
 		}
-	}
-
-	return formatted;
-}
-
-function renderPermissionDiff(
-	oldValues: Array<string>,
-	newValues: Array<string>,
-	addedLabel: keyof typeof import("@/i18n/en.json").audit_log.changes,
-	removedLabel: keyof typeof import("@/i18n/en.json").audit_log.changes,
-): Array<JSX.Element> {
-	const formatted: Array<JSX.Element> = [];
-	const { t } = useCtx();
-	const diff = diffArrays([...oldValues].sort(), [...newValues].sort());
-	const added = diff.flatMap((i) => (i.added ? i.value : []));
-	const removed = diff.flatMap((i) => (i.removed ? i.value : []));
-
-	for (const p of added) {
-		formatted.push(
-			<li>
-				{renderTemplate(t(`audit_log.changes.${addedLabel}`), {
-					permission: <em class="light">{p}</em>,
-				})}
-			</li>,
-		);
-	}
-	for (const p of removed) {
-		formatted.push(
-			<li>
-				{renderTemplate(t(`audit_log.changes.${removedLabel}`), {
-					permission: <em class="light">{p}</em>,
-				})}
-			</li>,
-		);
 	}
 	return formatted;
 }
