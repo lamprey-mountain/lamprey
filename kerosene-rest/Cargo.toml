@@ -43,6 +43,9 @@ utoipa = { workspace = true }
 utoipa-axum = { workspace = true }
 validator = { workspace = true }
 
+[build-dependencies]
+vergen-gitcl = { version = "10.0.3", features = ["cargo", "rustc"] }
+
 [features]
 default = []
 frontend = ["dep:base64", "dep:minijinja", "dep:rand", "dep:rust-embed"]

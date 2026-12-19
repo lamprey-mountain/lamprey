@@ -4359,6 +4359,7 @@ dependencies = [
  "utoipa",
  "utoipa-axum",
  "validator",
+ "vergen-gitcl",
 ]
 
 [[package]]
