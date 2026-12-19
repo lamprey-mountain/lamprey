@@ -8,6 +8,9 @@ use url::Url;
 #[derive(Debug, Clone, Deserialize)]
 pub struct Config {
     pub database_url: String,
+    /// shared otlp configuration, absent for legacy trace-only installs
+    pub otel: Option<kerosene_core::config::ConfigOtel>,
+    /// deprecated: use otel.traces
     pub otel_trace_endpoint: Option<String>,
     pub rust_log: String,
 
@@ -163,5 +166,57 @@ pub mod secret {
                     .map_err(|_| anyhow::anyhow!("environment variable {} not set", env_var)),
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod telemetry_tests {
+    use super::Config;
+    use figment::{
+        Figment,
+        providers::{Format, Toml},
+    };
+
+    fn parse(extra: &str) -> Config {
+        let source = format!(
+            r#"database_url = "sqlite::memory:"
+rust_log = "info"
+platform = {{}}
+{extra}"#
+        );
+        Figment::new()
+            .merge(Toml::string(&source))
+            .extract()
+            .unwrap()
+    }
+
+    #[test]
+    fn legacy_and_disabled_are_distinct() {
+        let legacy = r#"otel_trace_endpoint = "http://legacy:4317""#;
+        assert!(parse("").otel.is_none());
+        assert!(parse(legacy).otel.is_none());
+        assert!(
+            !parse(&format!("{legacy}\n[otel]\nenabled = false"))
+                .otel
+                .unwrap()
+                .enabled
+        );
+    }
+
+    #[test]
+    fn supports_per_signal_endpoints() {
+        let cfg = parse(
+            r#"[otel]
+enabled = true
+traces = "http://traces:4317"
+metrics = "http://metrics:4317"
+logs = "http://logs:4317""#,
+        )
+        .otel
+        .unwrap();
+        assert!(cfg.enabled);
+        assert_eq!(cfg.traces.as_deref(), Some("http://traces:4317"));
+        assert_eq!(cfg.metrics.as_deref(), Some("http://metrics:4317"));
+        assert_eq!(cfg.logs.as_deref(), Some("http://logs:4317"));
     }
 }

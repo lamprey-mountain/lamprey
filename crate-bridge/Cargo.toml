@@ -19,11 +19,10 @@ dotenvy = { workspace = true }
 figment = { workspace = true, features = ["env", "toml"] }
 futures = { workspace = true }
 kameo = { workspace = true }
+kerosene-core = { workspace = true }
 lamprey-markdown = { workspace = true }
 once_cell = { workspace = true }
 opentelemetry = { workspace = true }
-opentelemetry-otlp = { workspace = true, features = ["grpc-tonic", "logs", "metrics", "trace"] }
-opentelemetry_sdk = { workspace = true, features = ["rt-tokio", "tokio"] }
 regex = { workspace = true }
 reqwest = { workspace = true, features = ["rustls", "json"] }
 rustls = { workspace = true, features = ["ring"] }
@@ -32,11 +31,10 @@ serde = { workspace = true }
 sqlx = { workspace = true, features = ["runtime-tokio", "sqlite", "uuid"] }
 strum = { version = "0.28.0", features = ["derive"] }
 time = { workspace = true, features = ["serde-human-readable", "macros"] }
-tokio = { workspace = true, features = ["rt-multi-thread"] }
+tokio = { workspace = true, features = ["rt-multi-thread", "signal"] }
 tokio-util = { workspace = true, features = ["time"] }
 tracing = { workspace = true }
 tracing-opentelemetry = { workspace = true }
-tracing-subscriber = { workspace = true, features = ["env-filter"] }
 twilight-cache-inmemory = { workspace = true }
 twilight-gateway = { workspace = true }
 twilight-http = { workspace = true }

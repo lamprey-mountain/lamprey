@@ -10,9 +10,39 @@ use opentelemetry_sdk::{Resource, logs::SdkLoggerProvider, trace::SdkTracerProvi
 use prometheus::Registry;
 use tracing_subscriber::{EnvFilter, Registry as SubscriberRegistry, layer::SubscriberExt};
 
-use crate::{config::Config, prelude::*};
+use crate::{
+    config::{Config, ConfigOtel},
+    prelude::*,
+};
 
-static LOGGER_PROVIDER: OnceLock<SdkLoggerProvider> = OnceLock::new();
+/// providers owned by the process, kept alive until shutdown
+#[must_use]
+pub struct Telemetry {
+    logs: Option<SdkLoggerProvider>,
+    traces: Option<SdkTracerProvider>,
+    metrics: opentelemetry_sdk::metrics::SdkMeterProvider,
+}
+
+impl Telemetry {
+    /// flush pending exports before the async runtime exits
+    pub fn shutdown(self) {
+        if let Some(provider) = self.traces {
+            if let Err(err) = provider.shutdown() {
+                eprintln!("trace shutdown: {err}");
+            }
+        }
+        if let Err(err) = self.metrics.shutdown() {
+            eprintln!("metric shutdown: {err}");
+        }
+        if let Some(provider) = self.logs {
+            if let Err(err) = provider.shutdown() {
+                eprintln!("log shutdown: {err}");
+            }
+        }
+    }
+}
+
+static PROVIDERS: OnceLock<Telemetry> = OnceLock::new();
 static PROMETHEUS_REGISTRY: OnceLock<Registry> = OnceLock::new();
 
 /// the prometheus registry that all opentelemetry metrics are exported to
@@ -35,7 +65,45 @@ fn init_with_service(
     service_name: &'static str,
     prometheus: bool,
 ) -> ServerResult<()> {
-    let filter = EnvFilter::from_str(&config.rust_log)?;
+    let mut otel = config.otel.clone();
+    if otel.traces.is_none() {
+        otel.traces.clone_from(&config.otel_trace_endpoint);
+    }
+    let providers = setup(&config.rust_log, &otel, service_name, prometheus, false)?;
+    let _ = PROVIDERS.set(providers);
+    Ok(())
+}
+
+/// initialize a standalone service without requiring a full server config
+///
+/// legacy trace-only endpoints apply only in the absence of an otel section.
+pub fn init_standalone(
+    rust_log: &str,
+    otel: Option<&ConfigOtel>,
+    legacy_trace_endpoint: Option<&str>,
+    service_name: &'static str,
+) -> ServerResult<Telemetry> {
+    let legacy = ConfigOtel {
+        traces: legacy_trace_endpoint.map(str::to_owned),
+        ..Default::default()
+    };
+    setup(
+        rust_log,
+        otel.unwrap_or(&legacy),
+        service_name,
+        false,
+        otel.is_none() && legacy_trace_endpoint.is_some(),
+    )
+}
+
+fn setup(
+    rust_log: &str,
+    otel: &ConfigOtel,
+    service_name: &'static str,
+    prometheus: bool,
+    legacy_traces: bool,
+) -> ServerResult<Telemetry> {
+    let filter = EnvFilter::from_str(rust_log)?;
     let fmt_layer = tracing_subscriber::fmt::layer();
 
     let resource = Resource::builder().with_service_name(service_name).build();
@@ -54,29 +122,28 @@ fn init_with_service(
         meter_provider = meter_provider.with_reader(prometheus_exporter);
     }
 
-    if config.otel.enabled {
+    if otel.enabled {
         let mut exporter_builder = opentelemetry_otlp::MetricExporter::builder()
             .with_tonic()
             .with_tls_config(ClientTlsConfig::new().with_webpki_roots());
-        if let Some(endpoint) = &config.otel.metrics {
+        if let Some(endpoint) = &otel.metrics {
             exporter_builder = exporter_builder.with_endpoint(endpoint);
         }
         meter_provider = meter_provider
             .with_periodic_exporter(exporter_builder.build().map_err(ServerError::internal)?);
     }
 
-    opentelemetry::global::set_meter_provider(meter_provider.build());
-
-    let (telemetry_layer, log_layer) = if config.otel.enabled {
-        let traces = config
-            .otel
-            .traces
-            .as_deref()
-            .or(config.otel_trace_endpoint.as_deref());
+    let metrics = meter_provider.build();
+    let mut providers = Telemetry {
+        metrics,
+        traces: None,
+        logs: None,
+    };
+    let telemetry_layer = if otel.enabled || legacy_traces {
         let mut exporter_builder = opentelemetry_otlp::SpanExporter::builder()
             .with_tonic()
             .with_tls_config(ClientTlsConfig::new().with_webpki_roots());
-        if let Some(endpoint) = traces {
+        if let Some(endpoint) = &otel.traces {
             exporter_builder = exporter_builder.with_endpoint(endpoint);
         }
         let provider = SdkTracerProvider::builder()
@@ -85,14 +152,17 @@ fn init_with_service(
             .build();
         let tracer = provider.tracer(service_name);
 
-        // the tracer provider is kept alive by the global tracer provider
-        opentelemetry::global::set_tracer_provider(provider);
-        let telemetry_layer = tracing_opentelemetry::layer().with_tracer(tracer);
+        providers.traces = Some(provider);
+        Some(tracing_opentelemetry::layer().with_tracer(tracer))
+    } else {
+        None
+    };
 
+    let log_layer = if otel.enabled {
         let mut exporter_builder = opentelemetry_otlp::LogExporter::builder()
             .with_tonic()
             .with_tls_config(ClientTlsConfig::new().with_webpki_roots());
-        if let Some(endpoint) = &config.otel.logs {
+        if let Some(endpoint) = &otel.logs {
             exporter_builder = exporter_builder.with_endpoint(endpoint);
         }
         let provider = SdkLoggerProvider::builder()
@@ -100,12 +170,10 @@ fn init_with_service(
             .with_batch_exporter(exporter_builder.build().map_err(ServerError::internal)?)
             .build();
         let log_layer = OpenTelemetryTracingBridge::builder(&provider).build();
-        // the logger provider must stay alive for as long as the logger is used
-        let _ = LOGGER_PROVIDER.set(provider);
-
-        (Some(telemetry_layer), Some(log_layer))
+        providers.logs = Some(provider);
+        Some(log_layer)
     } else {
-        (None, None)
+        None
     };
 
     let subscriber = SubscriberRegistry::default()
@@ -114,6 +182,9 @@ fn init_with_service(
         .with(telemetry_layer)
         .with(log_layer);
     tracing::subscriber::set_global_default(subscriber)?;
-
-    Ok(())
+    opentelemetry::global::set_meter_provider(providers.metrics.clone());
+    if let Some(provider) = &providers.traces {
+        opentelemetry::global::set_tracer_provider(provider.clone());
+    }
+    Ok(providers)
 }

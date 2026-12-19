@@ -10,15 +10,10 @@ use lamprey_bridge::{
     database::SqliteDatabase,
     platform::{discord, lamprey},
 };
-use opentelemetry_otlp::{
-    WithExportConfig, WithTonicConfig, tonic_types::transport::ClientTlsConfig,
-};
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::{str::FromStr, sync::Arc};
 use tokio::task::JoinSet;
 use tracing::{error, info, warn};
-use tracing_subscriber::{EnvFilter, Registry, layer::SubscriberExt};
-
 #[tokio::main]
 async fn main() -> Result<()> {
     let _ = dotenvy::dotenv();
@@ -32,34 +27,37 @@ async fn main() -> Result<()> {
         .merge(Env::raw().only(&["RUST_LOG"]))
         .extract()?;
 
-    info!(?config, "loaded config");
+    let telemetry = kerosene_core::observability::init_standalone(
+        &config.rust_log,
+        config.otel.as_ref(),
+        config.otel_trace_endpoint.as_deref(),
+        "lamprey-bridge",
+    )?;
+    let result = tokio::select! {
+        result = run(config) => result,
+        result = shutdown_signal() => result,
+    };
+    info!("shutting down bridge");
+    tokio::task::spawn_blocking(move || telemetry.shutdown()).await?;
+    result
+}
 
-    // set up logging/tracing
-    if let Some(endpoint) = &config.otel_trace_endpoint {
-        let exporter = opentelemetry_otlp::SpanExporter::builder()
-            .with_tonic()
-            .with_tls_config(ClientTlsConfig::new().with_webpki_roots())
-            .with_endpoint(endpoint)
-            .build()?;
-        let provider = opentelemetry_sdk::trace::SdkTracerProvider::builder()
-            .with_batch_exporter(exporter)
-            .build();
-        use opentelemetry::trace::TracerProvider;
-        let tracer = provider.tracer("bridge");
-        opentelemetry::global::set_tracer_provider(provider);
-        let telemetry_layer = tracing_opentelemetry::layer().with_tracer(tracer);
-        let subscriber = Registry::default()
-            .with(EnvFilter::from_str(&config.rust_log)?)
-            .with(tracing_subscriber::fmt::layer())
-            .with(telemetry_layer);
-        tracing::subscriber::set_global_default(subscriber)?;
-    } else {
-        let subscriber = Registry::default()
-            .with(EnvFilter::from_str(&config.rust_log)?)
-            .with(tracing_subscriber::fmt::layer());
-        tracing::subscriber::set_global_default(subscriber)?;
+async fn shutdown_signal() -> Result<()> {
+    #[cfg(unix)]
+    {
+        use tokio::signal::unix::{SignalKind, signal};
+        let mut term = signal(SignalKind::terminate())?;
+        tokio::select! {
+            result = tokio::signal::ctrl_c() => result?,
+            _ = term.recv() => (),
+        }
     }
+    #[cfg(not(unix))]
+    tokio::signal::ctrl_c().await?;
+    Ok(())
+}
 
+async fn run(config: Config) -> Result<()> {
     // connect to db
     let options = SqliteConnectOptions::from_str(&config.database_url)?.create_if_missing(true);
     let pool = SqlitePoolOptions::new().connect_with(options).await?;
@@ -89,7 +87,7 @@ async fn main() -> Result<()> {
     }
 
     for ready in readys {
-        ready.await.unwrap();
+        ready.await?;
     }
 
     // init realms and portals
