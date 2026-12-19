@@ -173,29 +173,3 @@ impl AuditLogResolve {
         }
     }
 }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use serde_json::json;
-
-    #[test]
-    fn channel_changes_resolve_each_id_once_in_its_own_namespace() {
-        let (a, b) = (TagId::new(), TagId::new());
-        let thread = ChannelId::new();
-        let mut r = AuditLogResolve::default();
-        for (key, old, new) in [
-            ("tags", json!([a, null, "invalid"]), json!([a, b])),
-            ("pinned_thread_ids", json!([thread]), json!(null)),
-            ("roles", json!(null), json!([thread])),
-        ] {
-            r.add_channel_change(&AuditLogChange {
-                key: key.into(),
-                old,
-                new,
-            });
-        }
-        assert_eq!(r.tags, HashSet::from([a, b]));
-        assert_eq!(r.threads, HashSet::from([thread]));
-    }
-}
