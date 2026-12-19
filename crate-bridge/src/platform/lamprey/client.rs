@@ -7,8 +7,12 @@ use common::v1::types::{
     Message, PaginationDirection, PaginationQuery, PuppetCreate, User, UserPatch,
 };
 use common::v2::types::media::{Media, MediaCreate, MediaCreateSource, MediaDoneParams};
-use common::v2::types::{MessageId, UserId};
+use common::v2::types::{MediaId, MessageId, UserId};
+use tracing::warn;
 use url::Url;
+
+#[cfg(test)]
+mod tests;
 
 /// wrapper around the lamprey client for common operations
 pub struct LampreyClient {
@@ -46,121 +50,36 @@ impl LampreyClient {
             )
             .await?;
 
-        let mut patch = UserPatch::default();
-
-        let puppet_db = self
+        let mut puppet_db = self
             .bridge
             .db
             .puppet_get_by_lamprey_id(puppet.id.to_string())
-            .await?;
-        let puppet_db = if let Some(mut puppet_db) = puppet_db {
-            // check avatar
-            match (
-                puppet_db.discord_avatar_url.as_ref(),
-                discord_avatar_url(&message.author),
-            ) {
-                (None, None) => {
-                    // user doesn't have a pfp
-                }
-                (Some(old), Some(new)) if *old == new => {
-                    // pfp didn't change
-                }
-                (Some(_), None) => {
-                    // user removed their pfp
-                    patch.avatar = Some(None);
-                }
-                (_, Some(new)) => {
-                    // (None, Some): user set pfp; upload media
-                    // (Some, some): user changed pfp; upload media
-                    let media = self
-                        .import_url(ImportUrl {
-                            url: new.parse().unwrap(),
-                            filename: None,
-                            description: None,
-                            size: None,
-                            user_id: Some(puppet.id),
-                        })
-                        .await?;
-                    patch.avatar = Some(Some(media.id));
-                }
-            }
-
-            // check banner
-            match (
-                puppet_db.discord_banner_url.as_ref(),
-                discord_banner_url(&message.author),
-            ) {
-                (None, None) => {
-                    // user doesn't have a banner
-                }
-                (Some(old), Some(new)) if *old == new => {
-                    // banner didn't change
-                }
-                (Some(_), None) => {
-                    // user removed their banner
-                    patch.banner = Some(None);
-                }
-                (_, Some(new)) => {
-                    // (None, Some): user set banner; upload media
-                    // (Some, some): user changed banner; upload media
-                    let media = self
-                        .import_url(ImportUrl {
-                            url: new.parse().unwrap(),
-                            filename: None,
-                            description: None,
-                            size: None,
-                            user_id: Some(puppet.id),
-                        })
-                        .await?;
-                    patch.banner = Some(Some(media.id));
-                }
-            }
-
-            puppet_db.discord_avatar_url = discord_avatar_url(&message.author);
-            puppet_db.discord_banner_url = discord_banner_url(&message.author);
-            puppet_db
-        } else {
-            // upload avatar, banner
-            let avatar = if let Some(url) = discord_avatar_url(&message.author) {
-                let media = self
-                    .import_url(ImportUrl {
-                        url: url.parse().unwrap(),
-                        filename: None,
-                        description: None,
-                        size: None,
-                        user_id: Some(puppet.id),
-                    })
-                    .await?;
-                Some(Some(media.id))
-            } else {
-                None
-            };
-
-            let banner = if let Some(url) = discord_banner_url(&message.author) {
-                let media = self
-                    .import_url(ImportUrl {
-                        url: url.parse().unwrap(),
-                        filename: None,
-                        description: None,
-                        size: None,
-                        user_id: Some(puppet.id),
-                    })
-                    .await?;
-                Some(Some(media.id))
-            } else {
-                None
-            };
-
-            patch.avatar = avatar;
-            patch.banner = banner;
-
-            bridge_old::User {
+            .await?
+            .unwrap_or(bridge_old::User {
                 source_platform: bridge_old::Platform::Discord,
                 lamprey_id: puppet.id,
                 discord_id: message.author.id,
-                discord_avatar_url: discord_avatar_url(&message.author),
-                discord_banner_url: discord_banner_url(&message.author),
-            }
+                discord_avatar_url: None,
+                discord_banner_url: None,
+            });
+        let patch = UserPatch {
+            avatar: self
+                .sync_profile_media(
+                    puppet.id,
+                    "avatar",
+                    &mut puppet_db.discord_avatar_url,
+                    discord_avatar_url(&message.author),
+                )
+                .await,
+            banner: self
+                .sync_profile_media(
+                    puppet.id,
+                    "banner",
+                    &mut puppet_db.discord_banner_url,
+                    discord_banner_url(&message.author),
+                )
+                .await,
+            ..Default::default()
         };
 
         if patch.changes(&puppet) {
@@ -179,6 +98,43 @@ impl LampreyClient {
         // probably need to add a new table to support this?
 
         Ok(puppet)
+    }
+
+    /// Return a patch only for a removal or a successful import. Keep the old
+    /// URL on failure so the next message can retry just this field.
+    async fn sync_profile_media(
+        &self,
+        user_id: UserId,
+        kind: &str,
+        previous: &mut Option<String>,
+        next: Option<String>,
+    ) -> Option<Option<MediaId>> {
+        if *previous == next {
+            return None;
+        }
+        let id = if let Some(url) = &next {
+            let url = url
+                .parse()
+                .inspect_err(|err| {
+                    warn!(%user_id, kind, %err, "invalid discord profile media url");
+                })
+                .ok()?;
+            let media = self
+                .import_url(ImportUrl {
+                    user_id: Some(user_id),
+                    ..ImportUrl::new(url)
+                })
+                .await
+                .inspect_err(|err| {
+                    warn!(%user_id, kind, %err, "could not import discord profile media");
+                })
+                .ok()?;
+            Some(media.id)
+        } else {
+            None
+        };
+        *previous = next;
+        Some(id)
     }
 
     /// import media from a url
