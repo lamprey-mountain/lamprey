@@ -13,6 +13,7 @@ import {
 	getEmojiHex,
 	rawEmojiResource,
 } from "@/lib/emoji";
+import type { Sprite } from "@/lib/sprites";
 import { getThumbFromId } from "@/media/util";
 import {
 	icEmojiActivities,
@@ -42,7 +43,7 @@ type UnifiedEmoji = {
 type EmojiGroup = {
 	id: string | number;
 	name: string;
-	icon?: string;
+	icon?: Sprite;
 	room?: Room;
 	emojis: UnifiedEmoji[];
 };

@@ -10,20 +10,24 @@ import {
 } from "solid-js";
 import { useChannels, useDms, useRooms } from "@/api";
 import { useCtx } from "@/app/context";
-import icHome from "@/assets/home.png";
-import icInbox from "@/assets/inbox.png";
-import icMembers from "@/assets/members.png";
-import icSearch from "@/assets/search.png";
-import icSettings from "@/assets/settings.png";
 import { Search } from "@/atoms/Search";
+import { SpriteImage } from "@/atoms/SpriteImage";
 import { ChannelIcon } from "@/components/shared/User";
 import { useCurrentUser } from "@/contexts/currentUser";
 import { useMessageDrafts } from "@/contexts/drafts";
 import { useModals } from "@/contexts/modal";
 import { useNavigate } from "@/contexts/router";
 import { parsePaletteLink } from "@/lib/palette-link";
+import type { Sprite } from "@/lib/sprites";
 import { getThumbFromId } from "@/media/util";
 import { channelDisplayName } from "@/utils/channel";
+import {
+	icHome,
+	icInbox,
+	icMembers,
+	icSearch,
+	icSettings,
+} from "@/utils/icons";
 import { Modal } from "./mod";
 
 type FilterPrefix = "@" | "#" | "*" | "!" | "&";
@@ -43,7 +47,7 @@ type PaletteItem = {
 	/** match score from fuzzysort (0..1) */
 	score?: number;
 	/** shown when the item has no channel or room attached */
-	icon?: string;
+	icon?: Sprite;
 	/** where the channel lives */
 	meta?: { room?: string; category?: string };
 	action: () => void;
@@ -706,7 +710,7 @@ export const ModalPalette = () => {
 											</Show>
 											<Show when={item.type === "link" && item.icon} keyed>
 												<div class="item-icon">
-													<img src={item.icon} class="icon" />
+													<SpriteImage src={item.icon!} class="icon" />
 												</div>
 											</Show>
 											<span>{highlight(item.name, item.matches)}</span>

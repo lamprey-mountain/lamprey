@@ -20,6 +20,7 @@ import { Icon } from "@/atoms/Icon";
 import { PaneResizeHandle } from "@/atoms/Resizable";
 import { createTooltip } from "@/atoms/Tooltip";
 import { createKeybinds } from "@/lib/keybinds";
+import type { Sprite } from "@/lib/sprites";
 import { icX } from "@/utils/icons";
 import {
 	CornerSplitGrip,
@@ -78,7 +79,7 @@ export type PaneSplitOptions = {
 
 export type PaneTypeMeta = {
 	label: string;
-	icon?: string;
+	icon?: Sprite;
 };
 
 export type PanesState<P> = {

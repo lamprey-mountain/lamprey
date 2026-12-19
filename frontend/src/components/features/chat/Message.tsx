@@ -20,7 +20,6 @@ import {
 } from "solid-js";
 import { useApi, useChannels, useFlumes, useMessages, useUsers } from "@/api";
 import { useCtx } from "@/app/context";
-import icGear from "@/assets/gear.png";
 import { Components } from "@/atoms/Components.tsx";
 import { Icon } from "@/atoms/Icon";
 import { Markdown } from "@/atoms/Markdown.tsx";
@@ -42,6 +41,7 @@ import { MediaView } from "@/media/Media.tsx";
 import { getMediaIcon } from "@/media/util.tsx";
 import { openThread } from "@/utils/channel";
 import { getDate } from "@/utils/general.tsx";
+import { icGear } from "@/utils/icons";
 import { icInfo, icSword } from "@/utils/icons.ts";
 import { UserDisplayName } from "../../shared/User.tsx";
 import { MessageEditor } from "./MessageEditor.tsx";
@@ -168,7 +168,7 @@ function messagePreviewContent(message: MessageT): string {
 	}
 }
 
-function messagePreviewIcon(message: MessageT): string | undefined {
+function messagePreviewIcon(message: MessageT) {
 	const v = message.latest_version;
 	if (isMarkdown2(v) && v.attachments.length) {
 		// NOTE: maybe theres a better way to get an icon than only using the first attachment?

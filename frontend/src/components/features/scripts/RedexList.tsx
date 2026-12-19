@@ -8,13 +8,11 @@ import {
 	Show,
 } from "solid-js";
 import { useApi } from "@/api";
-import icRedex from "@/assets/channel-scripts-1.png";
-import icPlay from "@/assets/play.png";
 import { Icon } from "@/atoms/Icon";
 import { Time } from "@/atoms/Time";
 import { useNavigate } from "@/contexts/router";
 import { getDate } from "@/utils/general";
-import { icExternal1 } from "@/utils/icons";
+import { icExternal1, icPlay, icRedex } from "@/utils/icons";
 import { RedexSearchInput } from "./RedexSearchInput";
 import {
 	filterAndSortRedexes,

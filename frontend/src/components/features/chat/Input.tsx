@@ -19,9 +19,6 @@ import {
 	useUsers,
 } from "@/api";
 import { type Attachment, useCtx } from "@/app/context";
-import icDelete from "@/assets/delete.png";
-import icEdit from "@/assets/edit.png";
-import cancelIc from "@/assets/x.png";
 import { EmojiButton } from "@/atoms/EmojiButton.tsx";
 import { Icon } from "@/atoms/Icon";
 import { createTooltip } from "@/atoms/Tooltip.tsx";
@@ -45,6 +42,11 @@ import { usePermissions } from "@/hooks/usePermissions.ts";
 import { getThumbFromId } from "@/media/util.tsx";
 import type { MessageT, ThreadT } from "@/types";
 import { getDate, getMessageOverrideName } from "@/utils/general";
+import {
+	icX as cancelIc,
+	icDelete,
+	icBranchDefault as icEdit,
+} from "@/utils/icons";
 import { icAdd, icUpload } from "@/utils/icons.ts";
 import { isMarkdown } from "./Message";
 import { useTimeline } from "./timeline-context.tsx";

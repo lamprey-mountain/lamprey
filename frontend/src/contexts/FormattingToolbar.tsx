@@ -1,10 +1,13 @@
 import { TextSelection } from "prosemirror-state";
 import type { EditorView } from "prosemirror-view";
-import iconBold from "@/assets/format-bold.png";
-import iconCode from "@/assets/format-code.png";
-import iconItalic from "@/assets/format-italic.png";
-import iconStrikethrough from "@/assets/format-strikethrough.png";
+import { SpriteImage } from "@/atoms/SpriteImage";
 import { setIsApplyingFormat } from "@/components/features/editor/Editor";
+import {
+	icFormatBold as iconBold,
+	icFormatCode as iconCode,
+	icFormatItalic as iconItalic,
+	icFormatStrikethrough as iconStrikethrough,
+} from "@/utils/icons";
 import { useFormattingToolbar } from "./formatting-toolbar.tsx";
 
 type FormattingToolbarProps = {
@@ -108,7 +111,7 @@ export const FormattingToolbar = (_props: FormattingToolbarProps) => {
 				onClick={() => applyFormat("**")}
 				title="Bold"
 			>
-				<img src={iconBold} />
+				<SpriteImage src={iconBold} />
 			</button>
 			<button
 				type="button"
@@ -118,7 +121,7 @@ export const FormattingToolbar = (_props: FormattingToolbarProps) => {
 				onClick={() => applyFormat("*")}
 				title="Italic"
 			>
-				<img src={iconItalic} />
+				<SpriteImage src={iconItalic} />
 			</button>
 			<button
 				type="button"
@@ -128,7 +131,7 @@ export const FormattingToolbar = (_props: FormattingToolbarProps) => {
 				onClick={() => applyFormat("`")}
 				title="Code"
 			>
-				<img src={iconCode} />
+				<SpriteImage src={iconCode} />
 			</button>
 			<button
 				type="button"
@@ -138,7 +141,7 @@ export const FormattingToolbar = (_props: FormattingToolbarProps) => {
 				onClick={() => applyFormat("~~")}
 				title="Strikethrough"
 			>
-				<img src={iconStrikethrough} />
+				<SpriteImage src={iconStrikethrough} />
 			</button>
 		</div>
 	);

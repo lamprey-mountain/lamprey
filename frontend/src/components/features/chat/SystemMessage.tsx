@@ -15,12 +15,14 @@ import { useApi, useChannels } from "@/api";
 import { useCtx } from "@/app/context";
 import { Duration } from "@/atoms/Duration.tsx";
 import { Markdown } from "@/atoms/Markdown.tsx";
+import { SpriteImage } from "@/atoms/SpriteImage";
 import { Time } from "@/atoms/Time";
 import { Avatar } from "@/avatar/UserAvatar.tsx";
 import { useCurrentUser } from "@/contexts/currentUser.tsx";
 import { useMessageTabbable } from "@/contexts/message-focus";
 import { useNavigate } from "@/contexts/router.tsx";
 import { renderTemplate } from "@/lib/render-template.ts";
+import type { Sprite } from "@/lib/sprites";
 import { MARK_END, MARK_START, PUA_REGEX } from "@/utils/diff.ts";
 import { getDate } from "@/utils/general.tsx";
 import {
@@ -53,7 +55,7 @@ export type SystemMessageBaseProps = {
 };
 
 export type SystemMessageProps = SystemMessageBaseProps & {
-	icon: string;
+	icon: Sprite;
 	content: JSX.Element;
 	accessories?: JSX.Element;
 	class?: string;
@@ -95,7 +97,7 @@ export const SystemMessage = (props: ParentProps<SystemMessageProps>) => {
 			}}
 		>
 			<aside class="aside">
-				<img class="icon" src={props.icon} />
+				<SpriteImage class="icon" src={props.icon} />
 				<Show when={props.message.thread}>
 					<div class="thread-spine"></div>
 				</Show>

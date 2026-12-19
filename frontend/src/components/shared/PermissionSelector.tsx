@@ -1,38 +1,11 @@
 import type { Permission, RoomType } from "sdk";
 import { type Component, createMemo, createSignal, For } from "solid-js";
 import { useCtx } from "@/app/context";
-import icCheck1 from "@/assets/check-1.png";
-import icCheck2 from "@/assets/check-2.png";
-import icCheck3 from "@/assets/check-3.png";
-import icCheck4 from "@/assets/check-4.png";
-import icSlash1 from "@/assets/slash-1.png";
-import icSlash2 from "@/assets/slash-2.png";
-import icSlash3 from "@/assets/slash-3.png";
-import icSlash4 from "@/assets/slash-4.png";
-import icX1 from "@/assets/x-1.png";
-import icX2 from "@/assets/x-2.png";
-import icX3 from "@/assets/x-3.png";
-import icX4 from "@/assets/x-4.png";
 import { Markdown } from "@/atoms/Markdown";
 import { Search } from "@/atoms/Search";
+import { SpriteImage } from "@/atoms/SpriteImage";
 import { permissions } from "@/lib/permissions";
-import { cyrb53, LCG } from "@/lib/rng";
-
-const icon = (type: "x" | "slash" | "check", seed: string) => {
-	const rand = LCG(cyrb53(seed));
-	function rnd<T>(arr: T[]): T {
-		return arr[Math.floor(rand() * arr.length)];
-	}
-
-	switch (type) {
-		case "x":
-			return rnd([icX1, icX2, icX3, icX4]);
-		case "slash":
-			return rnd([icSlash1, icSlash2, icSlash3, icSlash4]);
-		case "check":
-			return rnd([icCheck1, icCheck2, icCheck3, icCheck4]);
-	}
-};
+import { seededSprite } from "@/lib/sprites";
 
 type PermState = "allow" | "deny" | "inherit";
 type PermissionItem = {
@@ -212,9 +185,9 @@ export const PermissionSelector: Component<PermissionSelectorProps> = (
 															}
 															title="Allow"
 														>
-															<img
+															<SpriteImage
 																class="icon"
-																src={icon("check", props.seed + p.id)}
+																src={seededSprite("check", props.seed + p.id)}
 															/>
 														</button>
 														<button
@@ -229,9 +202,9 @@ export const PermissionSelector: Component<PermissionSelectorProps> = (
 															}
 															title="Default"
 														>
-															<img
+															<SpriteImage
 																class="icon"
-																src={icon("slash", props.seed + p.id)}
+																src={seededSprite("slash", props.seed + p.id)}
 															/>
 														</button>
 														<button
@@ -245,9 +218,9 @@ export const PermissionSelector: Component<PermissionSelectorProps> = (
 															}
 															title="Deny"
 														>
-															<img
+															<SpriteImage
 																class="icon"
-																src={icon("x", props.seed + p.id)}
+																src={seededSprite("x", props.seed + p.id)}
 															/>
 														</button>
 													</div>

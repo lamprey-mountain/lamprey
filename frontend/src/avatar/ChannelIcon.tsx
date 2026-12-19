@@ -1,71 +1,48 @@
 import type { Channel, ChannelType } from "sdk";
 import { createMemo, Match, Show, Switch } from "solid-js";
 import { useApi } from "@/api";
-import icChanBroadcast1 from "@/assets/camera.png";
-import icChanCalendar1 from "@/assets/channel-calendar-1.png";
-import icChanDocument1 from "@/assets/channel-document-1.png";
-import icChanForum1 from "@/assets/channel-forum-1.png";
-import icChanForum2 from "@/assets/channel-forum2.png";
-import icChanInfo1 from "@/assets/channel-info-1.png";
-import icChanNsfw from "@/assets/channel-nsfw.png";
-import icChanScripts1 from "@/assets/channel-scripts-1.png";
-import icChanText1 from "@/assets/channel-text-1.png";
-import icChanText2 from "@/assets/channel-text-2.png";
-import icChanText3 from "@/assets/channel-text-3.png";
-import icChanText4 from "@/assets/channel-text-4.png";
-import icChanThreadPublic from "@/assets/channel-thread.png";
-import icChanThreadPrivate from "@/assets/channel-thread-private.png";
-import icChanTicket1 from "@/assets/channel-ticket-1.png";
-import icChanVoice1 from "@/assets/channel-voice-1.png";
-import icChanVoice2 from "@/assets/channel-voice-2.png";
-import icChanWiki1 from "@/assets/channel-wiki-1.png";
-import icChanCategory1 from "@/assets/folder-1.png";
-import icChanUnknown from "@/assets/question.png";
 import { useCurrentUser } from "@/contexts/currentUser.tsx";
 import { getColor } from "@/lib/colors";
-import { cyrb53, LCG } from "@/lib/rng";
+import { iconMask, seededSprite } from "@/lib/sprites";
 import { getThumbFromId } from "@/media/util";
+import { icChanNsfw } from "@/utils/icons";
 import { AvatarWithStatus } from "./UserAvatar";
 
 export const channelIcon = (channelType: ChannelType, seed: string) => {
-	const rand = LCG(cyrb53(seed));
-	function rnd<T>(arr: T[]): T {
-		return arr[Math.floor(rand() * arr.length)];
-	}
 	switch (channelType) {
 		case "Voice":
-			return rnd([icChanVoice1, icChanVoice2]);
+			return seededSprite("channel-voice", seed);
 		case "Broadcast":
-			return rnd([icChanBroadcast1]);
+			return seededSprite("camera", seed);
 		case "Forum":
-			return rnd([icChanForum1]);
+			return seededSprite("channel-forum", seed);
 		case "Forum2":
-			return rnd([icChanForum2]);
+			return seededSprite("channel-forum2", seed);
 		case "Ticket":
-			return rnd([icChanTicket1]);
+			return seededSprite("channel-ticket", seed);
 		case "ThreadPublic":
 		case "ThreadForum2":
-			return rnd([icChanThreadPublic]);
+			return seededSprite("channel-thread", seed);
 		case "ThreadPrivate":
-			return rnd([icChanThreadPrivate]);
+			return seededSprite("channel-thread-private", seed);
 		case "Calendar":
-			return rnd([icChanCalendar1]);
+			return seededSprite("channel-calendar", seed);
 		case "Document":
-			return rnd([icChanDocument1]);
+			return seededSprite("channel-document", seed);
 		case "Wiki":
-			return rnd([icChanWiki1]);
+			return seededSprite("channel-wiki", seed);
 		case "Scripts":
-			return rnd([icChanScripts1]);
+			return seededSprite("channel-scripts", seed);
 		case "Category":
-			return rnd([icChanCategory1]);
+			return seededSprite("folder", seed);
 		case "Info":
-			return rnd([icChanInfo1]);
+			return seededSprite("channel-info", seed);
 		case "Text":
-			return rnd([icChanText1, icChanText2, icChanText3, icChanText4]);
+			return seededSprite("channel-text", seed);
 		// TODO: case "Announcement":
 		// TODO: case "DocumentComment":
 		default:
-			return rnd([icChanUnknown]);
+			return seededSprite("question", seed);
 	}
 };
 
@@ -148,7 +125,7 @@ export const ChannelIconRoom = (props: {
 					x="0"
 					y="0"
 					class="inner"
-					mask={`url(${channelIcon(props.type, props.id)})`}
+					style={iconMask(channelIcon(props.type, props.id))}
 				/>
 			</g>
 
@@ -159,7 +136,7 @@ export const ChannelIconRoom = (props: {
 					x="0"
 					y="0"
 					class="inner"
-					mask={`url(${icChanNsfw})`}
+					style={iconMask(icChanNsfw)}
 				/>
 			</Show>
 		</svg>

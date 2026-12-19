@@ -14,8 +14,6 @@ import {
 import { createStore } from "solid-js/store";
 import { useApi, useChannels } from "@/api";
 import { useCtx } from "@/app/context";
-import icInbox from "@/assets/inbox.png";
-import icX from "@/assets/x-1.png";
 import { Icon } from "@/atoms/Icon";
 import { Resizable } from "@/atoms/Resizable.tsx";
 import { DocumentProvider } from "@/components/document/context";
@@ -67,7 +65,7 @@ import { MediaSidebar } from "@/media/Sidebar";
 import type { RoomT } from "@/types";
 import type { ChannelReadState } from "@/types/chat";
 import { channelDisplayName } from "@/utils/channel";
-import { icMore } from "@/utils/icons";
+import { icInbox, icMore, icX1 as icX } from "@/utils/icons";
 
 export { RouteDevice } from "@/components/shared/AuthorizeDevice";
 export { RouteInvite } from "@/components/shared/Invite";

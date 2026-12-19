@@ -1,6 +1,5 @@
 import { Show } from "solid-js";
 import { useChannels } from "@/api";
-import icClose from "@/assets/x.png"; // TODO: random icons
 import { Icon } from "@/atoms/Icon";
 import { Markdown } from "@/atoms/Markdown";
 import { useModals } from "@/contexts/modal";
@@ -9,6 +8,7 @@ import {
 	channelDisplayName,
 	isAutoDescription,
 } from "@/utils/channel";
+import { icX as icClose } from "@/utils/icons";
 import { Modal } from "./mod";
 
 interface ModalChannelTopicProps {

@@ -1,10 +1,10 @@
 import type { Media } from "sdk";
 import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
-import iconDownload from "@/assets/download.png";
 import { Icon } from "@/atoms/Icon";
 import { useMessageTabbable } from "@/contexts/message-focus";
 import { useModals } from "@/contexts/modal";
 import { flags } from "@/lib/flags.ts";
+import { icDownload as iconDownload } from "@/utils/icons";
 import { icWarning } from "@/utils/icons.ts";
 import {
 	formatBytes,

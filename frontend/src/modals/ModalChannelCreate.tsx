@@ -16,6 +16,7 @@ import type { ChannelTypeOption } from "@/contexts/modal";
 import { useModals } from "@/contexts/modal";
 import { createResizeTransition } from "@/hooks/createResizeTransition";
 import { flags } from "@/lib/flags";
+import { iconMask } from "@/lib/sprites";
 import { Modal } from "./mod";
 
 interface ModalChannelCreateProps {
@@ -283,13 +284,9 @@ const ChannelTypeIcon = (props: { channelType: ChannelType }) => {
 					x="0"
 					y="0"
 					class="inner"
-					mask={`url(${channelIcon(props.channelType, "new")})`}
+					style={iconMask(channelIcon(props.channelType, "new"))}
 				/>
 			</g>
 		</svg>
 	);
-
-	// <Show when={false}>
-	// 	<image href={icChanNsfw} />
-	// </Show>
 };

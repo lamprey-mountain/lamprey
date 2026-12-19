@@ -1,6 +1,7 @@
 import { useCtx } from "@/app/context";
 import { useCurrentUser } from "@/contexts/currentUser";
 import { useSearchParams } from "@/contexts/router";
+import { icX as cancelIc } from "@/utils/icons";
 
 // TODO: refactor out duplicated code from here and Message.tsx
 
@@ -25,7 +26,6 @@ import {
 import { Portal } from "solid-js/web";
 import { uuidv7 } from "uuidv7";
 import { useChannels, useMessages, usePreferences, useThreads } from "@/api";
-import cancelIc from "@/assets/x.png";
 import { EmojiButton } from "@/atoms/EmojiButton";
 import { Icon } from "@/atoms/Icon";
 import { Search } from "@/atoms/Search.tsx";

@@ -1,36 +1,11 @@
 import type { JSX } from "solid-js";
 import { Show } from "solid-js";
-import icCheck1 from "@/assets/check-1.png";
-import icCheck2 from "@/assets/check-2.png";
-import icCheck3 from "@/assets/check-3.png";
-import icCheck4 from "@/assets/check-4.png";
-import icSlash1 from "@/assets/slash-1.png";
-import icSlash2 from "@/assets/slash-2.png";
-import icSlash3 from "@/assets/slash-3.png";
-import icSlash4 from "@/assets/slash-4.png";
-import icX1 from "@/assets/x-1.png";
-import icX2 from "@/assets/x-2.png";
-import icX3 from "@/assets/x-3.png";
-import icX4 from "@/assets/x-4.png";
-import { cyrb53, LCG } from "@/lib/rng";
+import { SpriteImage } from "@/atoms/SpriteImage";
+import { iconMask, seededSprite } from "@/lib/sprites";
 
-export const getCheckIcon = (seed: string): string => {
-	const rand = LCG(cyrb53(seed));
-	const checks = [icCheck1, icCheck2, icCheck3, icCheck4];
-	return checks[Math.floor(rand() * checks.length)];
-};
-
-export const getXIcon = (seed: string): string => {
-	const rand = LCG(cyrb53(seed));
-	const xs = [icX1, icX2, icX3, icX4];
-	return xs[Math.floor(rand() * xs.length)];
-};
-
-export const getSlashIcon = (seed: string): string => {
-	const rand = LCG(cyrb53(seed));
-	const slashes = [icSlash1, icSlash2, icSlash3, icSlash4];
-	return slashes[Math.floor(rand() * slashes.length)];
-};
+export const getCheckIcon = (seed: string) => seededSprite("check", seed);
+export const getXIcon = (seed: string) => seededSprite("x", seed);
+export const getSlashIcon = (seed: string) => seededSprite("slash", seed);
 
 export const RadioDot = (props: { checked?: boolean }) => {
 	return (
@@ -61,7 +36,7 @@ export const Checkmark = (props: {
 	style?: JSX.CSSProperties;
 }) => {
 	return (
-		<img
+		<SpriteImage
 			src={getCheckIcon(props.seed)}
 			class={props.class}
 			style={{ height: "1em", width: "1em", ...props.style }}
@@ -83,7 +58,7 @@ export const CheckmarkIcon = (props: {
 		<div
 			class={`icon2 ${props.class ?? ""}`}
 			style={{
-				"mask-image": `url(${getCheckIcon(props.seed)})`,
+				...iconMask(getCheckIcon(props.seed)),
 				"--icon-color": props.color ?? "oklch(var(--color-link-500))",
 				...props.style,
 			}}
@@ -97,7 +72,7 @@ export const XMark = (props: {
 	style?: JSX.CSSProperties;
 }) => {
 	return (
-		<img
+		<SpriteImage
 			src={getXIcon(props.seed)}
 			class={`icon ${props.class || ""}`}
 			style={{ height: "1em", width: "1em", ...props.style }}
@@ -133,16 +108,14 @@ export const Checkbox = (props: {
 			/>
 			<Show when={active() && props.seed}>
 				{(seed) => (
-					<image
+					<SpriteImage
 						class="icon"
-						href={
+						src={
 							props.indeterminate ? getSlashIcon(seed()) : getCheckIcon(seed())
 						}
-						style="height:12px;width:12px"
-						height="12"
-						width="12"
-						x="2"
-						y="2"
+						size={12}
+						x={2}
+						y={2}
 					/>
 				)}
 			</Show>

@@ -11,8 +11,6 @@ import {
 	Show,
 } from "solid-js";
 import { useApi } from "@/api";
-import icAdd from "@/assets/add.png";
-import icFolder from "@/assets/folder-1.png";
 import { Icon } from "@/atoms/Icon";
 import { createPanes } from "@/components/panes/context";
 import { findParentSplit } from "@/components/panes/tree";
@@ -20,8 +18,10 @@ import { useChannel } from "@/contexts/channel";
 import { useNavigate } from "@/contexts/router";
 import {
 	icActivityLog,
+	icAdd,
 	icEye,
 	icFileText,
+	icFolder,
 	icFormatCode,
 	icPlay,
 	icRestore1,

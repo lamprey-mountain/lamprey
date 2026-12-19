@@ -23,7 +23,6 @@ import {
 } from "solid-js";
 import { Portal } from "solid-js/web";
 import { useApi } from "@/api";
-import icFolder from "@/assets/folder-1.png";
 import { Icon } from "@/atoms/Icon";
 import { createTooltip } from "@/atoms/Tooltip";
 import { useModals2 } from "@/contexts/modal";
@@ -33,6 +32,7 @@ import {
 	icChevron,
 	icFileGeneric,
 	icFileText,
+	icFolder,
 	icMore,
 } from "@/utils/icons";
 import { useScript } from "./context";

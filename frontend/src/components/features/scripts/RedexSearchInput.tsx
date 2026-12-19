@@ -32,9 +32,8 @@ import {
 	Show,
 } from "solid-js";
 import { Portal } from "solid-js/web";
-import icSearch from "@/assets/search.png";
 import { Icon } from "@/atoms/Icon";
-import { icX } from "@/utils/icons";
+import { icSearch, icX } from "@/utils/icons";
 import {
 	applyRedexTokenCompletion,
 	canonicalizeRedexFilterToken,

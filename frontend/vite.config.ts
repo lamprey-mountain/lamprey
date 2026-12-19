@@ -1,8 +1,26 @@
 import { execSync, spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
 import path from "node:path";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
 import solid from "vite-plugin-solid";
 import pkg from "./package.json";
+import { cellSize, cells, columns, rows } from "./src/assets/icons";
+
+function checkIconSheet(pathname: string) {
+	// The PNG IHDR starts with two big-endian u32 dimensions.
+	const png = readFileSync(pathname);
+	const width = png.readUInt32BE(16);
+	const height = png.readUInt32BE(20);
+	if (
+		cells.some((row) => row.length !== columns) ||
+		width !== columns * cellSize ||
+		height !== rows * cellSize
+	) {
+		throw new Error(
+			`icons.png (${width}x${height}) must match the ${columns}x${rows} grid of ${cellSize}px cells in icons.ts`,
+		);
+	}
+}
 
 const readEnv = (v: string) => {
 	const val = process.env[v];
@@ -52,6 +70,15 @@ export default defineConfig({
 	},
 	plugins: [
 		solid(),
+		{
+			name: "check-icon-sheet",
+			buildStart() {
+				checkIconSheet(path.resolve(__dirname, "src/assets/icons.png"));
+			},
+			handleHotUpdate({ file }) {
+				if (file.endsWith("/src/assets/icons.png")) checkIconSheet(file);
+			},
+		},
 		{
 			name: "sw-manifest",
 			generateBundle(_, bundle) {

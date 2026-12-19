@@ -26,7 +26,6 @@ import {
 	useThreadMembers,
 	useUsers,
 } from "@/api";
-import icSearch from "@/assets/search.png";
 import { Icon } from "@/atoms/Icon";
 import {
 	createEditor as createBaseEditor,
@@ -34,6 +33,7 @@ import {
 } from "@/components/features/editor/mod.tsx";
 import { type SearchState, useSearch } from "@/contexts/search";
 import type { RoomT, ThreadT } from "@/types";
+import { icSearch } from "@/utils/icons";
 import { SEARCH_FILTERS } from "./filters.config";
 import {
 	type ActiveFilter,

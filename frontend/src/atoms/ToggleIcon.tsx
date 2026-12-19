@@ -1,5 +1,6 @@
+import { iconMask, type Sprite } from "@/lib/sprites";
 export type ToggleIconProps = {
-	src: string;
+	src: Sprite;
 	alt?: string;
 	color?: string | null;
 	enabled?: boolean;
@@ -33,9 +34,7 @@ export const ToggleIcon = (props: ToggleIconProps) => {
 					height="64"
 					width="64"
 					class="icon-background"
-					style={{
-						"mask-image": `url(${props.src})`,
-					}}
+					style={iconMask(props.src)}
 				/>
 			</g>
 			<line class="line" x1="8" y1="8" x2="56" y2="56" />

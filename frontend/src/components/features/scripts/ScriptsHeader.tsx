@@ -8,7 +8,6 @@ import type {
 } from "sdk";
 import { createSignal, For, Match, Show, Switch } from "solid-js";
 import { useApi, useChannels } from "@/api";
-import icInbox from "@/assets/inbox.png";
 import { Icon } from "@/atoms/Icon";
 import { Markdown } from "@/atoms/Markdown";
 import { createTooltip } from "@/atoms/Tooltip";
@@ -23,7 +22,7 @@ import {
 	channelDisplayName,
 	isAutoDescription,
 } from "@/utils/channel";
-import { icFullscreen, icFullscreent } from "@/utils/icons";
+import { icFullscreen, icFullscreent, icInbox } from "@/utils/icons";
 import { useScript } from "./context";
 import {
 	extractMergeConflicts,

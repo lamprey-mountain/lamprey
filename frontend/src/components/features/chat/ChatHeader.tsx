@@ -2,14 +2,6 @@ import type { Channel } from "sdk";
 import { createMemo, createSignal, Match, Show, Switch } from "solid-js";
 import { useChannels, useMessages, useRoomMembers } from "@/api";
 import { useCtx } from "@/app/context";
-import icCall from "@/assets/call.png";
-import icDelete from "@/assets/delete.png";
-import icRemove from "@/assets/emoji-symbols.png"; // TEMP: get a better icon
-import icInbox from "@/assets/inbox.png";
-import icMembers from "@/assets/members.png";
-import icPin from "@/assets/pin.png";
-import icThreads from "@/assets/threads.png";
-import icCancel from "@/assets/x.png";
 import { Icon } from "@/atoms/Icon";
 import { Markdown } from "@/atoms/Markdown.tsx";
 import { createTooltip } from "@/atoms/Tooltip";
@@ -28,7 +20,17 @@ import {
 	isAutoDescription,
 } from "@/utils/channel";
 import { getDate } from "@/utils/general";
-import { icActivityLog } from "@/utils/icons";
+import {
+	icActivityLog,
+	icCall,
+	icX as icCancel,
+	icDelete,
+	icInbox,
+	icMembers,
+	icPin,
+	icEmojiSymbols as icRemove,
+	icThread as icThreads,
+} from "@/utils/icons";
 import { useVoice } from "../voice/context";
 
 type ChatHeaderProps = {

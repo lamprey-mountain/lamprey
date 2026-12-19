@@ -1,11 +1,12 @@
 import type { Node } from "prosemirror-model";
 import type { User } from "sdk";
 import { createSignal, For, type JSX, Match, Show, Switch } from "solid-js";
-import icSearch from "@/assets/search.png";
 import { Icon } from "@/atoms/Icon";
+import { SpriteImage } from "@/atoms/SpriteImage";
 import { ChannelIcon } from "@/avatar/ChannelIcon";
 import { Avatar } from "@/avatar/UserAvatar";
 import type { RoomT, ThreadT } from "@/types";
+import { icSearch } from "@/utils/icons";
 import type { SearchContext } from "./filters.config";
 import { FilterChipUI } from "./SearchFilterChip";
 import type { LabelPart } from "./types";
@@ -269,12 +270,7 @@ export const SearchAutocomplete = (props: {
 												}
 											}}
 										>
-											<img
-												class="icon"
-												src={icSearch}
-												alt=""
-												aria-hidden="true"
-											/>
+											<SpriteImage class="icon" src={icSearch} />
 											<div class="filter-label">{meta.label}</div>
 											<div class="filter-desc dim">{meta.desc}</div>
 										</li>

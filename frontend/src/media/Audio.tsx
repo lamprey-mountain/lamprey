@@ -8,16 +8,18 @@ import {
 	type ValidComponent,
 } from "solid-js";
 import { useCtx } from "@/app/context";
-import iconPause from "@/assets/pause.png";
-import iconPlay from "@/assets/play.png";
-import iconVolumeHigh from "@/assets/volume-high.png";
-import iconVolumeLow from "@/assets/volume-low.png";
-import iconVolumeMax from "@/assets/volume-max.png";
-import iconVolumeMedium from "@/assets/volume-medium.png";
-import iconVolumeMute from "@/assets/volume-mute.png";
 import { Icon } from "@/atoms/Icon";
 import { createTooltip } from "@/atoms/Tooltip.tsx";
 import { useMessageTabbable } from "@/contexts/message-focus";
+import {
+	icPause as iconPause,
+	icPlay as iconPlay,
+	icVolumeHigh as iconVolumeHigh,
+	icVolumeLow as iconVolumeLow,
+	icVolumeMax as iconVolumeMax,
+	icVolumeMedium as iconVolumeMedium,
+	icVolumeMute as iconVolumeMute,
+} from "@/utils/icons";
 import {
 	formatBytes,
 	formatTime,

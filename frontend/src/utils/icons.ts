@@ -1,115 +1,94 @@
-// reexport icons
+import { sprite } from "@/lib/sprites";
 
-export { default as icCall } from "@/assets/call.png";
-export { default as icCamera } from "@/assets/camera.png";
-// TODO: list all known icons here
-export { default as icEdit } from "@/assets/edit.png";
-export { default as icEmojiActivities } from "@/assets/emoji-activities.png";
-export { default as icEmojiFaces } from "@/assets/emoji-faces.png";
-export { default as icEmojiFlags } from "@/assets/emoji-flags.png";
-export { default as icEmojiFood } from "@/assets/emoji-food.png";
-export { default as icEmojiNature } from "@/assets/emoji-nature.png";
-export { default as icEmojiObjects } from "@/assets/emoji-objects.png";
-export { default as icEmojiPeople } from "@/assets/emoji-people.png";
-export { default as icEmojiPlaces } from "@/assets/emoji-places.png";
-export { default as icEmojiSymbols } from "@/assets/emoji-symbols.png";
-export { default as icExit } from "@/assets/exit.png";
-export { default as icEye } from "@/assets/eye-1.png";
-export { default as icGear } from "@/assets/gear.png";
-export { default as icHeadphones } from "@/assets/headphones.png";
-export {
-	default as icMemberAdd,
-	default as icFriendAdd,
-} from "@/assets/member-add.png";
-export { default as icMemberJoin } from "@/assets/member-join.png";
-export {
-	default as icMemberRemove,
-	default as icFriendReject,
-} from "@/assets/member-remove.png";
-export { default as icMic } from "@/assets/mic.png";
-export { default as icMore } from "@/assets/more.png";
-export { default as icMusic } from "@/assets/music.png";
-export { default as icPin } from "@/assets/pin.png";
-export { default as icReactionAdd } from "@/assets/reaction-add.png";
-export { default as icReply } from "@/assets/reply.png";
-export { default as icScreenshare } from "@/assets/screenshare.png";
-// TODO: dedicated icon
-export {
-	default as icSettings,
-	default as icActivityLog,
-} from "@/assets/settings.png";
-export { default as icThread } from "@/assets/threads.png";
-export { default as icUpload } from "@/assets/upload.png";
+export const icCall = sprite("call");
+export const icCamera = sprite("camera");
+export const icEdit = sprite("edit");
+export const icEmojiActivities = sprite("emoji-activities");
+export const icEmojiFaces = sprite("emoji-faces");
+export const icEmojiFlags = sprite("emoji-flags");
+export const icEmojiFood = sprite("emoji-food");
+export const icEmojiNature = sprite("emoji-nature");
+export const icEmojiObjects = sprite("emoji-objects");
+export const icEmojiPeople = sprite("emoji-people");
+export const icEmojiPlaces = sprite("emoji-places");
+export const icEmojiSymbols = sprite("emoji-symbols");
+export const icExit = sprite("exit");
+export const icEye = sprite("eye");
+export const icGear = sprite("gear");
+export const icHeadphones = sprite("headphones");
+export const icMemberAdd = sprite("member-add");
+export const icFriendAdd = icMemberAdd;
+export const icMemberJoin = sprite("member-join");
+export const icMemberRemove = sprite("member-remove");
+export const icFriendReject = icMemberRemove;
+export const icMic = sprite("mic");
+export const icMore = sprite("more");
+export const icMusic = sprite("music");
+export const icPin = sprite("pin");
+export const icReactionAdd = sprite("reaction-add");
+export const icReply = sprite("reply");
+export const icScreenshare = sprite("screenshare");
+export const icSettings = sprite("settings");
+export const icActivityLog = icSettings;
+export const icThread = sprite("threads");
+export const icUpload = sprite("upload");
+export const icX = sprite("close");
+export const icX1 = sprite("x");
+export const icCheck1 = sprite("check");
+export const icChannelMove = sprite("channel-move");
+export const icCopy = sprite("copy");
+export const icExternal1 = sprite("external");
+export const icSword = sprite("sword");
+export const icMembers = sprite("members");
+export const icAdd = sprite("add");
+export const icInfo = sprite("channel-info");
+export const icChanNsfw = sprite("channel-nsfw");
+export const icTableOfContents = sprite("channel-wiki");
+export const icChevron = sprite("chevron");
+export const icCollapse = sprite("collapse");
+export const icDelete = sprite("delete");
+export const icDm = sprite("dm");
+export const icComments = icDm;
+export const icBranchDefault = sprite("edit");
+export const icBranchPrivate = icBranchDefault;
+export const icBranchNew = icBranchDefault;
+export const icBranchFork = icBranchDefault;
+export const icBranch = icBranchDefault;
+export const icMergeFull = icBranchDefault;
+export const icMergeCherrypick = icBranchDefault;
+export const icRename = icBranchDefault;
+export const icSync = icBranchDefault;
+export const icExpand = sprite("expand");
+export const icFileAudio = sprite("file-audio");
+export const icFileGeneric = sprite("file-generic");
+export const icFileImage = sprite("file-image");
+export const icFileText = sprite("file-text");
+export const icFileVideo = sprite("file-video");
+export const icFormatBold = sprite("format-bold");
+export const icFormatCode = sprite("format-code");
+export const icFormatItalic = sprite("format-italic");
+export const icFormatStrikethrough = sprite("format-strikethrough");
+export const icFormatUrl = sprite("format-url");
+export const icFullscreen = sprite("fullscreen");
+export const icFullscreent = sprite("fullscreent");
+export const icMenu = sprite("menu");
+export const icPause = sprite("pause");
+export const icPlay = sprite("play");
+export const icQuestion = sprite("question");
+export const icReload = sprite("restore");
+export const icRestore1 = icReload;
+export const icSearch = sprite("search");
+export const icSort = sprite("sort");
+export const icVolumeHigh = sprite("volume-high");
+export const icVolumeLow = sprite("volume-low");
+export const icVolumeMax = sprite("volume-max");
+export const icVolumeMedium = sprite("volume-medium");
+export const icVolumeMute = sprite("volume-mute");
+export const icWarning = sprite("warning");
+export const icHome = sprite("home");
+export const icInbox = sprite("inbox");
+export const icDownload = sprite("download");
+export const icFolder = sprite("folder");
+export const icRedex = sprite("channel-scripts");
 
-import { default as icX } from "@/assets/x.png";
-import { default as icX1 } from "@/assets/x-1.png";
-import { default as icX2 } from "@/assets/x-2.png";
-import { default as icX3 } from "@/assets/x-3.png";
-import { default as icX4 } from "@/assets/x-4.png";
-
-export { icX, icX as icCancel, icX1, icX2, icX3, icX4 };
-
-import { default as icCheck1 } from "@/assets/check-1.png";
-import { default as icCheck2 } from "@/assets/check-2.png";
-import { default as icCheck3 } from "@/assets/check-3.png";
-import { default as icCheck4 } from "@/assets/check-4.png";
-
-export { default as icChannelMove } from "@/assets/channel-move.png";
-export { default as icCopy } from "@/assets/copy.png";
-export { default as icExternal1 } from "@/assets/external-1.png";
-export { default as icSword } from "@/assets/sword.png";
-export { icCheck1 as icCheck, icCheck1, icCheck2, icCheck3, icCheck4 };
-
-import { default as icMembers } from "@/assets/members.png";
-
-export { default as icAdd } from "@/assets/add.png";
-export { default as icInfo } from "@/assets/channel-info-1.png";
-export { default as icChanNsfw } from "@/assets/channel-nsfw.png";
-// TODO: dedicated icon?
-export { default as icTableOfContents } from "@/assets/channel-wiki-1.png";
-export { default as icChevron } from "@/assets/chevron.png";
-export { default as icCollapse } from "@/assets/collapse.png";
-export { default as icDelete } from "@/assets/delete.png";
-// TODO: dedicated icon?
-export { default as icDm, default as icComments } from "@/assets/dm.png";
-export {
-	default as icBranchDefault,
-	default as icBranchPrivate,
-	default as icBranchNew,
-	default as icBranchFork,
-	default as icBranch,
-	default as icMergeFull,
-	default as icMergeCherrypick,
-	default as icRename,
-	default as icSync,
-} from "@/assets/edit.png";
-export { default as icExpand } from "@/assets/expand.png";
-export { default as icFileAudio } from "@/assets/file-audio.png";
-export { default as icFileGeneric } from "@/assets/file-generic.png";
-export { default as icFileImage } from "@/assets/file-image.png";
-export { default as icFileText } from "@/assets/file-text.png";
-export { default as icFileVideo } from "@/assets/file-video.png";
-export { default as icFormatBold } from "@/assets/format-bold.png";
-export { default as icFormatCode } from "@/assets/format-code.png";
-export { default as icFormatItalic } from "@/assets/format-italic.png";
-export { default as icFormatStrikethrough } from "@/assets/format-strikethrough.png";
-export { default as icFormatUrl } from "@/assets/format-url.png";
-export { default as icFullscreen } from "@/assets/fullscreen.png";
-export { default as icFullscreent } from "@/assets/fullscreent.png";
-export { default as icMenu } from "@/assets/menu.png";
-export { default as icPause } from "@/assets/pause.png";
-export { default as icPlay } from "@/assets/play.png";
-export { default as icQuestion } from "@/assets/question.png";
-export {
-	default as icReload,
-	default as icRestore1,
-} from "@/assets/restore-1.png";
-export { default as icSearch } from "@/assets/search.png";
-export { default as icSort } from "@/assets/sort.png";
-export { default as icVolumeHigh } from "@/assets/volume-high.png";
-export { default as icVolumeLow } from "@/assets/volume-low.png";
-export { default as icVolumeMax } from "@/assets/volume-max.png";
-export { default as icVolumeMedium } from "@/assets/volume-medium.png";
-export { default as icVolumeMute } from "@/assets/volume-mute.png";
-export { default as icWarning } from "@/assets/warning.png";
-export { icMembers, icMembers as icUser };
+export { icCheck1 as icCheck, icMembers as icUser, icX as icCancel };

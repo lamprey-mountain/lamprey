@@ -18,12 +18,6 @@ import {
 	useUsers,
 } from "@/api";
 import { useCtx } from "@/app/context";
-import icChevron from "@/assets/chevron.png";
-import icHome from "@/assets/home.png";
-import icInbox from "@/assets/inbox.png";
-import icMemberAdd from "@/assets/member-add.png";
-import icMembers from "@/assets/members.png";
-import icSettings from "@/assets/settings.png";
 import { Icon } from "@/atoms/Icon";
 import { useCurrentUser } from "@/contexts/currentUser";
 import { useDisplay, useMenu } from "@/contexts/mod";
@@ -49,6 +43,14 @@ import type { ChannelReadState } from "@/types/chat";
 import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
 import { channelDisplayName } from "@/utils/channel";
 import { getDate } from "@/utils/general";
+import {
+	icChevron,
+	icHome,
+	icInbox,
+	icMemberAdd,
+	icMembers,
+	icSettings,
+} from "@/utils/icons";
 import { useVoice } from "../features/voice/context";
 import { Avatar, ChannelIcon } from "./User";
 

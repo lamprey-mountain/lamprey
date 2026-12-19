@@ -15,7 +15,6 @@ import {
 import { createStore, reconcile } from "solid-js/store";
 import { useReactions, useRoomMembers, useUsers } from "@/api";
 import { useCtx } from "@/app/context";
-import icReactionAdd from "@/assets/reaction-add.png";
 import { Icon } from "@/atoms/Icon";
 import { createTooltip } from "@/atoms/Tooltip.tsx";
 import { UnicodeEmoji } from "@/atoms/UnicodeEmoji";
@@ -23,6 +22,7 @@ import { useModals } from "@/contexts/modal";
 import { emojiResource, getEmojiHex } from "@/lib/emoji";
 import { parseCustomEmoji, reactionKeyToParam } from "@/lib/reactions";
 import { getEmojiUrl } from "@/media/util";
+import { icReactionAdd } from "@/utils/icons";
 
 export type ReactionsProps = {
 	message: Message;

@@ -1,8 +1,9 @@
 import type { VoidProps } from "solid-js";
 import { colors } from "@/lib/colors";
+import { iconMask, type Sprite } from "@/lib/sprites";
 
 export type IconProps = {
-	src: string;
+	src: Sprite;
 	alt?: string;
 	color?: string | null;
 	class?: string;
@@ -17,7 +18,7 @@ export const Icon = (props: VoidProps<IconProps>) => {
 			role="img"
 			aria-label={props.alt}
 			style={{
-				"mask-image": `url(${props.src})`,
+				...iconMask(props.src),
 				// TODO: deprecate and remove props.color/--icon-color
 				"--icon-color":
 					props.color === null

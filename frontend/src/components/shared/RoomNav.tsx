@@ -12,8 +12,6 @@ import {
 } from "solid-js";
 import { useChannels, useRooms } from "@/api";
 import { useCtx } from "@/app/context";
-import icFolder1 from "@/assets/folder-1.png";
-import icHome from "@/assets/home.png";
 import { Icon } from "@/atoms/Icon";
 import { createTooltip } from "@/atoms/Tooltip";
 import { useMenu } from "@/contexts/mod";
@@ -27,6 +25,7 @@ import {
 import { flags } from "@/lib/flags";
 import { getLastViewedChannel } from "@/lib/room-nav";
 import type { RoomNavConfig } from "@/types/room-nav";
+import { icFolder as icFolder1, icHome } from "@/utils/icons";
 import { RoomIcon } from "./User";
 
 export const RoomNav = () => {

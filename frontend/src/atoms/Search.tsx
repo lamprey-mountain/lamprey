@@ -1,5 +1,5 @@
 import type { Accessor, JSX, Ref, Setter } from "solid-js";
-import icSearch from "@/assets/search.png";
+import { icSearch } from "@/utils/icons";
 import { Icon } from "./Icon";
 
 export const Search = (props: {
