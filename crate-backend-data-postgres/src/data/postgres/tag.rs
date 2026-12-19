@@ -2,7 +2,7 @@ use std::str::FromStr;
 
 use async_trait::async_trait;
 use common::v1::types::{
-    ChannelId, TagId,
+    ChannelId, RoomId, TagId,
     misc::Color,
     tag::{Tag, TagCreate, TagPatch},
 };
@@ -180,6 +180,15 @@ impl DataTag for Postgres {
         .fetch_all(conn.ext())
         .await?;
 
+        Ok(tags.into_iter().map(Into::into).collect())
+    }
+
+    async fn tag_get_for_room(&mut self, room_id: RoomId, tag_ids: &[TagId]) -> Result<Vec<Tag>> {
+        let mut conn = self.acquire().await?;
+        let ids: Vec<_> = tag_ids.iter().map(|id| **id).collect();
+        let tags = sqlx::query_file_as!(DbTag, "sql/audit_log_tags.sql", *room_id, &ids)
+            .fetch_all(conn.ext())
+            .await?;
         Ok(tags.into_iter().map(Into::into).collect())
     }
 

@@ -1,0 +1,127 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT\n    t.id, t.channel_id, t.name, t.description, t.color, t.is_archived, t.is_restricted, t.is_spoiler,\n    (SELECT count(*) FROM channel_tag ct JOIN channel c ON ct.channel_id = c.id WHERE ct.tag_id = t.id AND c.archived_at IS NULL) as \"active_thread_count!\",\n    (SELECT count(*) FROM channel_tag WHERE tag_id = t.id) as \"total_thread_count!\"\nFROM tag t\nJOIN channel ch ON ch.id = t.channel_id\nWHERE ch.room_id = $1 AND t.id = ANY($2)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "channel_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "color",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "color"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "is_archived",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "is_archived"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "is_restricted",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "is_restricted"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "is_spoiler",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "tag",
+            "name": "is_spoiler"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "active_thread_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 9,
+        "name": "total_thread_count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      null,
+      null
+    ]
+  },
+  "hash": "1de8da325ec7b466f1b90a22ca7441bb3becf6c1ba6222e94c458b5fb79a0a6c"
+}

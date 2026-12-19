@@ -44,16 +44,12 @@ impl ServiceAuditLogs {
         let mut threads = Vec::new();
         let mut missing_threads = Vec::new();
 
-        if let Some(snapshot) = &cached_room {
+        if let Some(snapshot) = cached_room.as_ref().and_then(|r| r.get_data()) {
             for thread_id in &resolve.threads {
-                if let Some(chan) = snapshot.get_data().unwrap().channels.get(thread_id) {
+                if let Some(chan) = snapshot.channels.get(thread_id) {
                     threads.push(chan.inner.clone());
-                } else if let Some(thread) = snapshot
-                    .get_data()
-                    .unwrap()
-                    .threads
-                    .as_ref()
-                    .and_then(|t| t.get(thread_id))
+                } else if let Some(thread) =
+                    snapshot.threads.as_ref().and_then(|t| t.get(thread_id))
                 {
                     threads.push(thread.thread.clone());
                 } else {
@@ -77,9 +73,9 @@ impl ServiceAuditLogs {
         let users = srv.users.get_many(&user_ids).await?;
 
         let mut room_members = Vec::new();
-        if let Some(cached_room) = &cached_room {
+        if let Some(cached_room) = cached_room.as_ref().and_then(|r| r.get_data()) {
             for user_id in &resolve.users {
-                if let Some(member) = cached_room.get_data().unwrap().members.get(user_id) {
+                if let Some(member) = cached_room.members.get(user_id) {
                     room_members.push(member.member.clone());
                 }
             }
@@ -92,13 +88,12 @@ impl ServiceAuditLogs {
             }
         }
 
-        // TODO: batch fetch, include channel_id in query to use index
-        let mut tags = Vec::new();
-        for tag_id in &resolve.tags {
-            if let Ok(tag) = data.tag_get(*tag_id).await {
-                tags.push(tag);
-            }
-        }
+        let tags = if resolve.tags.is_empty() {
+            vec![]
+        } else {
+            let tag_ids: Vec<_> = resolve.tags.into_iter().collect();
+            data.tag_get_for_room(room_id, &tag_ids).await?
+        };
 
         // PERF: dont require awaiting for rollback
         data.rollback().await?;

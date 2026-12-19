@@ -1,8 +1,8 @@
 use std::collections::HashSet;
 
 use crate::v1::types::{
-    ApplicationId, AuditLogEntry, AuditLogEntryType, ChannelId, PermissionOverwriteType, TagId,
-    UserId, WebhookId,
+    ApplicationId, AuditLogChange, AuditLogEntry, AuditLogEntryType, ChannelId,
+    PermissionOverwriteType, TagId, UserId, WebhookId,
 };
 
 /// the set of extra data that should be resolved
@@ -32,25 +32,12 @@ impl AuditLogResolve {
             self.applications.insert(app_id);
         }
 
-        // pinned threads should be resolved so their names can be rendered
+        // Include ids on both sides: removed tags and unpinned threads need names too.
         if let AuditLogEntryType::ChannelCreate { changes, .. }
         | AuditLogEntryType::ChannelUpdate { changes, .. } = &entry.ty
         {
             for change in changes {
-                if change.key != "pinned_thread_ids" {
-                    continue;
-                }
-
-                for value in [&change.old, &change.new] {
-                    let Some(ids) = value.as_array() else {
-                        continue;
-                    };
-                    for id in ids {
-                        if let Ok(id) = serde_json::from_value::<ChannelId>(id.clone()) {
-                            self.threads.insert(id);
-                        }
-                    }
-                }
+                self.add_channel_change(change);
             }
         }
 
@@ -169,5 +156,46 @@ impl AuditLogResolve {
             }
             _ => {}
         }
+    }
+
+    fn add_channel_change(&mut self, change: &AuditLogChange) {
+        for id in [&change.old, &change.new]
+            .into_iter()
+            .filter_map(|v| v.as_array())
+            .flatten()
+            .filter_map(|v| v.as_str())
+        {
+            match change.key.as_str() {
+                "pinned_thread_ids" => self.threads.extend(id.parse::<ChannelId>()),
+                "tags" => self.tags.extend(id.parse::<TagId>()),
+                _ => return,
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn channel_changes_resolve_each_id_once_in_its_own_namespace() {
+        let (a, b) = (TagId::new(), TagId::new());
+        let thread = ChannelId::new();
+        let mut r = AuditLogResolve::default();
+        for (key, old, new) in [
+            ("tags", json!([a, null, "invalid"]), json!([a, b])),
+            ("pinned_thread_ids", json!([thread]), json!(null)),
+            ("roles", json!(null), json!([thread])),
+        ] {
+            r.add_channel_change(&AuditLogChange {
+                key: key.into(),
+                old,
+                new,
+            });
+        }
+        assert_eq!(r.tags, HashSet::from([a, b]));
+        assert_eq!(r.threads, HashSet::from([thread]));
     }
 }
