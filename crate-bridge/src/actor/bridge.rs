@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::sync::Arc;
 use tokio::sync::{broadcast, mpsc};
-use tracing::{debug, error};
+use tracing::error;
 use url::Url;
 
 use crate::bridge_old::{
@@ -13,7 +13,8 @@ use crate::prelude::*;
 use crate::types::{PendingLink, PendingLinkId, PendingRealmLink};
 
 // TODO: make these commands platform-agnostic
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum BridgeCommand {
     /// Discord requests a link
     PortalLinkRequest {
@@ -176,8 +177,8 @@ impl BridgeActor {
         }
     }
 
+    #[tracing::instrument(name = "bridge.command", skip_all, fields(kind = <&'static str>::from(&cmd)))]
     async fn handle_command(&mut self, cmd: BridgeCommand) {
-        debug!("bridge got command {cmd:?}");
         match cmd {
             BridgeCommand::PortalLinkRequest {
                 discord_guild_id,

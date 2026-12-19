@@ -2,6 +2,7 @@ pub mod actor;
 pub mod config;
 pub mod database;
 pub mod platform;
+mod telemetry;
 pub mod types;
 pub mod util;
 

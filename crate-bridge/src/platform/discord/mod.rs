@@ -22,7 +22,7 @@ use twilight_model::id::Id;
 
 use crate::actor::bridge::BridgeCommand;
 use crate::bridge_old as bridge;
-use crate::bridge_old::{BridgeEvent, BridgeHandle, PortalEvent, PortalEventEnvelope, ThreadId};
+use crate::bridge_old::{BridgeEvent, BridgeHandle, PortalEvent, ThreadId};
 use crate::bridge_old::{
     MessageData, PlatformHandle, Portal, PortalHandle, PortalId, Realm, RealmEvent, RealmHandle,
     RealmId,
@@ -1108,20 +1108,13 @@ impl Discord {
             return;
         };
 
-        if handle
-            .events
-            .send(Arc::new(PortalEventEnvelope { event, thread }))
-            .is_err()
-        {
-            debug!(%portal_id, "no portal event receivers, dropping event");
-        }
+        handle.broadcast("discord", event, thread, false);
     }
 
     fn route_portal_event(&self, channel_id: ChannelId, event: PortalEvent) {
-        info!("forwarding event to portal for channel: {:?}", channel_id);
         match self.lookup_portal(channel_id) {
             Some((portal_id, thread)) => self.send_portal_event(portal_id, event, thread),
-            None => debug!(%channel_id, ?event, "dropping event without a portal"),
+            None => debug!(%channel_id, "dropping event without a portal"),
         }
     }
 

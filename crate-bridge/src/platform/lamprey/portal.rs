@@ -19,11 +19,11 @@ use common::{
 use sdk::http::{Http, MessageCreateOptions};
 use time::OffsetDateTime;
 use tokio::sync::broadcast;
-use tracing::{Instrument, debug, error, warn};
+use tracing::{debug, error, warn};
 
 use crate::bridge_old as bridge;
 use crate::{
-    bridge_old::{Portal, PortalEvent, PortalEventEnvelope, PortalHandle, ThreadId},
+    bridge_old::{Portal, PortalEvent, PortalHandle, ThreadId},
     platform::lamprey::client::{ImportUrl, LampreyClient},
     prelude::*,
     types::Platform,
@@ -78,38 +78,36 @@ impl LampreyPortal {
             self.channel_id,
         );
 
-        self.backfill(&ly)
-            .instrument(tracing::debug_span!(
-                "lamprey backfill",
-                portal_id = %self.portal_id,
-                channel_id = %self.channel_id,
-            ))
-            .await?;
+        self.backfill(&ly).await?;
 
         loop {
             let envelope = match events.recv().await {
                 Ok(e) => e,
                 Err(broadcast::error::RecvError::Lagged(n)) => {
+                    crate::telemetry::lag("lamprey", "portal", n);
                     warn!(portal_id=%self.portal_id, n, "portal event receiver lagged, skipping");
                     continue;
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
             };
 
-            debug!("lamprey portal recv event: {:?}", envelope.event);
-
-            if let Err(err) = self
-                .handle_event(&ly, &envelope.event, envelope.thread)
-                .await
-            {
-                error!("error while handling event {:?}: {err}", envelope.event);
-            }
+            envelope
+                .observe(
+                    "lamprey",
+                    self.portal_id,
+                    self.handle_event(&ly, &envelope.event, envelope.thread),
+                )
+                .await;
         }
 
         Ok(())
     }
 
     async fn backfill(&self, ly: &LampreyClient) -> Result<()> {
+        crate::telemetry::backfill("lamprey", self.portal_id, self.fetch_history(ly)).await
+    }
+
+    async fn fetch_history(&self, ly: &LampreyClient) -> Result<bool> {
         let _permit = self.handle.bridge.backfill_semaphore.acquire().await?;
         // TODO: backfill should be a task that doesn't block the portal
         // HOWEVER, the portal should bridge messages until backfilling is done
@@ -131,13 +129,13 @@ impl LampreyPortal {
                 Ok(m) => m,
                 Err(e) => {
                     warn!(%last_id, "failed to fetch_after messages: {e:?}");
-                    return Ok(());
+                    return Ok(false);
                 }
             };
 
             // break if messages is empty
             if messages.is_empty() {
-                return Ok(());
+                return Ok(true);
             }
 
             debug!(count=%messages.len(), "backfill messages");
@@ -154,20 +152,14 @@ impl LampreyPortal {
                     }),
                 });
 
-                let envelope = PortalEventEnvelope {
-                    event,
-                    thread: None,
-                };
-                if self.handle.events.send(Arc::new(envelope)).is_err() {
-                    error!(%message_id, "portal event queue is full, dropping message");
-                }
-
+                self.handle.broadcast("lamprey", event, None, true);
                 last_id = message_id;
             }
         }
     }
 
     /// persist the backfill cursor so reconnects don't replay old messages
+    #[tracing::instrument(name = "bridge.cursor", skip_all, fields(source = "discord", portal_id = %self.portal_id, sequence = %last_id))]
     async fn update_discord_cursor(&self, last_id: discord::MessageId) {
         {
             let mut cursor = self.discord_cursor.lock().unwrap();
@@ -177,13 +169,14 @@ impl LampreyPortal {
             *cursor = last_id;
         }
 
-        if let Err(err) = self
+        let result = self
             .handle
             .bridge
             .db
             .portal_update_discord_last_id(self.portal_id, last_id)
-            .await
-        {
+            .await;
+        crate::telemetry::cursor("discord", result.is_ok());
+        if let Err(err) = result {
             warn!(portal_id = %self.portal_id, "failed to update discord cursor: {err}");
         }
     }
@@ -447,22 +440,25 @@ impl LampreyPortal {
                     }
                 }
 
-                let sent_message = ly
-                    .http
-                    .for_puppet(puppet.id)?
-                    .message_create_with_options(MessageCreateOptions {
-                        channel_id,
-                        body: create,
-                        nonce: None,
-                        timestamp: Some(
-                            OffsetDateTime::from_unix_timestamp_nanos(
-                                dm.timestamp.as_micros() as i128 * 1000,
-                            )
-                            .unwrap()
-                            .into(),
-                        ),
-                    })
-                    .await?;
+                let sent_message = crate::telemetry::send_message("lamprey", dm.id, async {
+                    Ok(ly
+                        .http
+                        .for_puppet(puppet.id)?
+                        .message_create_with_options(MessageCreateOptions {
+                            channel_id,
+                            body: create,
+                            nonce: None,
+                            timestamp: Some(
+                                OffsetDateTime::from_unix_timestamp_nanos(
+                                    dm.timestamp.as_micros() as i128 * 1000,
+                                )
+                                .unwrap()
+                                .into(),
+                            ),
+                        })
+                        .await?)
+                })
+                .await?;
 
                 // FIXME: make sure i don't accidentally overwrite a row (race condition)
                 self.handle

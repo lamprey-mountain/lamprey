@@ -86,12 +86,15 @@ pub enum ThreadId {
 
 #[derive(Debug, Clone)]
 pub struct PortalEventEnvelope {
+    pub(crate) parent: opentelemetry::Context,
+    pub(crate) queued: std::time::Instant,
     pub event: PortalEvent,
     pub thread: Option<ThreadId>,
 }
 
 /// an event that's broadcast to a portal
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum PortalEvent {
     ChannelUpdate(ChannelData),
     ChannelDelete,

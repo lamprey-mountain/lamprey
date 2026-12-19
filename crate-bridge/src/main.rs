@@ -13,7 +13,8 @@ use lamprey_bridge::{
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePoolOptions};
 use std::{str::FromStr, sync::Arc};
 use tokio::task::JoinSet;
-use tracing::{error, info, warn};
+use tracing::{Instrument, error, info, warn};
+
 #[tokio::main]
 async fn main() -> Result<()> {
     let _ = dotenvy::dotenv();
@@ -58,11 +59,14 @@ async fn shutdown_signal() -> Result<()> {
 }
 
 async fn run(config: Config) -> Result<()> {
-    // connect to db
-    let options = SqliteConnectOptions::from_str(&config.database_url)?.create_if_missing(true);
-    let pool = SqlitePoolOptions::new().connect_with(options).await?;
-    sqlx::migrate!("./migrations").run(&pool).await?;
-    let db = SqliteDatabase::new(pool);
+    let db = async {
+        let options = SqliteConnectOptions::from_str(&config.database_url)?.create_if_missing(true);
+        let pool = SqlitePoolOptions::new().connect_with(options).await?;
+        sqlx::migrate!("./migrations").run(&pool).await?;
+        Ok::<_, anyhow::Error>(SqliteDatabase::new(pool))
+    }
+    .instrument(tracing::info_span!("bridge.database.init"))
+    .await?;
 
     // create bridge actor
     let db = Arc::new(db);
@@ -115,6 +119,13 @@ async fn run(config: Config) -> Result<()> {
             .expect("TODO: better error handling");
         info!(%portal_id, "initialized portal actor");
     }
+
+    opentelemetry::global::meter("lamprey-bridge")
+        .u64_counter("bridge.starts")
+        .with_description("Completed bridge initializations")
+        .build()
+        .add(1, &[]);
+    info!(platforms = tasks.len(), "bridge initialized");
 
     // supervise everything
     let mut taskset = JoinSet::new();

@@ -12,8 +12,8 @@ use tracing::{debug, error, info, trace, warn};
 
 use crate::actor::bridge::BridgeCommand;
 use crate::bridge_old::{
-    BridgeEvent, BridgeHandle, Platform, PlatformHandle, Portal, PortalEvent, PortalEventEnvelope,
-    PortalHandle, PortalId, Realm, RealmEvent, RealmHandle, RealmId, ThreadId,
+    BridgeEvent, BridgeHandle, Platform, PlatformHandle, Portal, PortalEvent, PortalHandle,
+    PortalId, Realm, RealmEvent, RealmHandle, RealmId, ThreadId,
 };
 use crate::config::LampreyConfig;
 use crate::platform::lamprey::portal::LampreyPortal;
@@ -221,7 +221,6 @@ impl Lamprey {
     }
 
     async fn handle_syncer_event(&mut self, event: &SyncerEvent) -> Result<()> {
-        debug!("handle_syncer_event {event:?}");
         match event {
             SyncerEvent::Message(_) => {}
             SyncerEvent::Sync(sync) => match &**sync {
@@ -722,19 +721,13 @@ impl Lamprey {
             return;
         };
 
-        if handle
-            .events
-            .send(Arc::new(PortalEventEnvelope { event, thread }))
-            .is_err()
-        {
-            debug!(%portal_id, "no portal event receivers, dropping event");
-        }
+        handle.broadcast("lamprey", event, thread, false);
     }
 
     fn route_portal_event(&self, channel_id: &ChannelId, event: PortalEvent) {
         match self.lookup_portal(channel_id) {
             Some((portal_id, thread)) => self.send_portal_event(portal_id, event, thread),
-            None => debug!(%channel_id, ?event, "dropping event without a portal"),
+            None => debug!(%channel_id, "dropping event without a portal"),
         }
     }
 

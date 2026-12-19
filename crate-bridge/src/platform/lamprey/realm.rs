@@ -41,6 +41,7 @@ impl LampreyRealm {
             let event = match events.recv().await {
                 Ok(e) => e,
                 Err(broadcast::error::RecvError::Lagged(n)) => {
+                    crate::telemetry::lag("lamprey", "realm", n);
                     warn!(realm_id=%self.realm_id, n, "realm event receiver lagged, skipping");
                     continue;
                 }

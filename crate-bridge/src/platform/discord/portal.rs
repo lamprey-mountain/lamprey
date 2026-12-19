@@ -1,9 +1,8 @@
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 
-use opentelemetry::trace::FutureExt;
 use tokio::sync::broadcast;
-use tracing::{Instrument, debug, error, warn};
+use tracing::{debug, error, warn};
 use twilight_http::Client as HttpClient;
 use twilight_model::channel::message::AllowedMentions;
 use twilight_model::channel::message::embed::{Embed, EmbedImage};
@@ -11,9 +10,7 @@ use twilight_model::channel::{Channel, ChannelType, Message};
 use twilight_model::http::attachment::Attachment as HttpAttachment;
 use twilight_model::id::Id;
 
-use crate::bridge_old::{
-    MessageData, Portal, PortalEvent, PortalEventEnvelope, PortalHandle, PortalId, ThreadId,
-};
+use crate::bridge_old::{MessageData, Portal, PortalEvent, PortalHandle, PortalId, ThreadId};
 use crate::platform::discord::{ChannelId, WebhookId};
 use crate::prelude::*;
 use crate::types::Platform;
@@ -60,37 +57,36 @@ impl DiscordPortal {
     async fn run(self) -> Result<()> {
         let mut events = self.handle.events.subscribe();
 
-        let discord_cfg = self.portal.discord.as_ref().unwrap();
-        self.backfill()
-            .instrument(tracing::debug_span!(
-                "discord backfill",
-                portal_id = %self.portal_id,
-                channel_id = %discord_cfg.channel_id,
-            ))
-            .await?;
+        self.backfill().await?;
 
         loop {
             let envelope = match events.recv().await {
                 Ok(e) => e,
                 Err(broadcast::error::RecvError::Lagged(n)) => {
+                    crate::telemetry::lag("discord", "portal", n);
                     warn!(portal_id=%self.portal_id, n, "portal event receiver lagged, skipping");
                     continue;
                 }
                 Err(broadcast::error::RecvError::Closed) => break,
             };
 
-            if let Err(err) = self
-                .handle_event(&envelope.event, envelope.thread)
-                .await
-            {
-                error!("error while handling event {:?}: {err}", envelope.event);
-            }
+            envelope
+                .observe(
+                    "discord",
+                    self.portal_id,
+                    self.handle_event(&envelope.event, envelope.thread),
+                )
+                .await;
         }
 
         Ok(())
     }
 
     async fn backfill(&self) -> Result<()> {
+        crate::telemetry::backfill("discord", self.portal_id, self.fetch_history()).await
+    }
+
+    async fn fetch_history(&self) -> Result<bool> {
         let _permit = self.handle.bridge.backfill_semaphore.acquire().await?;
         // TODO: non-blocking backfill (see LampreyPortal comment)
         let discord_cfg = self.portal.discord.as_ref().unwrap();
@@ -119,12 +115,12 @@ impl DiscordPortal {
                     Ok(m) => m,
                     Err(e) => {
                         warn!(%last_id, "failed to fetch messages: {e:?}");
-                        return Ok(());
+                        return Ok(false);
                     }
                 },
                 Err(e) => {
                     warn!(%last_id, "failed to fetch messages: {e:?}");
-                    return Ok(());
+                    return Ok(false);
                 }
             };
 
@@ -132,7 +128,7 @@ impl DiscordPortal {
 
             // break if messages is empty
             if messages.is_empty() {
-                return Ok(());
+                return Ok(true);
             }
 
             let mut messages = messages;
@@ -145,20 +141,14 @@ impl DiscordPortal {
                     message: Box::new(message),
                 });
 
-                let envelope = PortalEventEnvelope {
-                    event,
-                    thread: None,
-                };
-                if self.handle.events.send(Arc::new(envelope)).is_err() {
-                    error!(%message_id, "portal event queue is full, dropping message");
-                }
-
+                self.handle.broadcast("discord", event, None, true);
                 last_id = message_id;
             }
         }
     }
 
     /// persist the backfill cursor so reconnects don't replay old messages
+    #[tracing::instrument(name = "bridge.cursor", skip_all, fields(source = "lamprey", portal_id = %self.portal_id, sequence = %last_id))]
     async fn update_lamprey_cursor(&self, last_id: lamprey::MessageId) {
         {
             let mut cursor = self.lamprey_cursor.lock().unwrap();
@@ -168,13 +158,14 @@ impl DiscordPortal {
             *cursor = last_id;
         }
 
-        if let Err(err) = self
+        let result = self
             .handle
             .bridge
             .db
             .portal_update_lamprey_last_id(self.portal_id, last_id)
-            .await
-        {
+            .await;
+        crate::telemetry::cursor("lamprey", result.is_ok());
+        if let Err(err) = result {
             warn!(portal_id = %self.portal_id, "failed to update lamprey cursor: {err}");
         }
     }
@@ -229,11 +220,7 @@ impl DiscordPortal {
         (is_thread && channel.parent_id == Some(parent_id)).then_some(channel)
     }
 
-    async fn handle_event(
-        &self,
-        event: &PortalEvent,
-        thread: Option<ThreadId>,
-    ) -> Result<()> {
+    async fn handle_event(&self, event: &PortalEvent, thread: Option<ThreadId>) -> Result<()> {
         match event {
             PortalEvent::Backfill => {
                 self.backfill().await?;
@@ -418,7 +405,10 @@ impl DiscordPortal {
 
                 // TODO: handle components (builder.components(components))
 
-                let sent_message = builder.wait().await?.model().await?;
+                let sent_message = crate::telemetry::send_message("discord", msg.id, async {
+                    Ok(builder.wait().await?.model().await?)
+                })
+                .await?;
 
                 if let MessageData::Lamprey { message, .. } = data {
                     let mut attachments = vec![];
