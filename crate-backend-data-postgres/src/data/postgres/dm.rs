@@ -129,6 +129,26 @@ impl DataDm for Postgres {
         Ok(row.map(|r| r.channel_id.into()))
     }
 
+    async fn dm_list_visible_ids(&mut self, user_id: UserId) -> Result<Vec<ChannelId>> {
+        let mut conn = self.acquire().await?;
+        // Both DMs and GDMs use joined thread members as recipients. A
+        // dm_visible row controls hiding, but doesn't grant access by itself.
+        let ids = query_scalar!(
+            r#"
+            SELECT dv.channel_id
+            FROM dm_visible dv
+            JOIN thread_member tm USING (channel_id, user_id)
+            JOIN channel c ON c.id = dv.channel_id
+            WHERE dv.user_id = $1 AND tm.membership = 'Join'
+              AND c.type IN ('Dm', 'Gdm') AND c.deleted_at IS NULL
+            "#,
+            *user_id,
+        )
+        .fetch_all(conn.ext())
+        .await?;
+        Ok(ids.into_iter().map(ChannelId::from).collect())
+    }
+
     async fn dm_list(
         &mut self,
         user_id: UserId,

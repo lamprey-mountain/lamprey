@@ -26,7 +26,7 @@ use crate::services::search::index::searcher::{
     TantivySearchUsers,
 };
 use kerosene_search::visibility::{
-    SearchAuditLogVisibility, SearchChannelsVisibility, SearchMediaVisibility,
+    ChannelVisibility, SearchAuditLogVisibility, SearchChannelsVisibility, SearchMediaVisibility,
     SearchMessagesVisibility, SearchRoomMemberVisibility, SearchRoomsVisibility,
 };
 
@@ -39,7 +39,17 @@ impl ServiceSearch {
         req: MessageSearchRequest,
     ) -> Result<MessageSearch> {
         let srv = self.state.services();
-        let vis = srv.channels.list_user_room_channels(auth_user_id).await?;
+        let mut vis = srv.channels.list_user_room_channels(auth_user_id).await?;
+        let dm_ids = self
+            .state
+            .begin_read()
+            .await?
+            .dm_list_visible_ids(auth_user_id)
+            .await?;
+        vis.extend(dm_ids.into_iter().map(|id| ChannelVisibility {
+            id,
+            can_view_private_threads: false,
+        }));
         trace!(count = vis.len(), "visible channels");
         let visibility = SearchMessagesVisibility::Filtered(vis);
         self.search_messages_inner(auth_user_id, visibility, req)

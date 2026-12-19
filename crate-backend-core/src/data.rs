@@ -903,6 +903,8 @@ pub trait DataDm {
     /// show a dm/gdm for all members. returns the user ids that were newly unhidden.
     async fn dm_unhide(&mut self, channel_id: ChannelId) -> Result<Vec<UserId>>;
     async fn dm_get(&mut self, user_a_id: UserId, user_b_id: UserId) -> Result<Option<ChannelId>>;
+    /// IDs of non-hidden DMs and GDMs the user is still a recipient of.
+    async fn dm_list_visible_ids(&mut self, user_id: UserId) -> Result<Vec<ChannelId>>;
     async fn dm_list(
         &mut self,
         user_id: UserId,

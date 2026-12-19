@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT dv.channel_id\n            FROM dm_visible dv\n            JOIN thread_member tm USING (channel_id, user_id)\n            JOIN channel c ON c.id = dv.channel_id\n            WHERE dv.user_id = $1 AND tm.membership = 'Join'\n              AND c.type IN ('Dm', 'Gdm') AND c.deleted_at IS NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "channel_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "dm_visible",
+            "name": "channel_id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "2b38adbdd6ac4369f518f6e485e06e0d2fda0d8c3391f8d2faa9bef94ca476d7"
+}
