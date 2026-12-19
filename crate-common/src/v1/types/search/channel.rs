@@ -11,7 +11,7 @@ pub struct ChannelSearchRequest {
     pub inner: SearchRequest,
 
     /// field to sort by
-    #[serde(default, flatten)]
+    #[serde(flatten, deserialize_with = "deserialize_sort_field")]
     pub sort_field: ChannelSearchOrderField,
 
     /// whether to include nsfw channels
@@ -68,3 +68,19 @@ pub struct ChannelSearch {
 }
 
 export_models!(ChannelSearchRequest, ChannelSearchOrderField, ChannelSearch);
+
+// Serde always supplies a map for a flattened field, so `default` on the
+// enum never runs. Only default an absent tag, not a malformed sort.
+#[cfg(feature = "serde")]
+fn deserialize_sort_field<'de, D>(deserializer: D) -> Result<ChannelSearchOrderField, D::Error>
+where
+    D: serde::Deserializer<'de>,
+{
+    use serde::Deserialize;
+
+    let value = serde_json::Value::deserialize(deserializer)?;
+    if value.get("field").is_none() {
+        return Ok(ChannelSearchOrderField::default());
+    }
+    ChannelSearchOrderField::deserialize(value).map_err(serde::de::Error::custom)
+}
