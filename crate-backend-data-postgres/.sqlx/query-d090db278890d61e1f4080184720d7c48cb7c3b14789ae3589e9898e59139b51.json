@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "select count(*) from message m\njoin message_version mv on m.latest_version_id = mv.version_id\nwhere m.channel_id = $1 and m.deleted_at is null\n  AND m.removed_at IS NULL AND NOT m.ephemeral\n  AND mv.type IN ('MessagePinned', 'MemberAdd', 'MemberRemove', 'ChannelRename', 'ChannelIcon', 'ChannelMoved', 'ChannelPingback', 'ThreadCreated', 'ChannelTagged', 'DocumentTag', 'DocumentMerged')\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d090db278890d61e1f4080184720d7c48cb7c3b14789ae3589e9898e59139b51"
+}

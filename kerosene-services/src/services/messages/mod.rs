@@ -747,13 +747,12 @@ impl ServiceMessages {
         user_id: UserId,
         pagination: PaginationQuery<MessageId>,
     ) -> Result<PaginationResponse<Message>> {
-        let res = self
-            .globals
+        // Activity only contains system events. None can start a thread or
+        // contain markdown, so don't probe for a child thread per event.
+        self.globals
             .begin_read()
             .await?
             .message_list_activity(channel_id, user_id, pagination)
-            .await?;
-        self.process_message_list(channel_id, Some(user_id), res)
             .await
     }
 

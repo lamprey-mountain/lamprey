@@ -691,13 +691,35 @@ pub async fn activity(
         .await
         .cast_internal()?;
 
+    let mut ids = Vec::new();
+    for message in &messages.items {
+        ids.push(message.author_id);
+        if let MessageType::MemberAdd(member) | MessageType::MemberRemove(member) =
+            &message.latest_version.message_type
+        {
+            ids.push(member.target_user_id);
+        }
+    }
+    ids.sort_unstable();
+    ids.dedup();
+    let users = srv.users.get_many(&ids).await.cast_internal()?;
+    let room_members = if let Some(room_id) = messages.items.first().and_then(|m| m.room_id) {
+        req.globals()
+            .begin_read()
+            .await
+            .cast_internal()?
+            .room_member_get_many(room_id, &ids)
+            .await
+            .cast_internal()?
+    } else {
+        vec![]
+    };
+
     Ok(routes::thread_activity::Response {
         body: MessageList {
             messages: messages.items,
-
-            // TODO: impl
-            users: vec![],
-            room_members: vec![],
+            users,
+            room_members,
             thread_members: vec![],
         },
     })

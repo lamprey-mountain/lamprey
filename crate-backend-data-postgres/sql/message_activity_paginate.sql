@@ -32,6 +32,7 @@ JOIN message_version AS mv ON m.latest_version_id = mv.version_id
 LEFT JOIN att_json ON att_json.version_id = mv.version_id
 JOIN channel AS c ON m.channel_id = c.id
 WHERE m.channel_id = $1 AND m.deleted_at IS NULL
-  AND mv.type IN ('MessagePinned', 'MemberAdd', 'MemberRemove', 'ChannelRename', 'ChannelIcon', 'ChannelMoved', 'ChannelPingback', 'ThreadCreated')
+  AND m.removed_at IS NULL AND NOT m.ephemeral
+  AND mv.type IN ('MessagePinned', 'MemberAdd', 'MemberRemove', 'ChannelRename', 'ChannelIcon', 'ChannelMoved', 'ChannelPingback', 'ThreadCreated', 'ChannelTagged', 'DocumentTag', 'DocumentMerged')
   AND m.id > $2 AND m.id < $3
 ORDER BY (CASE WHEN $4 = 'f' THEN m.id END), m.id DESC LIMIT $5
