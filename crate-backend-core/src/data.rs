@@ -761,7 +761,6 @@ pub trait DataReaction {
     // TODO: make this return type less terrible
     async fn reaction_fetch_all(
         &mut self,
-        channel_id: ChannelId,
         user_id: UserId,
         messages: &[MessageId],
     ) -> Result<Vec<(MessageId, Vec<(ReactionKeyParam, u64, bool)>)>>;

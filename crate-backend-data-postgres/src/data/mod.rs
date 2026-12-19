@@ -389,12 +389,11 @@ pub trait DataMessage {
     ) -> Result<Vec<Message>>;
     async fn message_fetch_mention_ids(
         &mut self,
-        channel_id: ChannelId,
         version_ids: &[MessageVerId],
-    ) -> Result<Vec<MentionsIds>>;
+    ) -> Result<HashMap<MessageVerId, MentionsIds>>;
     async fn message_fetch_components(
         &mut self,
-        channel_id: ChannelId,
+        channel_ids: &[ChannelId],
         version_ids: &[MessageVerId],
     ) -> Result<HashMap<MessageVerId, Components<components::Thin>>>;
     async fn message_id_get_by_version(

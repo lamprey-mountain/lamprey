@@ -237,7 +237,6 @@ impl DataReaction for Postgres {
     // TODO: refactor to make this code less horrible
     async fn reaction_fetch_all(
         &mut self,
-        _channel_id: ChannelId,
         user_id: UserId,
         messages: &[MessageId],
     ) -> Result<Vec<(MessageId, Vec<(ReactionKeyParam, u64, bool)>)>> {

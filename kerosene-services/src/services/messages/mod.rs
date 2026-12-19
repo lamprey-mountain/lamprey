@@ -260,42 +260,40 @@ impl ServiceMessages {
         Ok(markdown::strip_emoji(content, &allowed_emoji))
     }
 
-    async fn fetch_mentions_data(
-        &self,
-        channel_id: ChannelId,
-        user_id: Option<UserId>,
-        messages: &[Message],
-    ) -> Result<Vec<Mentions>> {
-        if messages.is_empty() {
-            return Ok(vec![]);
-        }
-
-        let mut data = self.globals.begin_read().await?;
-        let channel = self
-            .globals
-            .services()
-            .channels
-            .get(channel_id, user_id)
-            .await?;
-        let room_id = channel.room_id;
-
-        let version_ids: Vec<MessageVerId> = messages
+    async fn fetch_mentions_data(&self, messages: &[Message]) -> Result<Vec<Mentions>> {
+        let version_ids: Vec<_> = messages
             .iter()
             .map(|m| m.latest_version.version_id)
             .collect();
-        let mentions_ids: Vec<MentionsIds> = data
-            .message_fetch_mention_ids(channel_id, &version_ids)
+        let ids = self
+            .globals
+            .begin_read()
+            .await?
+            .message_fetch_mention_ids(&version_ids)
             .await?;
-
-        let mut mentions_list = Vec::with_capacity(messages.len());
-        for mentions_ids in mentions_ids {
-            let full_mentions = self
-                .fetch_full_mentions_from_ids(mentions_ids, room_id)
-                .await?;
-            mentions_list.push(full_mentions);
+        let mut mentions = Vec::with_capacity(messages.len());
+        // ANY($1) does not preserve input order. Resolve each version in its
+        // own room, including mixed-room search results.
+        for message in messages {
+            match ids.get(&message.latest_version.version_id) {
+                Some(m)
+                    if !m.users.is_empty()
+                        || !m.roles.is_empty()
+                        || !m.channels.is_empty()
+                        || !m.emojis.is_empty() =>
+                {
+                    mentions.push(
+                        self.fetch_full_mentions_from_ids(m.clone(), message.room_id)
+                            .await?,
+                    );
+                }
+                m => mentions.push(Mentions {
+                    everyone: m.is_some_and(|m| m.everyone),
+                    ..Default::default()
+                }),
+            }
         }
-
-        Ok(mentions_list)
+        Ok(mentions)
     }
 
     async fn fetch_threads_data(
@@ -336,24 +334,36 @@ impl ServiceMessages {
 
     async fn fetch_reactions_data(
         &self,
-        channel_id: ChannelId,
         user_id: Option<UserId>,
         messages: &[Message],
     ) -> Result<HashMap<MessageId, ReactionCounts>> {
         let mut data = self.globals.begin_read().await?;
         let message_ids: Vec<MessageId> = messages.iter().map(|m| m.id).collect();
         let reactions = data
-            .reaction_fetch_all(
-                channel_id,
-                user_id.unwrap_or(Uuid::nil().into()),
-                &message_ids,
-            )
+            .reaction_fetch_all(user_id.unwrap_or(Uuid::nil().into()), &message_ids)
             .await?;
-        let reactions_raw: HashMap<MessageId, Vec<(ReactionKeyParam, u64, bool)>> =
-            reactions.into_iter().collect();
+        let mut custom: Vec<_> = reactions
+            .iter()
+            .flat_map(|(_, counts)| counts)
+            .filter_map(|(key, _, _)| match key {
+                ReactionKeyParam::Custom(id) => Some(*id),
+                _ => None,
+            })
+            .collect();
+        custom.sort_unstable();
+        custom.dedup();
+        let emojis: HashMap<_, _> = self
+            .globals
+            .services()
+            .emoji
+            .get_many(&custom)
+            .await?
+            .into_iter()
+            .map(|e| (e.id, e))
+            .collect();
 
         let mut reactions_map = HashMap::new();
-        for (message_id, rs) in reactions_raw {
+        for (message_id, rs) in reactions {
             let mut counts = Vec::new();
             for r in &rs {
                 counts.push(ReactionCount {
@@ -362,8 +372,8 @@ impl ServiceMessages {
                             content: t.to_owned(),
                         },
                         ReactionKeyParam::Custom(c) => {
-                            let emoji = data.emoji_get(*c).await?;
-                            ReactionKey::Custom(emoji)
+                            let Some(emoji) = emojis.get(c) else { continue };
+                            ReactionKey::Custom(emoji.clone())
                         }
                     },
                     count: r.1,
@@ -378,8 +388,6 @@ impl ServiceMessages {
 
     async fn fetch_components_data(
         &self,
-        channel_id: ChannelId,
-        _user_id: Option<UserId>,
         messages: &[Message],
     ) -> Result<HashMap<MessageId, Components<components::Canonical>>> {
         let mut data = self.globals.begin_read().await?;
@@ -388,8 +396,9 @@ impl ServiceMessages {
             .map(|m| m.latest_version.version_id)
             .collect();
 
+        let channels: Vec<_> = messages.iter().map(|m| m.channel_id).collect();
         let components_raw = data
-            .message_fetch_components(channel_id, &version_ids)
+            .message_fetch_components(&channels, &version_ids)
             .await?;
 
         let version_to_id: HashMap<_, _> = messages
@@ -431,21 +440,35 @@ impl ServiceMessages {
 
     pub async fn populate_all(
         &self,
-        channel_id: ChannelId,
+        _channel_id: ChannelId,
         user_id: Option<UserId>,
         messages: &mut [Message],
+    ) -> Result<()> {
+        self.populate_messages(user_id, messages, true).await
+    }
+
+    async fn populate_messages(
+        &self,
+        user_id: Option<UserId>,
+        messages: &mut [Message],
+        with_threads: bool,
     ) -> Result<()> {
         if messages.is_empty() {
             return Ok(());
         }
-
-        let mentions_fut = self.fetch_mentions_data(channel_id, user_id, messages);
-        let threads_fut = self.fetch_threads_data(user_id, messages);
-        let reactions_fut = self.fetch_reactions_data(channel_id, user_id, messages);
-        let components_fut = self.fetch_components_data(channel_id, user_id, messages);
-
-        let (mentions_data, threads_data, reactions_data, components_data) =
-            tokio::try_join!(mentions_fut, threads_fut, reactions_fut, components_fut)?;
+        let threads = async {
+            if with_threads {
+                self.fetch_threads_data(user_id, messages).await
+            } else {
+                Ok(HashMap::new())
+            }
+        };
+        let (mentions_data, threads_data, reactions_data, components_data) = tokio::try_join!(
+            self.fetch_mentions_data(messages),
+            threads,
+            self.fetch_reactions_data(user_id, messages),
+            self.fetch_components_data(messages),
+        )?;
 
         for (i, message) in messages.iter_mut().enumerate() {
             if let Some(m) = mentions_data.get(i) {

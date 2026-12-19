@@ -1291,56 +1291,33 @@ impl DataMessage for Postgres {
 
     async fn message_fetch_mention_ids(
         &mut self,
-        _channel_id: ChannelId,
         version_ids: &[MessageVerId],
-    ) -> Result<Vec<MentionsIds>> {
+    ) -> Result<HashMap<MessageVerId, MentionsIds>> {
         let mut conn = self.acquire().await?;
-        let version_uuids: Vec<Uuid> = version_ids.iter().map(|id| **id).collect();
-
-        let rows = query!(
-            r#"
-            SELECT mentions
-            FROM message_version
-            WHERE version_id = ANY($1)
-            "#,
-            &version_uuids[..]
-        )
-        .fetch_all(conn.ext())
-        .await?;
-
-        let mut result = Vec::with_capacity(rows.len());
+        let ids: Vec<Uuid> = version_ids.iter().map(|id| **id).collect();
+        let rows = sqlx::query_file!("sql/message_mention_ids.sql", &ids)
+            .fetch_all(conn.ext())
+            .await?;
+        let mut result = HashMap::new();
         for row in rows {
-            if let Some(mentions_json) = row.mentions {
-                let mentions: MentionsIds = serde_json::from_value(mentions_json)?;
-                result.push(mentions);
-            } else {
-                result.push(MentionsIds::default());
+            if let Some(value) = row.mentions {
+                result.insert(row.version_id.into(), serde_json::from_value(value)?);
             }
         }
-
         Ok(result)
     }
 
     async fn message_fetch_components(
         &mut self,
-        channel_id: ChannelId,
+        channel_ids: &[ChannelId],
         version_ids: &[MessageVerId],
     ) -> Result<HashMap<MessageVerId, Components<components::Thin>>> {
         let mut conn = self.acquire().await?;
-        let version_uuids: Vec<Uuid> = version_ids.iter().map(|id| **id).collect();
-
-        let rows = query!(
-            r#"
-            SELECT components, mv.version_id
-            FROM message_version AS mv
-            JOIN message AS m ON mv.message_id = m.id
-            WHERE mv.version_id = ANY($1) AND m.channel_id = $2
-            "#,
-            &version_uuids[..],
-            *channel_id
-        )
-        .fetch_all(conn.ext())
-        .await?;
+        let versions: Vec<Uuid> = version_ids.iter().map(|id| **id).collect();
+        let channels: Vec<Uuid> = channel_ids.iter().map(|id| **id).collect();
+        let rows = sqlx::query_file!("sql/message_components.sql", &versions, &channels)
+            .fetch_all(conn.ext())
+            .await?;
 
         let result: HashMap<MessageVerId, _> = rows
             .into_iter()
