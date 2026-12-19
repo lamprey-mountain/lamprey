@@ -447,6 +447,27 @@ impl ServiceMessages {
         self.populate_messages(user_id, messages, true).await
     }
 
+    pub(super) async fn thread_posts(
+        &self,
+        user_id: UserId,
+        posts: &[(ChannelId, MessageId)],
+    ) -> Result<Vec<Message>> {
+        if posts.is_empty() {
+            return Ok(vec![]);
+        }
+        let mut messages = self
+            .globals
+            .begin_read()
+            .await?
+            .thread_messages(posts)
+            .await?;
+        // The channel is already in the response. In particular, never look
+        // up a child channel for each starter (its id is the thread id).
+        self.populate_messages(Some(user_id), &mut messages, false)
+            .await?;
+        Ok(messages)
+    }
+
     async fn populate_messages(
         &self,
         user_id: Option<UserId>,

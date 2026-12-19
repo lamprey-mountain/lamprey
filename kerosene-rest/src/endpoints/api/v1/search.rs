@@ -42,7 +42,7 @@ pub async fn channels(
     let channels = req
         .services()
         .search
-        .search_channels(user.id, body.search.clone())
+        .search_channels(user.id, body.search.clone(), body.include)
         .await
         .cast_internal()?;
 

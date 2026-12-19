@@ -7824,7 +7824,7 @@ export interface components {
             /** Format: int32 */
             position?: number | null;
         };
-        ChannelSearch: {
+        ChannelSearch: components["schemas"]["ThreadEnrichment"] & {
             /** @description the channels */
             channels: components["schemas"]["Channel"][];
             /** @description current page cursor */
@@ -13768,27 +13768,37 @@ export interface components {
          * @enum {string}
          */
         Thin: never;
-        /** @description additional channel metadata for a thread */
+        /** @description Normalized previews shared by channel thread lists and channel search. */
+        ThreadEnrichment: {
+            messages: components["schemas"]["Message"][];
+            room_members: components["schemas"]["RoomMember"][];
+            thread_info: { [key: string]: components["schemas"]["ThreadInfo"] };
+            users: components["schemas"]["User"][];
+        };
+        ThreadInclude: {
+            include_posts?: boolean | null;
+            include_users?: boolean | null;
+        };
+        /** @description Additional channel metadata for a thread. */
         ThreadInfo: {
-            first_message?: components["schemas"]["Message"] | null;
-            last_message?: components["schemas"]["Message"] | null;
-            /** @description a list of thread members */
+            /** @description ID of the first message. Absent if the Forum2 starter was removed, even when replies remain. */
+            first_message_id?: components["schemas"]["Id"] | null;
+            /** @description ID of the last visible message, ignoring system events. */
+            last_message_id?: components["schemas"]["Id"] | null;
+            /** @description Number of visible messages, including the starter but not system events. */
+            message_count: number;
+            /**
+             * @description A preview of current thread members.
+             *
+             *     Members with more messages come first. Ties favor the most recent message.
+             */
             preview_members?: components["schemas"]["ThreadMemberMinimal"][];
         };
-        /**
-         * @description Thread list
-         *
-         *     Response for listing threads
-         */
-        ThreadList: {
+        ThreadList: components["schemas"]["ThreadEnrichment"] & {
             cursor?: string | null;
-            /** @description room members for each thread member in preview_members */
-            room_members: components["schemas"]["RoomMember"][];
+            pinned_threads?: components["schemas"]["Channel"][];
             threads: components["schemas"]["Channel"][];
-            /** Format: int64 */
             total: number;
-            /** @description users for each thread member in preview_members */
-            users: components["schemas"]["User"][];
         };
         ThreadMember: {
             /** @description When this member joined the thread */
@@ -19849,7 +19859,7 @@ export interface operations {
     };
     thread_list: {
         parameters: {
-            query?: {
+            query?: components["schemas"]["ThreadInclude"] & {
                 from?: string;
                 to?: string;
                 dir?: "b" | "f";
@@ -19869,16 +19879,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        /** @description room members for each thread member in preview_members */
-                        room_members: components["schemas"]["RoomMember"][];
-                        threads: components["schemas"]["Channel"][];
-                        /** Format: int64 */
-                        total: number;
-                        /** @description users for each thread member in preview_members */
-                        users: components["schemas"]["User"][];
-                    };
+                    "application/json": components["schemas"]["ThreadList"];
                 };
             };
         };
@@ -20126,7 +20127,7 @@ export interface operations {
     };
     thread_list_archived: {
         parameters: {
-            query?: {
+            query?: components["schemas"]["ThreadInclude"] & {
                 from?: string;
                 to?: string;
                 dir?: "b" | "f";
@@ -20146,23 +20147,14 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        /** @description room members for each thread member in preview_members */
-                        room_members: components["schemas"]["RoomMember"][];
-                        threads: components["schemas"]["Channel"][];
-                        /** Format: int64 */
-                        total: number;
-                        /** @description users for each thread member in preview_members */
-                        users: components["schemas"]["User"][];
-                    };
+                    "application/json": components["schemas"]["ThreadList"];
                 };
             };
         };
     };
     thread_list_removed: {
         parameters: {
-            query?: {
+            query?: components["schemas"]["ThreadInclude"] & {
                 from?: string;
                 to?: string;
                 dir?: "b" | "f";
@@ -20182,16 +20174,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        /** @description room members for each thread member in preview_members */
-                        room_members: components["schemas"]["RoomMember"][];
-                        threads: components["schemas"]["Channel"][];
-                        /** Format: int64 */
-                        total: number;
-                        /** @description users for each thread member in preview_members */
-                        users: components["schemas"]["User"][];
-                    };
+                    "application/json": components["schemas"]["ThreadList"];
                 };
             };
         };
@@ -27973,7 +27956,7 @@ export interface operations {
     };
     thread_list_room: {
         parameters: {
-            query?: never;
+            query?: components["schemas"]["ThreadInclude"];
             header?: never;
             path: {
                 room_id: string;
@@ -27988,16 +27971,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        cursor?: string | null;
-                        /** @description room members for each thread member in preview_members */
-                        room_members: components["schemas"]["RoomMember"][];
-                        threads: components["schemas"]["Channel"][];
-                        /** Format: int64 */
-                        total: number;
-                        /** @description users for each thread member in preview_members */
-                        users: components["schemas"]["User"][];
-                    };
+                    "application/json": components["schemas"]["ThreadList"];
                 };
             };
         };
@@ -28140,7 +28114,7 @@ export interface operations {
     };
     search_channels: {
         parameters: {
-            query?: never;
+            query?: components["schemas"]["ThreadInclude"];
             header?: never;
             path?: never;
             cookie?: never;
@@ -28160,21 +28134,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        /** @description the channels */
-                        channels: components["schemas"]["Channel"][];
-                        /** @description current page cursor */
-                        cursor?: string | null;
-                        /** @description whether there are more threads */
-                        has_more: boolean;
-                        /** @description the ids of the matched channels */
-                        results: components["schemas"]["Id"][];
-                        /**
-                         * Format: int64
-                         * @description approximate count of total results that match this query
-                         */
-                        total: number;
-                    };
+                    "application/json": components["schemas"]["ChannelSearch"];
                 };
             };
         };

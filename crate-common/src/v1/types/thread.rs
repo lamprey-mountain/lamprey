@@ -1,12 +1,12 @@
+use std::collections::HashMap;
+
 use lamprey_macros::record;
 
 use crate::{
     util::registry::export_models,
-    v1::types::{Channel, MessageId, RoomMember, ThreadMemberMinimal, User},
+    v1::types::{Channel, ChannelId, Message, MessageId, RoomMember, ThreadMemberMinimal, User},
 };
 
-/// Thread list
-///
 /// Response for listing threads
 #[record]
 pub struct ThreadList {
@@ -14,10 +14,35 @@ pub struct ThreadList {
     pub total: u64,
     pub cursor: Option<String>,
 
-    /// room members for each thread member in preview_members
-    pub room_members: Vec<RoomMember>,
+    /// Visible pins outside the first page. Not part of its cursor or total.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pinned_threads: Vec<Channel>,
 
-    /// users for each thread member in preview_members
+    #[serde(flatten)]
+    pub enrichment: ThreadEnrichment,
+}
+
+/// Optional expansion of thread lists and channel search results.
+#[record]
+#[derive(Default, Copy)]
+#[cfg_attr(feature = "utoipa", derive(::utoipa::IntoParams))]
+pub struct ThreadInclude {
+    /// Return user and room profiles for participants and message authors.
+    pub include_users: Option<bool>,
+    /// Return the first and last messages with the viewer's reactions.
+    pub include_posts: Option<bool>,
+}
+
+/// Normalized previews shared by channel thread lists and channel search.
+#[record]
+#[derive(Default)]
+pub struct ThreadEnrichment {
+    /// Per-thread metadata, indexed by channel id.
+    pub thread_info: HashMap<ChannelId, ThreadInfo>,
+    /// First and last messages, included once each, without nested threads.
+    pub messages: Vec<Message>,
+    /// Member profiles for preview participants and message authors.
+    pub room_members: Vec<RoomMember>,
     pub users: Vec<User>,
 }
 
@@ -43,4 +68,4 @@ pub struct ThreadInfo {
     pub preview_members: Vec<ThreadMemberMinimal>,
 }
 
-export_models!(ThreadList, ThreadInfo);
+export_models!(ThreadList, ThreadInfo, ThreadEnrichment, ThreadInclude);

@@ -34,6 +34,7 @@ use crate::types::{
 mod actor;
 mod create2;
 mod permission_overwrite;
+mod thread_info;
 mod util;
 
 // TODO: split caches more
@@ -56,6 +57,7 @@ pub struct ServiceChannels {
     cache_private: Cache<(ChannelId, UserId), DbChannelPrivate>,
     cache_recipients: Cache<ChannelId, Vec<UserId>>,
     read_metadata: Cache<ChannelId, Arc<ChannelReadMetadata>>,
+    summaries: Cache<ChannelId, common::v1::types::thread::ThreadInfo>,
     // PERF: remove expired typing entries
     typing: Cache<(ChannelId, UserId), OffsetDateTime>,
     idempotency_keys: Cache<String, Arc<Channel>>,
@@ -78,6 +80,10 @@ impl ServiceChannels {
                 .support_invalidation_closures()
                 .build(),
             read_metadata: Cache::builder().max_capacity(100_000).build(),
+            summaries: Cache::builder()
+                .max_capacity(50_000)
+                .time_to_live(Duration::from_secs(60))
+                .build(),
             typing: Cache::builder()
                 .max_capacity(100_000)
                 .time_to_live(Duration::from_secs(10))
@@ -311,6 +317,7 @@ impl ServiceChannels {
         self.cache.invalidate(&thread_id).await;
         self.cache_recipients.invalidate(&thread_id).await;
         self.read_metadata.invalidate(&thread_id).await;
+        self.summaries.invalidate(&thread_id).await;
         self.cache_private
             .invalidate_entries_if(move |(t, _), _| *t == thread_id)
             .expect("failed to invalidate");
@@ -322,6 +329,7 @@ impl ServiceChannels {
         message_id: MessageId,
         version_id: MessageVerId,
     ) {
+        self.summaries.invalidate(&thread_id).await;
         self.cache
             .entry(thread_id)
             .and_compute_with(|entry| async {
@@ -391,6 +399,7 @@ impl ServiceChannels {
         self.cache_private.invalidate_all();
         self.cache_recipients.invalidate_all();
         self.read_metadata.invalidate_all();
+        self.summaries.invalidate_all();
     }
 
     // FIXME: does this need to be pinboxed?

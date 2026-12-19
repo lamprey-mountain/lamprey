@@ -1,5 +1,7 @@
 use lamprey_macros::record;
 
+use crate::v1::types::thread::ThreadEnrichment;
+
 use crate::{
     util::registry::export_models,
     v1::types::{Channel, ChannelId, reaction::ReactionKeyField, search::common::SearchRequest},
@@ -56,6 +58,9 @@ pub struct ChannelSearch {
 
     /// the channels
     pub channels: Vec<Channel>,
+
+    #[serde(flatten)]
+    pub enrichment: ThreadEnrichment,
 
     /// whether there are more threads
     pub has_more: bool,

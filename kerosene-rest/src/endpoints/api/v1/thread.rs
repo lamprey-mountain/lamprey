@@ -1,5 +1,5 @@
 use common::v1::types::{
-    AuditLogEntryType, ChannelId, ChannelType, Mentions, MentionsUser, MessageList, MessageMember,
+    AuditLogEntryType, ChannelType, Mentions, MentionsUser, MessageList, MessageMember,
     MessageSync, MessageType, Permission, RelationshipType, SERVER_ROOM_ID, oauth::Scope,
     thread::ThreadList,
 };
@@ -406,24 +406,19 @@ pub async fn list(
         .await
         .cast_internal()?;
 
-    let channel_ids: Vec<ChannelId> = res.items.iter().map(|c| c.id).collect();
-    let threads = srv
+    drop(data);
+    let body = srv
         .channels
-        .get_many(&channel_ids, Some(user.id))
+        .thread_page(
+            user.id,
+            res,
+            body.include,
+            (body.pagination.from.is_none() && body.pagination.to.is_none())
+                .then_some(body.channel_id),
+        )
         .await
         .cast_internal()?;
-
-    Ok(routes::thread_list::Response {
-        body: ThreadList {
-            threads,
-            total: res.total,
-            cursor: res.cursor,
-
-            // TODO: impl
-            room_members: vec![],
-            users: vec![],
-        },
-    })
+    Ok(routes::thread_list::Response { body })
 }
 
 #[handler(routes::thread_list_archived)]
@@ -456,24 +451,13 @@ pub async fn list_archived(
         .await
         .cast_internal()?;
 
-    let channel_ids: Vec<ChannelId> = res.items.iter().map(|c| c.id).collect();
-    let threads = srv
+    drop(data);
+    let body = srv
         .channels
-        .get_many(&channel_ids, Some(user.id))
+        .thread_page(user.id, res, body.include, None)
         .await
         .cast_internal()?;
-
-    Ok(routes::thread_list_archived::Response {
-        body: ThreadList {
-            threads,
-            total: res.total,
-            cursor: res.cursor,
-
-            // TODO: impl
-            room_members: vec![],
-            users: vec![],
-        },
-    })
+    Ok(routes::thread_list_archived::Response { body })
 }
 
 #[handler(routes::thread_list_removed)]
@@ -502,24 +486,13 @@ pub async fn list_removed(
         .await
         .cast_internal()?;
 
-    let channel_ids: Vec<ChannelId> = res.items.iter().map(|c| c.id).collect();
-    let threads = srv
+    drop(data);
+    let body = srv
         .channels
-        .get_many(&channel_ids, Some(user.id))
+        .thread_page(user.id, res, body.include, None)
         .await
         .cast_internal()?;
-
-    Ok(routes::thread_list_removed::Response {
-        body: ThreadList {
-            threads,
-            total: res.total,
-            cursor: res.cursor,
-
-            // TODO: impl
-            room_members: vec![],
-            users: vec![],
-        },
-    })
+    Ok(routes::thread_list_removed::Response { body })
 }
 
 #[handler(routes::thread_list_atom)]
@@ -651,17 +624,24 @@ pub async fn list_room(
         .get_many(&filtered_thread_ids, Some(user.id))
         .await
         .cast_internal()?;
-    let total = threads.len() as u64;
-
+    // Room sync is unpaginated and hot. Keep the lightweight path unless
+    // the client specifically requests thread previews.
+    let enrichment =
+        if body.include.include_posts == Some(true) || body.include.include_users == Some(true) {
+            srv.channels
+                .enrich_threads(user.id, threads.iter(), body.include)
+                .await
+                .cast_internal()?
+        } else {
+            Default::default()
+        };
     Ok(routes::thread_list_room::Response {
         content: ThreadList {
+            total: threads.len() as u64,
             threads,
-            total,
             cursor: None,
-
-            // TODO: impl
-            room_members: vec![],
-            users: vec![],
+            pinned_threads: vec![],
+            enrichment,
         },
     })
 }

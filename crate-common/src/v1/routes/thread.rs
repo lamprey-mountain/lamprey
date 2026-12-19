@@ -118,7 +118,10 @@ pub mod thread_member_delete {
     response(OK, body = ThreadList, description = "List channel threads success"),
 )]
 pub mod thread_list {
-    use crate::v1::types::{ChannelId, PaginationQuery, thread::ThreadList};
+    use crate::v1::types::{
+        ChannelId, PaginationQuery,
+        thread::{ThreadInclude, ThreadList},
+    };
 
     pub struct Request {
         #[path]
@@ -126,6 +129,9 @@ pub mod thread_list {
 
         #[query]
         pub pagination: PaginationQuery<ChannelId>,
+
+        #[query]
+        pub include: ThreadInclude,
     }
 
     pub struct Response {
@@ -144,7 +150,10 @@ pub mod thread_list {
     response(OK, body = ThreadList, description = "List archived threads success"),
 )]
 pub mod thread_list_archived {
-    use crate::v1::types::{ChannelId, PaginationQuery, thread::ThreadList};
+    use crate::v1::types::{
+        ChannelId, PaginationQuery,
+        thread::{ThreadInclude, ThreadList},
+    };
 
     pub struct Request {
         #[path]
@@ -152,6 +161,9 @@ pub mod thread_list_archived {
 
         #[query]
         pub pagination: PaginationQuery<ChannelId>,
+
+        #[query]
+        pub include: ThreadInclude,
     }
 
     pub struct Response {
@@ -170,7 +182,10 @@ pub mod thread_list_archived {
     response(OK, body = ThreadList, description = "List removed threads success"),
 )]
 pub mod thread_list_removed {
-    use crate::v1::types::{ChannelId, PaginationQuery, thread::ThreadList};
+    use crate::v1::types::{
+        ChannelId, PaginationQuery,
+        thread::{ThreadInclude, ThreadList},
+    };
 
     pub struct Request {
         #[path]
@@ -178,6 +193,9 @@ pub mod thread_list_removed {
 
         #[query]
         pub pagination: PaginationQuery<ChannelId>,
+
+        #[query]
+        pub include: ThreadInclude,
     }
 
     pub struct Response {
@@ -254,11 +272,14 @@ pub mod thread_create_from_message {
 )]
 pub mod thread_list_room {
     use crate::v1::types::RoomId;
-    use crate::v1::types::thread::ThreadList;
+    use crate::v1::types::thread::{ThreadInclude, ThreadList};
 
     pub struct Request {
         #[path]
         pub room_id: RoomId,
+
+        #[query]
+        pub include: ThreadInclude,
     }
 
     pub struct Response {

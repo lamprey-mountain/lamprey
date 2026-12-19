@@ -39,6 +39,8 @@ export type RoomMember = components["schemas"]["RoomMember"];
 export type RoomMemberSearchResponse =
 	components["schemas"]["RoomMemberSearchResponse"];
 export type ThreadMember = components["schemas"]["ThreadMember"];
+export type ThreadInfo = components["schemas"]["ThreadInfo"];
+export type ThreadEnrichment = components["schemas"]["ThreadEnrichment"];
 export type ThreadList = components["schemas"]["ThreadList"];
 export type Media = components["schemas"]["Media"];
 export type MediaLinkType = components["schemas"]["MediaLinkType"];

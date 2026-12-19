@@ -1,5 +1,5 @@
-use common::v1::types::{ChannelId, MessageId, UserId};
-use lamprey_backend_data_postgres::{Data, DataMessage, Postgres};
+use common::v1::types::{ChannelId, MessageId, MessageType, PaginationQuery, UserId};
+use lamprey_backend_data_postgres::{Data, DataMessage, DataThreadMember, Postgres};
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -42,7 +42,7 @@ async fn posts_and_activity_are_separate_and_previews_are_scoped()
 
     let mut last = MessageId::new();
     // Author 1 is the most active joined member. Author 10 left, but their
-    // posts should count and their most recent post is still visible.
+    // messages still count and their latest message is still visible.
     for (i, (kind, who)) in [
         ("ThreadInitial", 0),
         ("DefaultMarkdown", 1),
@@ -90,6 +90,7 @@ async fn posts_and_activity_are_separate_and_previews_are_scoped()
     let participants: Vec<_> = info.preview_members.iter().map(|m| *m.user_id).collect();
     assert_eq!(&participants[..3], &[users[1], users[2], users[0]]);
     assert!(!participants.contains(&users[10]));
+    assert_eq!(db.thread_joined_users(&[thread, other]).await?.len(), 10);
     assert_eq!(summaries[&empty].message_count, 0);
     assert!(summaries[&empty].first_message_id.is_none());
     assert_eq!(summaries[&other].message_count, 1);
@@ -104,6 +105,24 @@ async fn posts_and_activity_are_separate_and_previews_are_scoped()
         .await?;
     assert_eq!(previews.len(), 1);
     assert_eq!(previews[0].id, (*thread).into());
+    let activity = db
+        .message_list_activity(
+            thread,
+            author,
+            PaginationQuery {
+                from: None,
+                to: None,
+                dir: None,
+                limit: Some(10),
+            },
+        )
+        .await?;
+    assert_eq!(activity.total, 1);
+    assert_eq!(activity.items.len(), 1);
+    assert!(matches!(
+        activity.items[0].latest_version.message_type,
+        MessageType::ChannelTagged(_)
+    ));
     Box::new(db).rollback().await?;
     Ok(())
 }

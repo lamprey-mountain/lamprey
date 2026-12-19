@@ -32,10 +32,14 @@ pub mod search_messages {
 )]
 pub mod search_channels {
     use crate::v1::types::search::{ChannelSearch, ChannelSearchRequest};
+    use crate::v1::types::thread::ThreadInclude;
 
     pub struct Request {
         #[json]
         pub search: ChannelSearchRequest,
+
+        #[query]
+        pub include: ThreadInclude,
     }
 
     pub struct Response {

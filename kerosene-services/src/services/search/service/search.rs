@@ -12,6 +12,7 @@ use common::v1::types::search::{
     MessageSearchRequest, RoomMemberSearchRequest, RoomSearch, RoomSearchRequest, UserSearch,
     UserSearchRequest,
 };
+use common::v1::types::thread::ThreadInclude;
 use common::v1::types::{
     AuditLogEntryId, ChannelId, MediaId, MessageId, PaginationQuery, RoomId, RoomMember,
     RoomMemberSearchResponse, User, UserId,
@@ -213,6 +214,7 @@ impl ServiceSearch {
         &self,
         user_id: UserId,
         req: ChannelSearchRequest,
+        include: ThreadInclude,
     ) -> Result<ChannelSearch> {
         let mut data = self.state.begin_read().await?;
         let rooms = data
@@ -234,7 +236,8 @@ impl ServiceSearch {
             room_ids,
         };
 
-        self.search_channels_inner(user_id, visibility, req).await
+        self.search_channels_inner(user_id, visibility, req, include)
+            .await
     }
 
     async fn search_channels_inner(
@@ -242,6 +245,7 @@ impl ServiceSearch {
         user_id: UserId,
         visibility: SearchChannelsVisibility,
         req: ChannelSearchRequest,
+        include: ThreadInclude,
     ) -> Result<ChannelSearch> {
         let srv = self.state.services();
         let _data = self.state.begin_read().await?;
@@ -263,7 +267,12 @@ impl ServiceSearch {
 
         let has_more = (offset as u64 + channel_ids.len() as u64) < raw_result.total;
 
+        let enrichment = srv
+            .channels
+            .enrich_threads(user_id, channels.iter(), include)
+            .await?;
         Ok(ChannelSearch {
+            enrichment,
             results: channel_ids,
             channels,
             has_more,
