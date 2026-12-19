@@ -222,7 +222,7 @@ impl DiscordPortal {
 
     async fn handle_event(&self, event: &PortalEvent, thread: Option<ThreadId>) -> Result<()> {
         match event {
-            PortalEvent::Backfill => {
+            PortalEvent::Backfill(Platform::Discord) => {
                 self.backfill().await?;
             }
             PortalEvent::Typing(_) => {

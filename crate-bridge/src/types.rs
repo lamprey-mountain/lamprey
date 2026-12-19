@@ -59,11 +59,20 @@ pub struct PendingRealmLink {
 
 /// a known/supported platform
 #[derive(
-    Debug, Clone, Serialize, Deserialize, strum::Display, strum::EnumString, PartialEq, Eq,
+    Debug, Clone, Copy, Serialize, Deserialize, strum::Display, strum::EnumString, PartialEq, Eq,
 )]
 pub enum Platform {
     Lamprey,
     Discord,
+}
+
+impl Platform {
+    pub(crate) fn label(self) -> &'static str {
+        match self {
+            Self::Discord => "discord",
+            Self::Lamprey => "lamprey",
+        }
+    }
 }
 
 // TODO: use or remove

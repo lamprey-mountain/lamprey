@@ -866,11 +866,19 @@ impl Discord {
             GatewayEvent::ThreadListSync(event) => {
                 for thread in event.threads {
                     if let Some(portal_id) = self.portal_lookup.get(&thread.id).copied() {
-                        self.send_portal_event(portal_id, PortalEvent::Backfill, None);
+                        self.send_portal_event(
+                            portal_id,
+                            PortalEvent::Backfill(Platform::Discord),
+                            None,
+                        );
                         continue;
                     }
                     if let Some(portal) = self.init_portal_from_db(thread.id).await {
-                        self.send_portal_event(portal.id, PortalEvent::Backfill, None);
+                        self.send_portal_event(
+                            portal.id,
+                            PortalEvent::Backfill(Platform::Discord),
+                            None,
+                        );
                         continue;
                     }
                     self.route_thread_create(thread);
@@ -975,14 +983,14 @@ impl Discord {
         for channel in guild.channels.iter().chain(guild.threads.iter()) {
             // catch up on anything that was bridged while we were disconnected
             if let Some(portal_id) = self.portal_lookup.get(&channel.id).copied() {
-                self.send_portal_event(portal_id, PortalEvent::Backfill, None);
+                self.send_portal_event(portal_id, PortalEvent::Backfill(Platform::Discord), None);
                 continue;
             }
 
             // the portal may already exist in the database if its creation event
             // is still in flight or was missed, so check before creating a new one
             if let Some(portal) = self.init_portal_from_db(channel.id).await {
-                self.send_portal_event(portal.id, PortalEvent::Backfill, None);
+                self.send_portal_event(portal.id, PortalEvent::Backfill(Platform::Discord), None);
                 continue;
             }
 

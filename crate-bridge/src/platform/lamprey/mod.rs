@@ -261,14 +261,22 @@ impl Lamprey {
                         }
 
                         if let Some(portal_id) = self.portal_lookup.get(&channel.id).copied() {
-                            self.send_portal_event(portal_id, PortalEvent::Backfill, None);
+                            self.send_portal_event(
+                                portal_id,
+                                PortalEvent::Backfill(Platform::Lamprey),
+                                None,
+                            );
                             continue;
                         }
 
                         // the portal may already exist in the database if its creation event
                         // is still in flight or was missed, so check before creating a new one
                         if let Some(portal) = self.init_portal_from_db(&channel.id).await {
-                            self.send_portal_event(portal.id, PortalEvent::Backfill, None);
+                            self.send_portal_event(
+                                portal.id,
+                                PortalEvent::Backfill(Platform::Lamprey),
+                                None,
+                            );
                             continue;
                         }
 
@@ -320,7 +328,11 @@ impl Lamprey {
                     // events can be replayed after a reconnect; never bridge the
                     // same channel twice
                     if let Some(portal) = self.init_portal_from_db(&channel.id).await {
-                        self.send_portal_event(portal.id, PortalEvent::Backfill, None);
+                        self.send_portal_event(
+                            portal.id,
+                            PortalEvent::Backfill(Platform::Lamprey),
+                            None,
+                        );
                         return Ok(());
                     }
 

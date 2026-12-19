@@ -106,17 +106,27 @@ impl PortalHandle {
         thread: Option<ThreadId>,
         backfill: bool,
     ) {
-        let kind: &'static str = (&event).into();
-        let span = tracing::info_span!("bridge.route", portal_id = %self.id, source, kind, backfill, thread = thread.is_some());
+        let envelope = if backfill {
+            PortalEventEnvelope::backfill(event)
+        } else {
+            PortalEventEnvelope::live(event, thread)
+        };
+        self.route(source, Arc::new(envelope));
+    }
+
+    pub(crate) fn route(
+        &self,
+        source: &'static str,
+        mut envelope: Arc<PortalEventEnvelope>,
+    ) -> bool {
+        let kind: &'static str = (&envelope.event).into();
+        let backfill = envelope.backfill;
+        let span = tracing::info_span!("bridge.route", portal_id = %self.id, source, kind, backfill, thread = envelope.thread.is_some());
         let _entered = span.enter();
-        let sent = self
-            .send(Arc::new(PortalEventEnvelope {
-                event,
-                thread,
-                parent: span.context(),
-                queued: Instant::now(),
-            }))
-            .is_ok();
+        let event = Arc::make_mut(&mut envelope);
+        event.parent = span.context();
+        event.queued = Instant::now();
+        let sent = self.send(envelope).is_ok();
         METRICS.routed.add(
             1,
             &[
@@ -129,6 +139,7 @@ impl PortalHandle {
         if !sent {
             tracing::warn!("no portal event receivers, dropping event");
         }
+        sent
     }
 }
 

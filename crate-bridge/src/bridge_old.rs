@@ -6,8 +6,11 @@ use std::{
 };
 use tokio::{
     sync::{
-        Mutex, Semaphore,
-        broadcast::{self, error::SendError},
+        Mutex, Notify, Semaphore,
+        broadcast::{
+            self,
+            error::{RecvError, SendError},
+        },
         mpsc, oneshot,
     },
     task::JoinHandle,
@@ -57,6 +60,35 @@ pub struct PortalDiscord {
     pub last_id: discord::MessageId,
 }
 
+impl PortalDiscord {
+    /// parse the webhook id and token from the webhook url
+    pub fn parse_webhook_url(&self) -> Result<(discord::WebhookId, String)> {
+        // skip empty segments so trailing slashes and doubled slashes still parse
+        let mut segments = self
+            .webhook_url
+            .path_segments()
+            .into_iter()
+            .flatten()
+            .filter(|segment| !segment.is_empty())
+            .rev();
+        let token = segments
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("invalid webhook url"))?
+            .to_owned();
+        let id: discord::WebhookId = segments
+            .next()
+            .ok_or_else(|| anyhow::anyhow!("invalid webhook url"))?
+            .parse()?;
+        Ok((id, token))
+    }
+
+    /// return this portal's discord webhook id, falling back to the webhook url
+    pub fn resolved_webhook_id(&self) -> Option<discord::WebhookId> {
+        self.webhook_id
+            .or_else(|| self.parse_webhook_url().ok().map(|(id, _)| id))
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct RealmLamprey {
     pub room_id: lamprey::RoomId,
@@ -98,17 +130,64 @@ pub struct PortalEventEnvelope {
     pub(crate) queued: std::time::Instant,
     pub event: PortalEvent,
     pub thread: Option<ThreadId>,
+    pub backfill: bool,
+    backfill_epoch: Option<u64>,
 }
 
 impl PortalEventEnvelope {
+    /// create a live portal event envelope
     pub fn live(event: PortalEvent, thread: Option<ThreadId>) -> Self {
         Self {
+            parent: opentelemetry::Context::default(),
+            queued: std::time::Instant::now(),
             event,
             thread,
-            parent: opentelemetry::Context::current(),
-            queued: std::time::Instant::now(),
+            backfill: false,
+            backfill_epoch: None,
         }
     }
+
+    /// create a backfill portal event envelope
+    pub fn backfill(event: PortalEvent) -> Self {
+        Self {
+            parent: opentelemetry::Context::default(),
+            queued: std::time::Instant::now(),
+            event,
+            thread: None,
+            backfill: true,
+            backfill_epoch: None,
+        }
+    }
+
+    /// create a backfill portal event envelope tagged with its epoch
+    pub fn backfill_for_epoch(event: PortalEvent, epoch: u64) -> Self {
+        Self {
+            parent: opentelemetry::Context::default(),
+            queued: std::time::Instant::now(),
+            event,
+            thread: None,
+            backfill: true,
+            backfill_epoch: Some(epoch),
+        }
+    }
+
+    /// return the backfill epoch that produced this envelope, if any
+    pub fn backfill_epoch(&self) -> Option<u64> {
+        self.backfill_epoch
+    }
+
+    /// return whether this envelope is a backfill event from a non-invalidated epoch
+    pub fn is_valid_backfill(&self, handle: &PortalHandle, platform: Platform) -> bool {
+        self.backfill && handle.is_backfill_epoch_valid(platform, self.backfill_epoch.unwrap_or(1))
+    }
+}
+
+/// outcome of sending a backfilled event for a specific epoch
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BackfillSend {
+    Sent,
+    Invalidated,
+    Closed,
 }
 
 /// an event that's broadcast to a portal
@@ -131,11 +210,11 @@ pub enum PortalEvent {
 
     Typing(User),
 
-    /// re-run the backfill using the persisted last message id
-    ///
-    /// sent when a platform reconnects, so messages received while the bridge was
-    /// offline are not lost
-    Backfill,
+    /// re-run backfill for a platform from its persisted cursor
+    Backfill(Platform),
+
+    /// signal that a platform backfill finished emitting messages
+    BackfillComplete(Platform, u64),
 }
 
 #[derive(Debug, Clone)]
@@ -172,6 +251,26 @@ pub struct BridgeHandle {
     realm_handles: Arc<StdMutex<HashMap<RealmId, broadcast::Sender<Arc<RealmEvent>>>>>,
 }
 
+#[derive(Debug)]
+struct BackfillState {
+    requested_epoch: u64,
+    produced_epoch: u64,
+    completed_epoch: u64,
+    /// earliest epoch whose backfill payloads have not been invalidated by consumer lag
+    valid_from_epoch: u64,
+}
+
+impl Default for BackfillState {
+    fn default() -> Self {
+        Self {
+            requested_epoch: 1,
+            produced_epoch: 0,
+            completed_epoch: 0,
+            valid_from_epoch: 1,
+        }
+    }
+}
+
 // TODO: allow getting Portal data from PortalHandle
 #[derive(Debug, Clone)]
 pub struct PortalHandle {
@@ -183,6 +282,17 @@ pub struct PortalHandle {
 #[derive(Debug)]
 struct PortalBus {
     events: broadcast::Sender<Arc<PortalEventEnvelope>>,
+    drain_notify: Arc<Notify>,
+    discord_backfill: StdMutex<BackfillState>,
+    lamprey_backfill: StdMutex<BackfillState>,
+    discord_backfill_notify: Notify,
+    lamprey_backfill_notify: Notify,
+}
+
+/// portal event receiver that wakes waiting backfills on drain
+pub struct PortalEventReceiver {
+    rx: Option<broadcast::Receiver<Arc<PortalEventEnvelope>>>,
+    drain_notify: Arc<Notify>,
 }
 
 #[derive(Debug, Clone)]
@@ -207,6 +317,7 @@ pub struct PlatformHandle {
 
 // TODO: make this configurable?
 pub const BROADCAST_CHANNEL_CAPACITY: usize = 128;
+pub const PORTAL_CHANNEL_CAPACITY: usize = 256;
 const MAX_CONCURRENT_BACKFILLS: usize = 4;
 const MAX_CONCURRENT_MEDIA_DOWNLOADS: usize = 4;
 
@@ -308,8 +419,15 @@ impl fmt::Debug for BridgeHandle {
 
 impl PortalBus {
     fn new() -> Arc<Self> {
-        let (events, _) = broadcast::channel(BROADCAST_CHANNEL_CAPACITY);
-        Arc::new(Self { events })
+        let (events, _) = broadcast::channel(PORTAL_CHANNEL_CAPACITY);
+        Arc::new(Self {
+            events,
+            drain_notify: Arc::new(Notify::new()),
+            discord_backfill: StdMutex::new(BackfillState::default()),
+            lamprey_backfill: StdMutex::new(BackfillState::default()),
+            discord_backfill_notify: Notify::new(),
+            lamprey_backfill_notify: Notify::new(),
+        })
     }
 }
 
@@ -318,9 +436,14 @@ impl PortalHandle {
         bridge.create_portal_handle(id)
     }
 
-    /// subscribe to portal events
-    pub fn subscribe(&self) -> broadcast::Receiver<Arc<PortalEventEnvelope>> {
-        self.channel.events.subscribe()
+    /// subscribe to portal events and wake waiting backfills
+    pub fn subscribe(&self) -> PortalEventReceiver {
+        let rx = self.channel.events.subscribe();
+        self.channel.drain_notify.notify_waiters();
+        PortalEventReceiver {
+            rx: Some(rx),
+            drain_notify: self.channel.drain_notify.clone(),
+        }
     }
 
     /// send an event to subscribed portal receivers
@@ -328,7 +451,49 @@ impl PortalHandle {
         &self,
         envelope: Arc<PortalEventEnvelope>,
     ) -> CoreResult<usize, SendError<Arc<PortalEventEnvelope>>> {
+        if let PortalEvent::Backfill(platform) = envelope.event {
+            self.request_backfill(platform);
+        }
         self.channel.events.send(envelope)
+    }
+
+    /// wait until both platforms subscribe or all receivers drop
+    pub async fn wait_for_peer(&self) -> bool {
+        loop {
+            let notified = self.channel.drain_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+
+            let receivers = self.channel.events.receiver_count();
+            if receivers == 0 {
+                return false;
+            }
+            if receivers >= 2 {
+                return true;
+            }
+
+            notified.await;
+        }
+    }
+
+    /// send a backfilled event without overrunning slow receivers
+    pub async fn send_backfill(&self, envelope: Arc<PortalEventEnvelope>) -> bool {
+        let high_water = PORTAL_CHANNEL_CAPACITY / 2;
+        loop {
+            let notified = self.channel.drain_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+
+            let receivers = self.channel.events.receiver_count();
+            if receivers == 0 {
+                return false;
+            }
+            if receivers >= 2 && self.channel.events.len() < high_water {
+                return self.channel.events.send(envelope).is_ok();
+            }
+
+            notified.await;
+        }
     }
 
     /// return the number of active portal receivers
@@ -349,6 +514,155 @@ impl PortalHandle {
     /// return whether two handles share the same channel
     pub fn same_channel(&self, other: &Self) -> bool {
         self.channel.events.same_channel(&other.channel.events)
+    }
+
+    /// send a backfilled event for an epoch, stopping early if invalidated by lag
+    pub async fn send_backfill_for_epoch(
+        &self,
+        platform: Platform,
+        epoch: u64,
+        envelope: Arc<PortalEventEnvelope>,
+    ) -> BackfillSend {
+        let high_water = PORTAL_CHANNEL_CAPACITY / 2;
+        loop {
+            let notified = self.channel.drain_notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+
+            if !self.is_backfill_epoch_valid(platform, epoch) {
+                return BackfillSend::Invalidated;
+            }
+
+            let receivers = self.channel.events.receiver_count();
+            if receivers == 0 {
+                return BackfillSend::Closed;
+            }
+            if receivers >= 2 && self.channel.events.len() < high_water {
+                return if self.route(platform.label(), envelope) {
+                    BackfillSend::Sent
+                } else {
+                    BackfillSend::Closed
+                };
+            }
+
+            notified.await;
+        }
+    }
+
+    fn backfill_state(&self, platform: Platform) -> &StdMutex<BackfillState> {
+        match platform {
+            Platform::Discord => &self.channel.discord_backfill,
+            Platform::Lamprey => &self.channel.lamprey_backfill,
+        }
+    }
+
+    fn backfill_notify(&self, platform: Platform) -> &Notify {
+        match platform {
+            Platform::Discord => &self.channel.discord_backfill_notify,
+            Platform::Lamprey => &self.channel.lamprey_backfill_notify,
+        }
+    }
+
+    fn request_backfill(&self, platform: Platform) -> u64 {
+        let epoch = {
+            let mut state = self.backfill_state(platform).lock().unwrap();
+            state.requested_epoch += 1;
+            state.requested_epoch
+        };
+        self.backfill_notify(platform).notify_waiters();
+        epoch
+    }
+
+    /// invalidate in-flight backfill epochs after consumer lag and request recovery
+    pub fn invalidate_backfill_on_lag(&self, platform: Platform) -> u64 {
+        let epoch = {
+            let mut state = self.backfill_state(platform).lock().unwrap();
+            state.requested_epoch += 1;
+            state.valid_from_epoch = state.requested_epoch;
+            state.requested_epoch
+        };
+        self.backfill_notify(platform).notify_waiters();
+        self.channel.drain_notify.notify_waiters();
+        epoch
+    }
+
+    /// return whether a backfill epoch has not been invalidated by consumer lag
+    pub fn is_backfill_epoch_valid(&self, platform: Platform, epoch: u64) -> bool {
+        let state = self.backfill_state(platform).lock().unwrap();
+        epoch >= state.valid_from_epoch
+    }
+
+    /// wait until a requested backfill epoch needs to be produced
+    pub async fn wait_for_backfill_request(&self, platform: Platform) {
+        let notify = self.backfill_notify(platform);
+        loop {
+            let notified = notify.notified();
+            tokio::pin!(notified);
+            notified.as_mut().enable();
+
+            if self.has_unproduced_backfill(platform) {
+                return;
+            }
+
+            notified.await;
+        }
+    }
+
+    /// mark backfill active for a platform if none is pending
+    pub fn ensure_backfill_active(&self, platform: Platform) -> u64 {
+        let mut state = self.backfill_state(platform).lock().unwrap();
+        if state.requested_epoch <= state.completed_epoch {
+            state.requested_epoch = state.completed_epoch + 1;
+        }
+        state.requested_epoch
+    }
+
+    /// return the current backfill epoch for a platform
+    pub fn backfill_epoch(&self, platform: Platform) -> u64 {
+        self.backfill_state(platform)
+            .lock()
+            .unwrap()
+            .requested_epoch
+    }
+
+    /// return whether a platform backfill is pending or running
+    pub fn is_backfill_active(&self, platform: Platform) -> bool {
+        let state = self.backfill_state(platform).lock().unwrap();
+        state.requested_epoch > state.completed_epoch
+    }
+
+    /// return whether a requested backfill epoch has not finished producing
+    pub fn has_unproduced_backfill(&self, platform: Platform) -> bool {
+        let state = self.backfill_state(platform).lock().unwrap();
+        state.requested_epoch > state.produced_epoch
+    }
+
+    /// record the latest backfill epoch produced by a platform
+    pub fn mark_backfill_produced(&self, platform: Platform, epoch: u64) {
+        let mut state = self.backfill_state(platform).lock().unwrap();
+        state.produced_epoch = state.produced_epoch.max(epoch);
+    }
+
+    /// mark a platform backfill epoch consumed and return if idle
+    pub fn complete_backfill(&self, platform: Platform, epoch: u64) -> bool {
+        let mut state = self.backfill_state(platform).lock().unwrap();
+        state.completed_epoch = state.completed_epoch.max(epoch);
+        state.requested_epoch <= state.completed_epoch
+    }
+}
+
+impl PortalEventReceiver {
+    pub async fn recv(&mut self) -> CoreResult<Arc<PortalEventEnvelope>, RecvError> {
+        let res = self.rx.as_mut().expect("receiver dropped").recv().await;
+        self.drain_notify.notify_waiters();
+        res
+    }
+}
+
+impl Drop for PortalEventReceiver {
+    fn drop(&mut self) {
+        drop(self.rx.take());
+        self.drain_notify.notify_waiters();
     }
 }
 

@@ -234,7 +234,7 @@ impl LampreyPortal {
             .unwrap_or(self.channel_id);
 
         match event {
-            PortalEvent::Backfill => {
+            PortalEvent::Backfill(Platform::Lamprey) => {
                 self.backfill(ly).await?;
             }
             PortalEvent::Typing(user) => {
