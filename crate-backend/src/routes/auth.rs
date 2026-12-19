@@ -214,7 +214,7 @@ async fn auth_oauth_redirect(
         MessageSync::AuditLogEntryCreate { entry },
     )
     .await?;
-    Ok(crate::server::security::oauth_success())
+    Ok(kerosene_rest::html::oauth_success()?)
 }
 
 pub fn routes() -> OpenApiRouter<Arc<ServerState>> {

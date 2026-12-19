@@ -59,7 +59,6 @@ lettre = { workspace = true, features = ["builder", "pool", "smtp-transport", "t
 matchit = {version = "0.9.2", optional = true}
 maxminddb = { workspace = true }
 mediatype = { workspace = true, features = ["serde"] }
-minijinja = "3.0.5"
 moka = { workspace = true, features = ["future"] }
 multer = { workspace = true }
 nanoid = "0.5.0"

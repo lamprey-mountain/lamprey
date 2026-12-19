@@ -7,7 +7,7 @@
 	</head>
 	<body>
 		<pre>Success! You can now close this tab/window.</pre>
-		<script nonce="__CSP_NONCE__">
+		<script nonce="{{ nonce }}">
 			if (window.opener && !window.opener.closed) {
 				window.opener.postMessage(
 					{ type: "oauth_success" },

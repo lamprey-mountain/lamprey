@@ -4,7 +4,6 @@ use std::time::Duration;
 use axum::{
     body::to_bytes,
     extract::{Request, State, rejection::LengthLimitError},
-    http::StatusCode,
     middleware::Next,
     response::{IntoResponse, Response},
 };
@@ -16,6 +15,7 @@ use common::v1::types::{
     redex::{EvalInput, EvalOutcome, RedexFormat},
 };
 use headers::Host;
+use kerosene_rest::html;
 use lamprey_script::engine::ExecutionEvent;
 
 use crate::{prelude::*, server::security};
@@ -38,7 +38,7 @@ pub async fn redex_http(
 
     if host == suffix {
         if req.uri().path() == "/" {
-            return redex_root(globals.config().html_url.as_str());
+            return Ok(html::redex_root(globals.config().html_url.as_str())?);
         }
 
         return Ok(next.run(req).await);
@@ -57,7 +57,7 @@ pub async fn redex_http(
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-')
     {
-        return redex_not_found(globals.config().html_url.as_str());
+        return Ok(html::redex_not_found(globals.config().html_url.as_str())?);
     }
 
     let mut data = globals.begin_read().await?;
@@ -67,13 +67,13 @@ pub async fn redex_http(
         data.redex_get_by_shortname(prefix).await?
     };
     let Some(redex) = redex else {
-        return redex_not_found(globals.config().html_url.as_str());
+        return Ok(html::redex_not_found(globals.config().html_url.as_str())?);
     };
 
     let srv = globals.services();
     let chan = srv.channels.get(redex.channel_id, None).await?;
     let Some(room_id) = chan.room_id else {
-        return redex_not_found(globals.config().html_url.as_str());
+        return Ok(html::redex_not_found(globals.config().html_url.as_str())?);
     };
     let room = srv.rooms.load_snapshot(room_id, false).await?;
     room.ensure_feature(&RoomFeature::Scripts)?;
@@ -186,22 +186,6 @@ fn set_execution_headers(headers: &mut http::HeaderMap, redex_id: RedexId, eval_
             id.parse().expect("UUIDs are valid HTTP header values"),
         );
     }
-}
-
-fn redex_root(html_url: &str) -> Result<Response> {
-    security::landing(
-        include_str!("../../html/redex_root.html"),
-        html_url,
-        StatusCode::OK,
-    )
-}
-
-fn redex_not_found(html_url: &str) -> Result<Response> {
-    security::landing(
-        include_str!("../../html/redex_not_found.html"),
-        html_url,
-        StatusCode::NOT_FOUND,
-    )
 }
 
 #[cfg(test)]

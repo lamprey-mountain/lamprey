@@ -8,8 +8,8 @@
 
 	<body>
 		<div id="app"></div>
-		<script nonce="__CSP_NONCE__" src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
-		<script nonce="__CSP_NONCE__">
+		<script nonce="{{ nonce }}" src="https://cdn.jsdelivr.net/npm/@scalar/api-reference"></script>
+		<script nonce="{{ nonce }}">
 			Scalar.createApiReference("#app", {
 				url: `${window.location.pathname}.json`,
 				withDefaultFonts: false,

@@ -1,4 +1,6 @@
 pub mod endpoints;
+#[cfg(feature = "frontend")]
+pub mod html;
 mod util;
 
 pub use util::ratelimit;

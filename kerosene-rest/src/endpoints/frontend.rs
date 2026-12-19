@@ -1,5 +1,3 @@
-use std::sync::LazyLock;
-
 use axum::{
     Json,
     body::Body,
@@ -15,12 +13,13 @@ use common::{
     },
     v2::types::media::MediaMetadata,
 };
-use minijinja::{Environment, context, value::Serde};
+use minijinja::{context, value::Serde};
 use rust_embed::RustEmbed;
 use serde::{Deserialize, Serialize};
 
 use crate::{
     Routes,
+    html::{TEMPLATES, csp::frontend as frontend_csp},
     prelude::{Error, LegacyErrorExt, Result},
     util::Globals,
 };
@@ -59,13 +58,6 @@ struct AuthorizeQuery {
     client_id: Option<ApplicationId>,
 }
 
-static META_ENV: LazyLock<Environment<'static>> = LazyLock::new(|| {
-    let mut env = Environment::new();
-    env.add_template("meta.html", include_str!("frontend/meta.html"))
-        .expect("meta.html template must be valid");
-    env
-});
-
 impl WebuiConfig {
     fn from_config(config: &kerosene_core::config::Config) -> Result<Self> {
         Ok(Self {
@@ -79,43 +71,6 @@ impl WebuiConfig {
             cdn_url: config.cdn_url.to_string(),
         })
     }
-}
-
-/// The UI may be served separately from the API, sync and media origins.
-/// Use origins only: credentials, paths and query strings do not belong in CSP.
-fn frontend_csp(config: &kerosene_core::config::Config) -> String {
-    let api = config.api_url.origin().ascii_serialization();
-    let cdn = config.cdn_url.origin().ascii_serialization();
-    // 'self' does not consistently include WebSockets across browsers.
-    let socket = api.replacen("http", "ws", 1);
-    let mut connect = format!("'self' blob: {api} {socket} {cdn}");
-    if let Some(url) = config.webtransport_url() {
-        connect.push(' ');
-        connect.push_str(&url.origin().ascii_serialization());
-    }
-
-    let mut frames = String::from("'self'");
-    if let Some(suffix) = config.scripts.public_suffix() {
-        let suffix = suffix.trim_matches('.');
-        if suffix.split('.').all(|label| {
-            !label.is_empty()
-                && label
-                    .bytes()
-                    .all(|b| b.is_ascii_alphanumeric() || b == b'-')
-        }) {
-            frames.push_str(&format!(" {}://*.{suffix}", config.api_url.scheme()));
-        }
-    }
-
-    // Solid uses inline styles. The voice test track is the one external media
-    // URL used by playMusic(); don't allow arbitrary third-party media.
-    format!(
-        "default-src 'none'; base-uri 'none'; frame-ancestors 'none'; form-action 'self'; \
-        script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; \
-        img-src 'self' data: blob: {cdn}; font-src 'self' data:; manifest-src 'self'; \
-        media-src 'self' data: blob: {cdn} https://dump.celery.eu.org/resoundingly-one-bullsnake.opus; \
-        worker-src 'self' blob:; connect-src {connect}; frame-src {frames}"
-    )
 }
 
 pub fn register(r: &mut Routes) {
@@ -565,7 +520,6 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
 
     let env_json = serde_json::to_string(&webui_config).map_err(Error::internal)?;
     let env_json_html = safe_inline_json(&env_json);
-    let env = Environment::new();
 
     let tpl_data = if let Some(fs_path) = &config.ui.path {
         tokio::fs::read(fs_path.join("index.html"))
@@ -579,7 +533,7 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
     };
     let template = std::str::from_utf8(&tpl_data).map_err(Error::internal)?;
 
-    let mut rendered = env
+    let mut rendered = TEMPLATES
         .render_str(
             template,
             context! {
@@ -589,17 +543,14 @@ async fn render_index(globals: &Globals, meta: &PageMeta) -> Result<Response> {
         .map_err(Error::internal)?;
 
     if let Some(title) = &meta.title {
-        let title = META_ENV
-            .render_named_str(
-                "title.html",
-                "<title>{{ title }}</title>",
-                context! { title => title },
-            )
+        let title = TEMPLATES
+            .get_template("title.html")
+            .and_then(|template| template.render(context! { title }))
             .map_err(Error::internal)?;
         rendered = rendered.replace("<title>Lamprey Mountain</title>", &title);
     }
 
-    let meta_tags = META_ENV
+    let meta_tags = TEMPLATES
         .get_template("meta.html")
         .and_then(|template| template.render(context! { meta => Serde(meta) }))
         .map_err(Error::internal)?;
