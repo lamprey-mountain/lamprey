@@ -59,6 +59,32 @@ Deno.test("Webhooks", async (t) => {
 		assertEquals((await response.json()).code, "InvalidWebhookService");
 	});
 
+	await t.step("Discord delivery uses the URL token, not a session", async () => {
+		const url = `${BASE_URL}/api/v1/webhook/${webhookId}`;
+		const post = (token: string, query = "") =>
+			fetch(`${url}/${token}/discord${query}`, {
+				method: "POST",
+				headers: { "Content-Type": "application/json" },
+				body: JSON.stringify({
+					content: "<@everyone>",
+					embeds: [{ title: "CI", color: 255 }],
+				}),
+			});
+		const denied = await post("wrong");
+		await denied.text();
+		assertEquals(denied.status, 404);
+		const sent = await post(webhookToken);
+		assertEquals(await sent.text(), "");
+		assertEquals(sent.status, 204);
+		const waited = await post(webhookToken, "?wait=true");
+		const message = await waited.json();
+		assertEquals(waited.status, 200);
+		assertEquals(message.author_id, webhookId);
+		assertEquals(message.channel_id, channelId);
+		assertEquals(message.latest_version.embeds[0].title, "CI");
+		assertEquals(message.latest_version.mentions, undefined);
+	});
+
 	await t.step("Get the webhook-sent message", async () => {
 		const message = await alice({
 			url: `/webhook/${webhookId}/${webhookToken}/message/${messageId}`,
