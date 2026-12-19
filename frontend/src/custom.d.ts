@@ -10,6 +10,10 @@ declare module "*.svg" {
 	const value: string;
 	export default value;
 }
+declare module "*?worker&url" {
+	const url: string;
+	export default url;
+}
 declare module "*.html?raw" {
 	const content: string;
 	export default content;

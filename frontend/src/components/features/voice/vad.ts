@@ -1,6 +1,6 @@
 import { createSignal, onCleanup } from "solid-js";
-// @ts-expect-error
-import vadProcessorUrl from "@/components/features/voice/VADProcessor?url";
+// Bundle the worklet as same-origin JS instead of a raw data: URL.
+import vadProcessorUrl from "@/components/features/voice/VADProcessor.ts?worker&url";
 import { logger } from "@/utils/logger";
 
 // TODO: investigate more ways to debounce
