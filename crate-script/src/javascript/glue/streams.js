@@ -1248,6 +1248,44 @@
         }
     }
 
+    // A native slice shares immutable Bytes. Only copy a chunk to JS when a
+    // reader actually pulls. An untouched stream can go straight back to Rust.
+    const blobSources = new WeakMap();
+    function blobStream(blob) {
+        let offset = 0;
+        const stream = new ReadableStream({
+            async pull(controller) {
+                blobSources.delete(stream);
+                if (offset < blob.size) {
+                    const end = Math.min(offset + 65536, blob.size);
+                    const chunk = await blob.slice(offset, end).bytes();
+                    if (!blob) return; // cancelled during the read
+                    controller.enqueue(chunk);
+                    offset = end;
+                }
+                if (offset === blob.size) {
+                    controller.close();
+                    blob = null;
+                }
+            },
+            cancel() {
+                blobSources.delete(stream);
+                blob = null;
+            },
+        }, { highWaterMark: 0 });
+        blobSources.set(stream, blob);
+        return stream;
+    }
+
+    for (const cls of [globalThis.Blob, globalThis.File]) {
+        if (!cls) continue;
+        const { slice } = cls.prototype;
+        Object.defineProperty(cls.prototype, "stream", {
+            configurable: true, writable: true,
+            value() { return blobStream(slice.call(this)); },
+        });
+    }
+
     Object.assign(globalThis, {
         ReadableStream,
         ReadableByteStreamController,
@@ -1265,6 +1303,7 @@
     });
     return {
         disturbed: (stream) => disturbed.has(stream),
+        blobSource: (stream) => blobSources.get(stream),
         teeBytes: (stream) => tee(stream, true),
     };
 })();

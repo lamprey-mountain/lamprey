@@ -1,26 +1,10 @@
-use rquickjs::{Array, Ctx, Function, Object, Result as JsResult, TypedArray, Value};
+use rquickjs::{Ctx, Object, Result as JsResult};
 
 const SOURCE: &str = include_str!("streams.js");
-const CHUNK_SIZE: usize = 64 * 1024;
 
 /// install the web streams globals
 pub fn setup<'js>(ctx: &Ctx<'js>) -> JsResult<Object<'js>> {
     ctx.eval(SOURCE)
-}
-
-/// create a readable stream from raw bytes
-pub(crate) fn readable_from_bytes<'js>(ctx: &Ctx<'js>, data: &[u8]) -> JsResult<Value<'js>> {
-    let globals = ctx.globals();
-    let readable: Object<'js> = globals.get("ReadableStream")?;
-    let from: Function<'js> = readable.get("from")?;
-
-    let chunks = Array::new(ctx.clone())?;
-    for (index, chunk) in data.chunks(CHUNK_SIZE).enumerate() {
-        let chunk = TypedArray::<u8>::new_copy(ctx.clone(), chunk)?;
-        chunks.set(index, chunk)?;
-    }
-
-    from.call((chunks,))
 }
 
 #[cfg(test)]

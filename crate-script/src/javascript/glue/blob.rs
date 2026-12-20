@@ -142,11 +142,6 @@ impl Blob {
 
         Self { data, ty }
     }
-
-    /// returns a ReadableStream of the blob contents
-    fn stream<'js>(&self, ctx: Ctx<'js>) -> JsResult<Value<'js>> {
-        super::streams::readable_from_bytes(&ctx, &self.data)
-    }
 }
 
 impl File {
@@ -226,11 +221,6 @@ impl File {
     /// returns a new blob containing the specified byte range
     fn slice(&self, start: Opt<f64>, end: Opt<f64>, content_type: Opt<Coerced<String>>) -> Blob {
         self.blob.slice(start, end, content_type)
-    }
-
-    /// returns a ReadableStream of the file contents
-    fn stream<'js>(&self, ctx: Ctx<'js>) -> JsResult<Value<'js>> {
-        self.blob.stream(ctx)
     }
 }
 
