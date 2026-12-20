@@ -14,9 +14,7 @@ use crate::v1::types::metadata::Metadata;
 use crate::v1::types::misc::binary::Binary;
 use crate::v1::types::reaction::ReactionCounts;
 use crate::v1::types::util::Time;
-use crate::v1::types::{
-    ApplicationId, Embed, InteractionId, RoomMember, ThreadMember, User, UserId,
-};
+use crate::v1::types::{ApplicationId, Embed, InteractionId, RoomMember, User, UserId};
 use crate::v1::types::{MediaId, RoomId};
 
 #[cfg(feature = "serde")]
@@ -527,9 +525,6 @@ pub struct MessageList {
 
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub room_members: Vec<RoomMember>,
-
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub thread_members: Vec<ThreadMember>,
     // pub has_after: bool,
     // pub has_before: bool,
 }
@@ -543,7 +538,7 @@ pub struct MessageList {
 pub struct WithMembersQuery {
     /// whether to include members in response
     ///
-    /// includes `users`, `room_members`, and `thread_members` fields
+    /// includes `users` and `room_members` fields
     #[serde(default, skip_serializing_if = "is_false")]
     pub with_members: bool,
 }

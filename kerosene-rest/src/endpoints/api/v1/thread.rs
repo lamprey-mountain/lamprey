@@ -720,7 +720,6 @@ pub async fn activity(
             messages: messages.items,
             users,
             room_members,
-            thread_members: vec![],
         },
     })
 }

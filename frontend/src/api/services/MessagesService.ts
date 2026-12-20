@@ -774,9 +774,6 @@ export class MessagesService extends BaseService<Message> {
 			if (data.room_members) {
 				this.store.roomMembers.upsertBulk(data.room_members);
 			}
-			if (data.thread_members) {
-				this.store.threadMembers.upsertBulk(data.thread_members);
-			}
 			if (data.messages) {
 				this.upsertBulk(data.messages);
 			}

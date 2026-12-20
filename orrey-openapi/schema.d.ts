@@ -10339,7 +10339,6 @@ export interface components {
         MessageList: {
             messages: components["schemas"]["Message"][];
             room_members?: components["schemas"]["RoomMember"][];
-            thread_members?: components["schemas"]["ThreadMember"][];
             users?: components["schemas"]["User"][];
         };
         /** @description Information about a member being added or removed from a thread */
@@ -14342,7 +14341,7 @@ export interface components {
             /**
              * @description whether to include members in response
              *
-             *     includes `users`, `room_members`, and `thread_members` fields
+             *     includes `users` and `room_members` fields
              */
             with_members?: boolean;
         };
@@ -17672,7 +17671,6 @@ export interface operations {
                     "application/json": {
                         messages: components["schemas"]["Message"][];
                         room_members?: components["schemas"]["RoomMember"][];
-                        thread_members?: components["schemas"]["ThreadMember"][];
                         users?: components["schemas"]["User"][];
                     };
                 };
