@@ -845,3 +845,23 @@ async fn js_sync_log_burst_preserves_started_event() {
         "expected buffered tail logs to be drained before Finished"
     );
 }
+
+#[tokio::test]
+async fn base64_uses_binary_strings_even_without_crypto() {
+    let (logs, _) = run(
+        r#"
+            export const name = "binary";
+            export function register() {}
+            log.info(btoa("\x00\xff") + " " + atob(" /x\n").charCodeAt(0));
+            for (const f of [() => atob("YQ="), () => btoa("\u0100")]) {
+                try { f(); } catch (e) { log.info(e.name); }
+            }
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        ["AP8= 255", "InvalidCharacterError", "InvalidCharacterError"]
+    );
+}

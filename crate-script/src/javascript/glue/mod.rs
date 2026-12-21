@@ -1,5 +1,6 @@
 // web standard apis (available globally)
 pub mod abort;
+pub mod base64;
 pub mod blob;
 #[cfg(feature = "crypto")]
 pub mod crypto;

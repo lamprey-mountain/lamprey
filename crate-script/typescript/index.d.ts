@@ -393,6 +393,9 @@ declare global {
     readonly highWaterMark: number;
     size(chunk: ArrayBufferView): number;
   }
+
+  function atob(encoded: string): string;
+  function btoa(binary: string): string;
 }
 
 /** http types */

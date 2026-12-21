@@ -34,5 +34,5 @@ wasmtime = { version = "50.0.1", optional = true }
 # default = ["javascript"]
 default = ["javascript", "wasm", "crypto"]
 crypto = ["dep:base64", "dep:openssl"]
-javascript = ["dep:rquickjs"]
+javascript = ["dep:rquickjs", "dep:base64"]
 wasm = ["dep:wasmtime"]

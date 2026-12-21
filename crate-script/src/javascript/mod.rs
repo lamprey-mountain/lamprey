@@ -386,6 +386,7 @@ fn setup_environment(
     #[cfg(feature = "crypto")]
     glue::crypto::setup(ctx)?;
     glue::abort::setup(ctx)?;
+    glue::base64::setup(ctx)?;
     glue::streams::setup(ctx)?;
     glue::encoding::setup(ctx)?;
 
