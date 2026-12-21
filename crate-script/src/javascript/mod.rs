@@ -390,6 +390,7 @@ fn setup_environment(
     glue::base64::setup(ctx)?;
     glue::streams::setup(ctx)?;
     glue::encoding::setup(ctx)?;
+    ctx.eval::<(), _>(r#"globalThis.navigator = Object.freeze({ userAgent: "Lamprey" })"#)?;
 
     globals.set("log", glue::log::Logger::new(sender, script_id))?;
 

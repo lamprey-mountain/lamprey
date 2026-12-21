@@ -396,6 +396,7 @@ declare global {
 
   function atob(encoded: string): string;
   function btoa(binary: string): string;
+  const navigator: { readonly userAgent: string };
 
   class URL {
     constructor(input: string | URL, base?: string | URL);
