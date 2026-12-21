@@ -897,3 +897,61 @@ async fn search_params_stay_live_across_url_and_query_assignment() {
         ]
     );
 }
+
+#[tokio::test]
+async fn url_components_keep_their_own_case_and_brand_rules() {
+    let (logs, _) = run(
+        r#"
+            export const name = "url components";
+            export function register() {}
+            const get = Object.getOwnPropertyDescriptor(URL.prototype, "searchParams").get;
+            for (const bad of [{}, Object.create(URL.prototype)]) {
+                try { get.call(bad); } catch (e) { log.info(e.name); }
+            }
+            const keys = ["username", "password", "pathname", "search", "hash"];
+            log.info(keys.map((key) => {
+                const p = new URLPattern({ [key]: "Abc" }, { ignoreCase: true });
+                return p.test({ [key]: "abc" });
+            }).join());
+            const p = new URLPattern({ pathname: "/:__proto__" });
+            const g = p.exec({ pathname: "/ok" }).pathname.groups;
+            log.info([Object.getPrototypeOf(g) === Object.prototype, g.__proto__].join());
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        [
+            "TypeError",
+            "TypeError",
+            "false,false,true,true,true",
+            "true,ok"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn url_patterns_parse_relative_patterns_and_capture_groups() {
+    let (logs, _) = run(
+        r#"
+            export const name = "pattern";
+            export function register() {}
+            const base = "https://example.org/";
+            const p = new URLPattern("/files/:id", base, { ignoreCase: true });
+            const m = p.exec("/FILES/hello", base);
+            log.info([m.inputs[1], m.pathname.groups.id, p.test("/x", base), p.hostname].join());
+            const digits = new URLPattern({ pathname: "/:id([0-9]+)" });
+            log.info([digits.test({ pathname: "/12" }), digits.exec("bad") === null, digits.hasRegExpGroups].join());
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        [
+            "https://example.org/,hello,false,example.org",
+            "true,true,true"
+        ]
+    );
+}

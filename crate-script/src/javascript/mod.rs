@@ -372,6 +372,7 @@ fn setup_environment(
     rquickjs::Class::<glue::register::ScriptRegister>::define(&globals)?;
     rquickjs::Class::<glue::register::InputBuilder>::define(&globals)?;
     glue::url::setup(ctx)?;
+    glue::url_pattern::setup(ctx)?;
     rquickjs::Class::<glue::blob::Blob>::define(&globals)?;
     rquickjs::Class::<glue::blob::File>::define(&globals)?;
 

@@ -240,7 +240,6 @@ impl<'js> JsUrl {
     }
 }
 
-// TODO: impl URLPattern
 // TODO: verify that this module is spec compliant
 // see https://url.spec.whatwg.org/ and https://urlpattern.spec.whatwg.org/
 

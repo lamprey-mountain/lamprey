@@ -9,6 +9,7 @@ pub mod encoding;
 pub mod http;
 pub mod streams;
 pub mod url;
+pub mod url_pattern;
 
 // TODO: maybe impl more standard apis?
 // - performance

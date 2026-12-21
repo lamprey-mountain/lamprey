@@ -27,6 +27,7 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["macros", "time", "rt", "sync"] }
 tracing = { workspace = true }
 url = { workspace = true }
+urlpattern = { version = "0.6.0", optional = true }
 validator = { workspace = true }
 wasmtime = { version = "50.0.1", optional = true }
 
@@ -34,5 +35,5 @@ wasmtime = { version = "50.0.1", optional = true }
 # default = ["javascript"]
 default = ["javascript", "wasm", "crypto"]
 crypto = ["dep:base64", "dep:openssl"]
-javascript = ["dep:rquickjs", "dep:base64"]
+javascript = ["dep:rquickjs", "dep:base64", "dep:urlpattern"]
 wasm = ["dep:wasmtime"]

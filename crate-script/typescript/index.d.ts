@@ -439,6 +439,23 @@ declare global {
     sort(): void;
     toString(): string;
   }
+
+  type URLPatternPart = "protocol" | "username" | "password" | "hostname" | "port" | "pathname" | "search" | "hash";
+  type URLPatternInit = Partial<Record<URLPatternPart | "baseURL", string>>;
+  type URLPatternInput = string | URLPatternInit;
+  type URLPatternOptions = { ignoreCase?: boolean };
+  type URLPatternResult = {
+    inputs: [URLPatternInput, string?];
+  } & Record<URLPatternPart, { input: string; groups: Record<string, string | undefined> }>;
+
+  interface URLPattern extends Readonly<Record<URLPatternPart, string>> {}
+  class URLPattern {
+    constructor(input?: URLPatternInput, options?: URLPatternOptions);
+    constructor(input: string, baseURL: string, options?: URLPatternOptions);
+    readonly hasRegExpGroups: boolean;
+    test(input?: URLPatternInput, baseURL?: string): boolean;
+    exec(input?: URLPatternInput, baseURL?: string): URLPatternResult | null;
+  }
 }
 
 /** http types */
