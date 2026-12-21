@@ -865,3 +865,35 @@ async fn base64_uses_binary_strings_even_without_crypto() {
         ["AP8= 255", "InvalidCharacterError", "InvalidCharacterError"]
     );
 }
+
+#[tokio::test]
+async fn search_params_stay_live_across_url_and_query_assignment() {
+    let (logs, _) = run(
+        r#"
+            export const name = "url";
+            export function register() {}
+            const u = new URL("https://example.org/?b=1&a=a+b&b=2#ok");
+            const p = u.searchParams;
+            p.sort();
+            p.append("c", "~=");
+            log.info(u.href);
+            u.search = "?b=1&b=2";
+            log.info([...p.values()].join());
+            u.href = "https://example.org/?z=%2B";
+            log.info([u.searchParams === p, p.get("z"), new URLSearchParams({ q: " " })].join());
+            p.delete("z", "+");
+            log.info(u.href);
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        [
+            "https://example.org/?a=a+b&b=1&b=2&c=%7E%3D#ok",
+            "1,2",
+            "true,+,q=+",
+            "https://example.org/"
+        ]
+    );
+}

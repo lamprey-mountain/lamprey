@@ -240,6 +240,29 @@ impl<'js> JsUrl {
     }
 }
 
-// TODO: impl URLSearchParams, URLPattern
+// TODO: impl URLPattern
 // TODO: verify that this module is spec compliant
 // see https://url.spec.whatwg.org/ and https://urlpattern.spec.whatwg.org/
+
+pub fn setup(ctx: &Ctx<'_>) -> JsResult<()> {
+    use rquickjs::prelude::Func;
+    Class::<JsUrl>::define(&ctx.globals())?;
+    let install: rquickjs::Function = ctx.eval(include_str!("search_params.js"))?;
+    install.call((Func::from(parse_pairs), Func::from(serialize_pairs)))
+}
+
+fn parse_pairs(query: String) -> Vec<Vec<String>> {
+    url::form_urlencoded::parse(query.as_bytes())
+        .map(|(key, value)| vec![key.into_owned(), value.into_owned()])
+        .collect()
+}
+
+fn serialize_pairs(pairs: Vec<Vec<String>>) -> String {
+    let mut serializer = url::form_urlencoded::Serializer::new(String::new());
+    for pair in pairs {
+        if let [key, value] = pair.as_slice() {
+            serializer.append_pair(key, value);
+        }
+    }
+    serializer.finish()
+}

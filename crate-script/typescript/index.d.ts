@@ -396,6 +396,49 @@ declare global {
 
   function atob(encoded: string): string;
   function btoa(binary: string): string;
+
+  class URL {
+    constructor(input: string | URL, base?: string | URL);
+    static canParse(input: string | URL, base?: string | URL): boolean;
+    static parse(input: string | URL, base?: string | URL): URL | null;
+    href: string;
+    readonly origin: string;
+    protocol: string;
+    username: string;
+    password: string;
+    host: string;
+    hostname: string;
+    port: string;
+    pathname: string;
+    search: string;
+    readonly searchParams: URLSearchParams;
+    hash: string;
+    toJSON(): string;
+    toString(): string;
+  }
+
+  type StringPairs = Iterable<readonly [string, string]> | Record<string, string>;
+
+  interface Entries<V> extends Iterable<[string, V]> {
+    entries(): IterableIterator<[string, V]>;
+    keys(): IterableIterator<string>;
+    values(): IterableIterator<V>;
+    forEach(callback: (value: V, key: string, parent: this) => void, thisArg?: unknown): void;
+  }
+
+  interface URLSearchParams extends Entries<string> {}
+  class URLSearchParams {
+    constructor(init?: string | StringPairs);
+    readonly size: number;
+    append(name: string, value: string): void;
+    delete(name: string, value?: string): void;
+    get(name: string): string | null;
+    getAll(name: string): string[];
+    has(name: string, value?: string): boolean;
+    set(name: string, value: string): void;
+    sort(): void;
+    toString(): string;
+  }
 }
 
 /** http types */
