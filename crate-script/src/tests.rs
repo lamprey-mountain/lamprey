@@ -118,6 +118,55 @@ async fn settles_async_http_handler() {
 }
 
 #[tokio::test]
+async fn returning_an_imported_file_does_not_buffer_it_on_the_js_heap() {
+    // The host has the snapshot. Neither a partial read nor handing it back to
+    // HTTP should need another file-sized allocation inside QuickJS.
+    let size = Limits::strict().max_memory + 17;
+    let mut snapshot = RedexSnapshot::single_file(
+        "index.js",
+        br#"
+            import image from "./image.bin" with { type: "file" };
+            export default { name: "file response" };
+            export function register(ctl) {
+                ctl.onHttp().id("http").run(async (req) => {
+                    const reader = image.stream().getReader();
+                    const { value } = await reader.read();
+                    log.info(String(value.length));
+                    value[0] = 0;
+                    await reader.cancel();
+
+                    // Reading the whole file incrementally must also fit. Check
+                    // the final partial chunk and independence from the first read.
+                    let total = 0;
+                    for await (const chunk of image.stream()) {
+                        if (chunk[0] !== 42) throw Error("unexpected bytes");
+                        total += chunk.byteLength;
+                    }
+                    if (total !== image.size) throw Error("truncated file");
+                    return new Response(image, { headers: { "x-asset": image.name } });
+                });
+            }
+        "#
+        .to_vec(),
+    );
+    snapshot.files.push(RedexSnapshotFile {
+        id: FileId::new(),
+        parent_id: None,
+        name: "image.bin".into(),
+        content: Some(vec![42; size]),
+    });
+    let input = EvalInput::Http {
+        request: http::Request::new(Bytes::new()),
+    };
+    let (logs, response) = run_snapshot(snapshot, input).await.unwrap();
+    assert_eq!(logs, ["65536"]);
+    let response = response.unwrap();
+    assert_eq!(response.headers()["x-asset"], "image.bin");
+    assert_eq!(response.body().len(), size);
+    assert!(response.body().iter().all(|&b| b == 42));
+}
+
+#[tokio::test]
 async fn imports_relative_sibling_and_subdirectory() {
     let entry_id = FileId::new();
     let lib_dir_id = FileId::new();
@@ -847,6 +896,46 @@ async fn js_sync_log_burst_preserves_started_event() {
 }
 
 #[tokio::test]
+async fn http_globals_are_the_module_constructors() {
+    let (logs, _) = run(
+        r#"
+            import * as http from "lamprey:http";
+            export const name = "http";
+            export function register() {}
+            for (const cls of [Headers, Request, Response, FormData]) {
+                if (typeof cls !== "function" || cls !== http[cls.name]) throw Error(cls.name);
+            }
+            log.info("same");
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(logs, ["same"]);
+}
+
+#[tokio::test]
+async fn form_data_preserves_files_and_replaces_duplicate_fields_in_place() {
+    let (logs, _) = run(
+        r#"
+            export const name = "files";
+            export function register() {}
+            const data = new FormData();
+            const file = new File(["ok"], "orig", { type: "text/plain", lastModified: 12 });
+            data.append("a", file);
+            data.append("b", new Blob(["hi"]));
+            data.append("a", 42);
+            log.info([data.get("a") === file, data.getAll("a")[1], data.get("b").name].join());
+            data.set("a", file, "renamed");
+            const f = data.get("a");
+            log.info([[...data.keys()].join(), f.name, f.lastModified, f.type, await f.text()].join());
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(logs, ["true,42,blob", "a,b,renamed,12,text/plain,ok"]);
+}
+
+#[tokio::test]
 async fn base64_uses_binary_strings_even_without_crypto() {
     let (logs, _) = run(
         r#"
@@ -952,6 +1041,129 @@ async fn url_patterns_parse_relative_patterns_and_capture_groups() {
         [
             "https://example.org/,hello,false,example.org",
             "true,true,true"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn http_bodies_track_direct_reads_and_clone_independent_bytes() {
+    let (logs, response) = run(
+        r#"
+            export const name = "http body";
+            export function register(ctl) {
+                ctl.onHttp().id("http").run(async (req) => {
+                    const copy = req.clone();
+                    const reader = req.body.getReader();
+                    log.info([req.bodyUsed, req.body.locked].join());
+                    (await reader.read()).value[0] = 0;
+                    reader.releaseLock();
+                    log.info([req.bodyUsed, copy.bodyUsed].join());
+                    try { await req.text(); } catch (e) { log.info(e.name); }
+                    const response = new Response(copy.body, { status: 201, headers: [["X-Test", "1"]] });
+                    response.headers.append("x-test", " 2 ");
+                    response.headers.append("set-cookie", "a=b");
+                    response.headers.append("set-cookie", "c=d");
+                    return response;
+                });
+            }
+        "#,
+        EvalInput::Http {
+            request: http::Request::post("/").body(Bytes::from_static(b"ok")).unwrap(),
+        },
+    ).await;
+    assert_eq!(logs, ["false,true", "true,false", "TypeError"]);
+    let response = response.unwrap();
+    assert_eq!(response.headers()["x-test"], "1, 2");
+    assert_eq!(response.headers().get_all("set-cookie").iter().count(), 2);
+    assert_eq!(response.body().as_ref(), b"ok");
+}
+
+#[tokio::test]
+async fn transferred_request_bodies_forward_errors_cancel_and_detach_null_signal() {
+    let (logs, _) = run(
+        r#"
+            export const name = "transfer";
+            export function register() {}
+            const url = "https://example.org";
+            const post = (body) => new Request(url, { method: "POST", body });
+            const failed = post(new ReadableStream({
+                pull(c) { c.error(new Error("source failed")); },
+            }));
+            try { await new Request(failed).text(); } catch (e) { log.info(e.message); }
+            const pending = post(new ReadableStream({ cancel(r) { log.info(r); } }));
+            await new Request(pending).body.cancel("stopped");
+            log.info([pending.bodyUsed, pending.body.locked, failed.body.locked].join());
+            const abort = new AbortController();
+            abort.abort();
+            const q = new Request(url, { signal: abort.signal });
+            log.info([new Request(q).signal.aborted, new Request(q, { signal: null }).signal.aborted].join());
+            const src = post("abc");
+            try { new Request(src, { method: "GET", body: null }); } catch (e) { log.info(e.name); }
+            const moved = new Request(src, { body: null });
+            log.info([src.bodyUsed, await moved.text()].join());
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        [
+            "source failed",
+            "stopped",
+            "true,false,false",
+            "true,false",
+            "TypeError",
+            "true,abc"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn form_parameters_preserve_backslashes_and_decode_fields_independently() {
+    let (logs, _) = run(
+        r#"
+            export const name = "form fields";
+            export function register() {}
+            const f = new FormData();
+            f.append("a\\", new File(["ok"], "b\\"));
+            f.append("b", new File([], "C:\\tmp\\a.bin"));
+            f.append("s", "\ufeffone");
+            f.append("s", "\ufefftwo");
+            const form = await new Response(f).formData();
+            log.info([form.get("a\\").name, form.get("b").name, ...form.getAll("s")].join());
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(logs, [r"b\,C:\tmp\a.bin,one,two"]);
+}
+
+#[tokio::test]
+async fn http_form_readers_preserve_binary_file_payloads_and_repeated_values() {
+    let (logs, _) = run(
+        r#"
+            export const name = "form";
+            export function register() {}
+            const data = new FormData();
+            data.append("f", "first");
+            data.append("f", new File([new Uint8Array([0,255,1])], "雪.bin", { type: "a/b" }));
+            const req = new Request("https://example.org", { method: "POST", body: data });
+            const [text, file] = (await req.formData()).getAll("f");
+            log.info([text, file.name, file.type, ...await file.bytes()].join());
+            const encoded = new Response(new URLSearchParams("q=one+two&q=three"));
+            log.info((await encoded.formData()).getAll("q").join());
+            const blob = await Response.json({ a: true }).blob();
+            log.info([blob.type, await blob.text()].join());
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        [
+            "first,雪.bin,a/b,0,255,1",
+            "one two,three",
+            "application/json,{\"a\":true}"
         ]
     );
 }

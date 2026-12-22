@@ -1,5 +1,6 @@
 /// <reference no-default-lib="true"/>
 /// <reference lib="es2024" />
+/// <reference path="./http.d.ts" />
 
 export { };
 
@@ -457,9 +458,80 @@ declare global {
     test(input?: URLPatternInput, baseURL?: string): boolean;
     exec(input?: URLPatternInput, baseURL?: string): URLPatternResult | null;
   }
-}
 
-/** http types */
-declare module "lamprey:http" {
-  // ...
+  type FormDataEntryValue = string | File;
+  interface FormData extends Entries<FormDataEntryValue> {}
+  class FormData {
+    append(name: string, value: string | Blob): void;
+    append(name: string, value: Blob, filename: string): void;
+    delete(name: string): void;
+    get(name: string): FormDataEntryValue | null;
+    getAll(name: string): FormDataEntryValue[];
+    has(name: string): boolean;
+    set(name: string, value: string | Blob): void;
+    set(name: string, value: Blob, filename: string): void;
+  }
+
+  type HeadersInit = StringPairs;
+  interface Headers extends Entries<string> {}
+  class Headers {
+    constructor(init?: HeadersInit);
+    append(name: string, value: string): void;
+    delete(name: string): void;
+    get(name: string): string | null;
+    getSetCookie(): string[];
+    has(name: string): boolean;
+    set(name: string, value: string): void;
+  }
+
+  type BodyInit = ArrayBuffer | ArrayBufferView | Blob | FormData | URLSearchParams | ReadableStream<Uint8Array> | string;
+  interface Body {
+    readonly body: ReadableStream<Uint8Array> | null;
+    readonly bodyUsed: boolean;
+    readonly headers: Headers;
+    readonly url: string;
+    arrayBuffer(): Promise<ArrayBuffer>;
+    blob(): Promise<Blob>;
+    bytes(): Promise<Uint8Array>;
+    formData(): Promise<FormData>;
+    json(): Promise<unknown>;
+    text(): Promise<string>;
+  }
+
+  type RequestInfo = string | URL | Request;
+  type RequestRedirect = "follow" | "error" | "manual";
+  interface RequestInit {
+    body?: BodyInit | null;
+    headers?: HeadersInit;
+    method?: string;
+    redirect?: RequestRedirect;
+    signal?: AbortSignal | null;
+  }
+  interface Request extends Body {}
+  class Request {
+    constructor(input: RequestInfo, init?: RequestInit);
+    readonly method: string;
+    readonly redirect: RequestRedirect;
+    readonly signal: AbortSignal;
+    clone(): Request;
+  }
+
+  interface ResponseInit {
+    headers?: HeadersInit;
+    status?: number;
+    statusText?: string;
+  }
+  interface Response extends Body {}
+  class Response {
+    constructor(body?: BodyInit | null, init?: ResponseInit);
+    static error(): Response;
+    static json(value: unknown, init?: ResponseInit): Response;
+    static redirect(url: string | URL, status?: number): Response;
+    readonly ok: boolean;
+    readonly redirected: boolean;
+    readonly status: number;
+    readonly statusText: string;
+    readonly type: "default" | "basic" | "error";
+    clone(): Response;
+  }
 }

@@ -4911,6 +4911,7 @@ dependencies = [
  "futures",
  "http 1.5.0",
  "lamprey-common",
+ "multer",
  "nanoid",
  "openssl",
  "rquickjs",

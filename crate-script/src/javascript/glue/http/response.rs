@@ -1,131 +1,84 @@
 use bytes::Bytes;
-use http::{HeaderMap, HeaderName, HeaderValue};
+use http::{HeaderName, HeaderValue};
 use rquickjs::{
-    Ctx, FromJs, JsLifetime, Result as JsResult,
-    class::{Trace, Tracer},
-    prelude::Opt,
+    Class, Coerced, Ctx, Exception, JsLifetime, Object, Promise, Result as JsResult, Value,
+    class::Trace, prelude::Opt,
 };
 
-use crate::javascript::glue::{
-    blob::{Blob, body_part},
-    http::Headers,
-};
+use super::{clone_body, hook};
+use crate::javascript::glue::{blob::Blob, http::Headers};
 
 /// http response object
-#[rquickjs::class]
-#[derive(Clone, JsLifetime)]
-pub struct Response {
+#[rquickjs::class(rename_all = "camelCase")]
+#[derive(Clone, JsLifetime, Trace)]
+pub struct Response<'js> {
     pub(crate) status: u16,
     pub(crate) url: String,
-    pub(crate) headers: HeaderMap,
-    pub(crate) body: Bytes,
+    #[qjs(get)]
+    pub(crate) headers: Class<'js, Headers>,
+    #[qjs(get)]
+    pub(crate) body: Value<'js>,
     pub(crate) redirected: bool,
-    // TODO: statusText, bodyUsed, ok
+    #[qjs(get)]
+    status_text: String,
 }
 
-impl<'js> Trace<'js> for Response {
-    fn trace<'a>(&self, _tracer: Tracer<'a, 'js>) {}
+impl<'js> Response<'js> {
+    pub(crate) async fn into_http(self, ctx: &Ctx<'js>) -> JsResult<http::Response<Bytes>> {
+        let status = http::StatusCode::from_u16(self.status)
+            .map_err(|_| Exception::throw_type(ctx, "Invalid response status"))?;
+        let headers = self.headers.try_borrow()?.clone().into_http(ctx)?;
+        let body: Promise = hook(ctx, "consume")?.call((self.body,))?;
+        let blob = body.into_future::<Class<Blob>>().await?;
+        let mut response = http::Response::new(blob.try_borrow()?.data.clone());
+        *response.status_mut() = status;
+        *response.headers_mut() = headers;
+        Ok(response)
+    }
 }
 
 #[rquickjs::methods]
 #[qjs(rename_all = "camelCase")]
-impl Response {
+impl<'js> Response<'js> {
     #[qjs(constructor)]
-    fn new<'js>(
-        body: rquickjs::Value<'js>,
-        init: Opt<rquickjs::Value<'js>>,
-        ctx: Ctx<'js>,
-    ) -> JsResult<Self> {
+    fn new(ctx: Ctx<'js>, body: Opt<Value<'js>>, init: Opt<Option<Object<'js>>>) -> JsResult<Self> {
         let mut status = 200;
-        let mut headers_js: Option<rquickjs::Value<'js>> = None;
-
-        // extract values from init object directly
-        if let Some(init_val) = init.0 {
-            if !init_val.is_undefined() && !init_val.is_null() {
-                let obj = init_val.into_object().ok_or_else(|| {
-                    rquickjs::Error::new_from_js("ResponseInit", "expected object")
-                })?;
-
-                if let Some(s) = obj.get::<_, Option<u16>>("status")? {
-                    status = s;
+        let mut status_text = String::new();
+        let mut headers = Headers::default();
+        if let Some(init) = init.0.flatten() {
+            if let Some(code) = init.get::<_, Option<Coerced<f64>>>("status")? {
+                if !(200.0..=599.0).contains(&code.0) || code.0.fract() != 0.0 {
+                    return Err(Exception::throw_range(&ctx, "Invalid response status"));
                 }
-
-                headers_js = obj.get::<_, Option<rquickjs::Value<'js>>>("headers")?;
+                status = code.0 as u16;
             }
+            status_text = init
+                .get::<_, Option<String>>("statusText")?
+                .unwrap_or_default();
+            if !status_text
+                .chars()
+                .all(|c| matches!(c, '\t' | ' '..='~' | '\u{80}'..='\u{ff}'))
+            {
+                return Err(Exception::throw_type(&ctx, "Invalid status text"));
+            }
+            headers = Headers::from_init(&ctx, init.get("headers")?)?;
         }
-
-        // parse headers
-        let mut headers = HeaderMap::new();
-        if let Some(h_val) = headers_js {
-            if let Ok(headers_class) = rquickjs::Class::<Headers>::from_js(&ctx, h_val.clone()) {
-                // headers class
-                headers = headers_class.borrow().headers.clone();
-            } else if let Some(obj) = h_val.as_object() {
-                // plain js object
-                for pair in obj.props::<String, String>() {
-                    let (key, value) = pair?;
-                    let name = HeaderName::from_bytes(key.as_bytes()).map_err(|e| {
-                        rquickjs::Error::new_from_js_message(
-                            "header",
-                            "invalid name",
-                            e.to_string(),
-                        )
-                    })?;
-                    let val = HeaderValue::from_str(&value).map_err(|e| {
-                        rquickjs::Error::new_from_js_message(
-                            "header",
-                            "invalid value",
-                            e.to_string(),
-                        )
-                    })?;
-                    headers.append(name, val);
-                }
-            } else if !h_val.is_undefined() && !h_val.is_null() {
-                // ignore undefined/null, reject everything else
-                return Err(rquickjs::Error::new_from_js(
-                    "Headers",
-                    "expected object or Headers instance",
-                ));
+        let headers = Class::instance(ctx.clone(), headers)?;
+        let body = match body.0.filter(|v| !v.is_null() && !v.is_undefined()) {
+            None => Value::new_null(ctx.clone()),
+            Some(_) if matches!(status, 204 | 205 | 304) => {
+                return Err(Exception::throw_type(&ctx, "Unexpected body"));
             }
-        }
-
-        let body_bytes = if body.is_null() || body.is_undefined() {
-            Bytes::new()
-        } else {
-            let part = body_part(&ctx, body)?;
-            if !part.ty.is_empty() && !headers.contains_key(http::header::CONTENT_TYPE) {
-                headers.insert(
-                    http::header::CONTENT_TYPE,
-                    HeaderValue::from_str(&part.ty)
-                        .map_err(|_| rquickjs::Error::new_from_js("Blob.type", "Content-Type"))?,
-                );
-            }
-            part.data
+            Some(input) => hook(&ctx, "extract")?.call((input, headers.clone()))?,
         };
-
         Ok(Self {
             status,
             headers,
-            body: body_bytes,
+            body,
             url: String::new(),
             redirected: false,
+            status_text,
         })
-    }
-
-    // /// response body
-    // fn body<'js>(&self, _ctx: Ctx<'js>) -> rquickjs::Result<rquickjs::Value<'js>> {
-    //     todo!()
-    // }
-
-    /// response headers
-    #[qjs(get)]
-    fn headers<'js>(&self, ctx: Ctx<'js>) -> JsResult<rquickjs::Class<'js, Headers>> {
-        rquickjs::Class::instance(
-            ctx,
-            Headers {
-                headers: self.headers.clone(),
-            },
-        )
     }
 
     /// http status code
@@ -140,13 +93,10 @@ impl Response {
         Ok(self.url.clone())
     }
 
-    // fn status_text(&self, _ctx: Ctx<'_>) -> rquickjs::Result<String> {
-    //     todo!()
-    // }
-
-    // fn body_used(&self, _ctx: Ctx<'_>) -> rquickjs::Result<bool> {
-    //     todo!()
-    // }
+    #[qjs(get, rename = "type")]
+    fn ty(&self) -> &'static str {
+        if self.status == 0 { "error" } else { "default" }
+    }
 
     /// true if response status is a success
     ///
@@ -162,122 +112,54 @@ impl Response {
         Ok(self.redirected)
     }
 
-    /// returns the body as text
-    fn text<'js>(&self, ctx: Ctx<'js>) -> JsResult<rquickjs::Promise<'js>> {
-        let (promise, resolve, _reject) = ctx.promise()?;
-        let text = String::from_utf8_lossy(&self.body).to_string();
-        resolve.call::<_, ()>((text,))?;
-        Ok(promise)
-    }
-
-    /// returns the body parsed as JSON
-    fn json<'js>(&self, ctx: Ctx<'js>) -> JsResult<rquickjs::Promise<'js>> {
-        let (promise, resolve, reject) = ctx.promise()?;
-
-        match serde_json::from_slice::<serde_json::Value>(&self.body) {
-            Ok(value) => {
-                match rquickjs_serde::to_value(ctx.clone(), value) {
-                    Ok(js_val) => resolve.call::<_, ()>((js_val,)),
-                    Err(e) => reject.call::<_, ()>((rquickjs::Exception::from_message(
-                        ctx,
-                        &format!("Failed to serialize JSON: {}", e),
-                    )
-                    .map_err(|_| rquickjs::Error::Exception)?,)),
-                }?;
-            }
-            Err(e) => {
-                let error_msg = format!("Failed to parse JSON: {}", e);
-                let js_error = rquickjs::Exception::from_message(ctx, &error_msg)?;
-                reject.call::<_, ()>((js_error,))?;
-            }
-        }
-
-        Ok(promise)
-    }
-
-    /// returns the body as an ArrayBuffer
-    fn array_buffer<'js>(&self, ctx: Ctx<'js>) -> JsResult<rquickjs::Promise<'js>> {
-        let (promise, resolve, _reject) = ctx.promise()?;
-        let ab = rquickjs::ArrayBuffer::new(ctx, self.body.as_ref())?;
-        resolve.call::<_, ()>((ab,))?;
-        Ok(promise)
-    }
-
-    /// returns the body as a Blob
-    fn blob<'js>(&self, ctx: Ctx<'js>) -> JsResult<rquickjs::Promise<'js>> {
-        let (promise, resolve, _reject) = ctx.promise()?;
-        let ty = self
-            .headers
-            .get(http::header::CONTENT_TYPE)
-            .and_then(|v| v.to_str().ok())
-            .unwrap_or_default();
-        let blob = Blob::from_bytes(self.body.clone(), ty);
-        let blob = rquickjs::Class::instance(ctx, blob)?;
-        resolve.call::<_, ()>((blob,))?;
-        Ok(promise)
+    #[qjs(rename = "clone")]
+    fn clone_response(&mut self, ctx: Ctx<'js>) -> JsResult<Self> {
+        let headers = Class::instance(ctx.clone(), self.headers.try_borrow()?.clone())?;
+        let body = clone_body(&ctx, &mut self.body)?;
+        Ok(Self {
+            headers,
+            body,
+            ..self.clone()
+        })
     }
 
     #[qjs(static, rename = "json")]
-    fn new_json<'js>(
-        ctx: Ctx<'js>,
-        data: rquickjs::Value<'js>,
-        init: Opt<rquickjs::Value<'js>>,
-    ) -> JsResult<Self> {
-        let data_str = ctx
+    fn new_json(ctx: Ctx<'js>, data: Value<'js>, init: Opt<Option<Object<'js>>>) -> JsResult<Self> {
+        let json = ctx
             .json_stringify(data)?
-            .ok_or_else(|| rquickjs::Error::new_from_js("your data", "string"))?
-            .into_value();
-
-        let mut response = Self::new(data_str, init, ctx.clone())?;
-
-        let ctype_name = HeaderName::from_static("content-type");
-        if !response.headers.contains_key(&ctype_name) {
-            response
-                .headers
-                .insert(ctype_name, HeaderValue::from_static("application/json"));
-        }
-
-        Ok(response)
+            .ok_or_else(|| Exception::throw_type(&ctx, "Value is not JSON"))?
+            .to_string()?;
+        let body = Blob::from_bytes(json.into(), "application/json");
+        let body = Class::instance(ctx.clone(), body)?.into_value();
+        Self::new(ctx, Opt(Some(body)), init)
     }
 
     /// create a new network error response
     #[qjs(static, rename = "error")]
-    fn new_error() -> Self {
-        Self {
-            status: 0,
-            url: String::new(),
-            headers: HeaderMap::new(),
-            body: Bytes::new(),
-            redirected: false,
-        }
+    fn new_error(ctx: Ctx<'js>) -> JsResult<Self> {
+        let mut response = Self::new(ctx, Opt(None), Opt(None))?;
+        response.status = 0;
+        Ok(response)
     }
 
     /// create a new redirect response
     #[qjs(static, rename = "redirect")]
-    fn new_redirect(url: String, status: Opt<u16>) -> JsResult<Self> {
+    fn new_redirect(ctx: Ctx<'js>, url: Coerced<String>, status: Opt<u16>) -> JsResult<Self> {
         let status = status.0.unwrap_or(302);
-
         if !matches!(status, 301 | 302 | 303 | 307 | 308) {
-            return Err(rquickjs::Error::new_from_js(
-                "RangeError",
-                "Invalid redirect status code",
-            ));
+            return Err(Exception::throw_range(&ctx, "Invalid redirect status code"));
         }
-
-        let mut headers = HeaderMap::new();
-        let loc_val = HeaderValue::from_str(&url).map_err(|e| {
-            // TODO: double check that new_from_js_message is being used correctly
-            rquickjs::Error::new_from_js_message("TypeError", "Invalid redirect URL", e.to_string())
-        })?;
-
-        headers.insert(HeaderName::from_static("location"), loc_val);
-
-        Ok(Self {
-            status,
-            url: String::new(),
-            headers,
-            body: Bytes::new(),
-            redirected: false,
-        })
+        let url = url::Url::parse(&url.0)
+            .map_err(|_| Exception::throw_type(&ctx, "Invalid redirect URL"))?;
+        let loc_val = HeaderValue::from_str(url.as_str())
+            .map_err(|_| Exception::throw_type(&ctx, "Invalid redirect URL"))?;
+        let mut response = Self::new(ctx, Opt(None), Opt(None))?;
+        response.status = status;
+        response
+            .headers
+            .try_borrow_mut()?
+            .headers
+            .insert(HeaderName::from_static("location"), loc_val);
+        Ok(response)
     }
 }

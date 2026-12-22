@@ -139,9 +139,10 @@ impl rquickjs::loader::Loader for ModuleLoader {
                 .map_err(|_| rquickjs::Error::new_loading(name))?;
 
             return match builtin {
-                LampreyModule::Http => Module::declare_def::<super::glue::http::js_inner, _>(
+                LampreyModule::Http => Module::declare(
                     ctx.clone(),
-                    "lamprey:http",
+                    name,
+                    "export const { Headers, Request, Response, FormData } = globalThis;",
                 ),
                 _ => super::glue::events::BUNDLE.clone().load(ctx, name, attrs),
             };

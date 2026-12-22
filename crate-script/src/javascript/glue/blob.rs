@@ -250,7 +250,7 @@ fn parse_file_options<'js>(ctx: &Ctx<'js>, options: Opt<Value<'js>>) -> JsResult
     Ok((ty, last_modified))
 }
 
-fn now_millis() -> i64 {
+pub(super) fn now_millis() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|duration| duration.as_millis() as i64)

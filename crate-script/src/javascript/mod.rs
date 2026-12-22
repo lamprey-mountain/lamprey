@@ -388,8 +388,9 @@ fn setup_environment(
     glue::crypto::setup(ctx)?;
     glue::abort::setup(ctx)?;
     glue::base64::setup(ctx)?;
-    glue::streams::setup(ctx)?;
+    let streams = glue::streams::setup(ctx)?;
     glue::encoding::setup(ctx)?;
+    glue::http::setup(ctx, streams)?;
     ctx.eval::<(), _>(r#"globalThis.navigator = Object.freeze({ userAgent: "Lamprey" })"#)?;
 
     globals.set("log", glue::log::Logger::new(sender, script_id))?;
@@ -631,21 +632,15 @@ async fn run_handlers<'js>(
             if let Some(callback) = callback {
                 let handler = callback.restore(&ctx)?;
 
-                let response = handler.call::<_, rquickjs::Value>((glue::http::Request {
-                    method: request.method().to_string(),
-                    url: request.uri().to_string(),
-                    headers: request.headers().to_owned(),
-                    body: request.into_body(),
-                },))?;
-
+                let request = glue::http::Request::from_http(&ctx, request)
+                    .map_err(|err| js_error(&ctx, err))?;
+                let response = handler.call::<_, rquickjs::Value>((request,))?;
                 let response = settle(&ctx, response).await?;
                 let response = glue::http::Response::from_js(&ctx, response)?;
-
-                let mut builder = http::Response::builder().status(response.status);
-                if let Some(h) = builder.headers_mut() {
-                    *h = response.headers;
-                }
-                let response = builder.body(response.body).unwrap();
+                let response = response
+                    .into_http(&ctx)
+                    .await
+                    .map_err(|err| js_error(&ctx, err))?;
 
                 events_sender.send(Arc::new(ExecutionEvent::HttpResponse(response)))?;
             }
