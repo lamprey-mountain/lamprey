@@ -441,11 +441,12 @@ pub trait DataChannel {
     // async fn channel_create(&mut self, channel: Channel) -> Result<()>;
     async fn channel_get_remote(&mut self, remote: &RemoteReq<ChannelId>) -> Result<Channel>;
     async fn channel_create(&mut self, create: DbChannelCreate) -> Result<ChannelId>;
+    /// Returns the thread archived to make space, if any. Notify after commit.
     async fn channel_create_with_id(
         &mut self,
         id: ChannelId,
         create: DbChannelCreate,
-    ) -> Result<()>;
+    ) -> Result<Option<ChannelId>>;
     async fn channel_get(&mut self, channel_id: ChannelId) -> Result<Channel>;
     async fn channel_get_many(&mut self, channel_ids: &[ChannelId]) -> Result<Vec<Channel>>;
     async fn channel_get_private(

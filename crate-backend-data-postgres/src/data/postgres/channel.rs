@@ -35,11 +35,17 @@ const THREAD_TYPES: &[DbChannelType] = &[
     DbChannelType::DocumentComment,
 ];
 
+enum Admission {
+    Create,
+    Reactivate,
+}
+
 async fn check_capacity(
     tx: &mut sqlx::PgConnection,
     room_id: Uuid,
     ty: DbChannelType,
-) -> Result<()> {
+    admission: Admission,
+) -> Result<Option<ChannelId>> {
     // don't combine the lock and count. two creates can both see 1023 if the
     // second takes its snapshot before it waits for the lock.
     sqlx::query("SELECT id FROM room WHERE id = $1 FOR NO KEY UPDATE")
@@ -64,11 +70,42 @@ async fn check_capacity(
     .fetch_one(&mut *tx)
     .await?;
 
-    if active >= i64::from(limit) {
-        let message = format!("{code} (max {limit})");
-        return Err(ApiError::with_message(code, message).into());
+    if active < i64::from(limit) {
+        return Ok(None);
     }
-    Ok(())
+    if is_thread && matches!(admission, Admission::Create) {
+        // don't immediately re-archive a thread someone just reopened.
+        // unarchiving bumps last_activity_at; empty threads only have their id.
+        let archived = sqlx::query_scalar::<_, Uuid>(
+            "WITH archived AS (
+                 UPDATE channel SET archived_at = now(), version_id = $3
+                 WHERE id = (
+                     SELECT id FROM channel
+                     WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL
+                       AND type = ANY($2)
+                       AND coalesce(last_activity_at, extract_timestamp_from_uuid_v7(id))
+                           <= now() - interval '5 minutes'
+                     ORDER BY coalesce(last_activity_at, extract_timestamp_from_uuid_v7(id)), id
+                     LIMIT 1 FOR NO KEY UPDATE
+                 ) RETURNING id, parent_id
+             ), unpinned AS (
+                 UPDATE channel c SET version_id = $4,
+                     pinned_thread_ids = array_remove(c.pinned_thread_ids, a.id)
+                 FROM archived a WHERE c.id = a.parent_id AND a.id = ANY(c.pinned_thread_ids)
+             ) SELECT id FROM archived",
+        )
+        .bind(room_id)
+        .bind(THREAD_TYPES)
+        .bind(*ChannelVerId::new())
+        .bind(*ChannelVerId::new())
+        .fetch_optional(&mut *tx)
+        .await?;
+        if let Some(id) = archived {
+            return Ok(Some(id.into()));
+        }
+    }
+    let message = format!("{code} (max {limit})");
+    Err(ApiError::with_message(code, message).into())
 }
 
 #[async_trait]
@@ -102,12 +139,14 @@ impl DataChannel for Postgres {
         &mut self,
         channel_id: ChannelId,
         create: DbChannelCreate,
-    ) -> Result<()> {
+    ) -> Result<Option<ChannelId>> {
         let mut tx = self.begin_tx().await?;
 
-        if let Some(room_id) = create.room_id {
-            check_capacity(tx.ext(), room_id, create.ty).await?;
-        }
+        let archived = if let Some(room_id) = create.room_id {
+            check_capacity(tx.ext(), room_id, create.ty, Admission::Create).await?
+        } else {
+            None
+        };
 
         query!(
             "
@@ -157,7 +196,7 @@ impl DataChannel for Postgres {
 
         tx.commit().await?;
         info!("inserted channel");
-        Ok(())
+        Ok(archived)
     }
 
     async fn channel_get(&mut self, channel_id: ChannelId) -> Result<Channel> {
@@ -295,7 +334,7 @@ impl DataChannel for Postgres {
 
         if patch.archived == Some(false) && thread.is_archived() && thread.deleted_at.is_none() {
             if let Some(room_id) = thread.room_id {
-                check_capacity(tx.ext(), *room_id, thread.ty.into()).await?;
+                check_capacity(tx.ext(), *room_id, thread.ty.into(), Admission::Reactivate).await?;
             }
         }
 
@@ -543,7 +582,7 @@ impl DataChannel for Postgres {
         .fetch_one(tx.ext())
         .await?;
         if let (Some(room_id), true) = (room_id, reactivating) {
-            check_capacity(tx.ext(), room_id, ty).await?;
+            check_capacity(tx.ext(), room_id, ty, Admission::Reactivate).await?;
         }
 
         let version_id = ChannelVerId::new();
@@ -911,7 +950,7 @@ impl Postgres {
 
         let ty: DbChannelType = channel.ty.into();
         if let Some(room_id) = channel.room_id {
-            check_capacity(tx.ext(), *room_id, ty).await?;
+            check_capacity(tx.ext(), *room_id, ty, Admission::Create).await?;
         }
 
         let locked = todo!("handle locked, locked_until, locked_roles");
