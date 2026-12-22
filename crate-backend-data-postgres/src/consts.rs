@@ -1,8 +1,13 @@
 /// the maximum number of roles per room. clients should be able to fetch everything in one request.
 pub const MAX_ROLE_COUNT: u32 = 256;
 
-/// the maximum number of active channels per room. clients should be able to fetch everything in one request.
+/// the maximum number of active non-thread channels per room. clients should be able
+/// to fetch all of them in one pagination request.
 pub const MAX_CHANNEL_COUNT: u32 = 1024;
+
+/// the maximum number of active threads across all parents in a room. clients should
+/// be able to fetch all of them in one pagination request.
+pub const MAX_THREAD_COUNT: u32 = 1024;
 
 /// the maximum number of permission overwrites per channel
 pub const MAX_PERMISSION_OVERWRITES: u32 = 64;

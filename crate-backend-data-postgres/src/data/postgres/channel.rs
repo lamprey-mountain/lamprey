@@ -14,6 +14,7 @@ use common::v1::types::{Channel, ChannelReorder, RoomVerId};
 use sqlx::{query, query_file_as, query_scalar};
 use time::PrimitiveDateTime;
 use tracing::{info, warn};
+use uuid::Uuid;
 
 use crate::error::Result;
 use crate::types::{
@@ -25,6 +26,50 @@ use crate::{Error, gen_paginate};
 use crate::data::DataChannel;
 
 use super::{Pagination, Postgres};
+
+// keep in sync with ChannelType::is_thread
+const THREAD_TYPES: &[DbChannelType] = &[
+    DbChannelType::ThreadPublic,
+    DbChannelType::ThreadPrivate,
+    DbChannelType::ThreadForum2,
+    DbChannelType::DocumentComment,
+];
+
+async fn check_capacity(
+    tx: &mut sqlx::PgConnection,
+    room_id: Uuid,
+    ty: DbChannelType,
+) -> Result<()> {
+    // don't combine the lock and count. two creates can both see 1023 if the
+    // second takes its snapshot before it waits for the lock.
+    sqlx::query("SELECT id FROM room WHERE id = $1 FOR NO KEY UPDATE")
+        .bind(room_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+    let is_thread = THREAD_TYPES.contains(&ty);
+    let (code, limit) = if is_thread {
+        (ErrorCode::TooManyThreads, crate::consts::MAX_THREAD_COUNT)
+    } else {
+        (ErrorCode::TooManyChannels, crate::consts::MAX_CHANNEL_COUNT)
+    };
+    let active = sqlx::query_scalar::<_, i64>(
+        "SELECT count(*) FROM channel
+         WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL
+           AND (type = ANY($2)) = $3",
+    )
+    .bind(room_id)
+    .bind(THREAD_TYPES)
+    .bind(is_thread)
+    .fetch_one(&mut *tx)
+    .await?;
+
+    if active >= i64::from(limit) {
+        let message = format!("{code} (max {limit})");
+        return Err(ApiError::with_message(code, message).into());
+    }
+    Ok(())
+}
 
 #[async_trait]
 impl DataChannel for Postgres {
@@ -61,20 +106,7 @@ impl DataChannel for Postgres {
         let mut tx = self.begin_tx().await?;
 
         if let Some(room_id) = create.room_id {
-            let count: i64 = query_scalar!(
-                "SELECT count(*) FROM channel WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL",
-                room_id
-            )
-            .fetch_one(tx.ext())
-            .await?
-            .unwrap_or(0);
-
-            if count as u32 >= crate::consts::MAX_CHANNEL_COUNT {
-                return Err(Error::BadRequest(format!(
-                    "too many active channels (max {})",
-                    crate::consts::MAX_CHANNEL_COUNT
-                )));
-            }
+            check_capacity(tx.ext(), room_id, create.ty).await?;
         }
 
         query!(
@@ -250,28 +282,20 @@ impl DataChannel for Postgres {
         patch: ChannelPatch,
     ) -> Result<ChannelVerId> {
         let mut tx = self.begin_tx().await?;
+        // otherwise e.g. renaming a thread could undo a concurrent archive
+        sqlx::query("SELECT id FROM channel WHERE id = $1 FOR NO KEY UPDATE")
+            .bind(*thread_id)
+            .fetch_one(tx.ext())
+            .await?;
         let db_chan = query_file_as!(DbChannel, "sql/channel_get.sql", *thread_id)
             .fetch_one(tx.ext())
             .await?;
         let mut last_activity_at = db_chan.last_activity_at;
         let thread: Channel = db_chan.into();
 
-        if patch.archived == Some(false) && thread.is_archived() {
+        if patch.archived == Some(false) && thread.is_archived() && thread.deleted_at.is_none() {
             if let Some(room_id) = thread.room_id {
-                let count: i64 = query_scalar!(
-                    "SELECT count(*) FROM channel WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL",
-                    *room_id
-                )
-                .fetch_one(tx.ext())
-                .await?
-                .unwrap_or(0);
-
-                if count as u32 >= crate::consts::MAX_CHANNEL_COUNT {
-                    return Err(Error::BadRequest(format!(
-                        "too many active channel (max {})",
-                        crate::consts::MAX_CHANNEL_COUNT
-                    )));
-                }
+                check_capacity(tx.ext(), *room_id, thread.ty.into()).await?;
             }
         }
 
@@ -511,25 +535,15 @@ impl DataChannel for Postgres {
     async fn channel_undelete(&mut self, thread_id: ChannelId) -> Result<()> {
         let mut tx = self.begin_tx().await?;
 
-        if let Some(room_id) =
-            query_scalar!("SELECT room_id FROM channel WHERE id = $1", *thread_id)
-                .fetch_one(tx.ext())
-                .await?
-        {
-            let count: i64 = query_scalar!(
-                "SELECT count(*) FROM channel WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL",
-                room_id
-            )
-            .fetch_one(tx.ext())
-            .await?
-            .unwrap_or(0);
-
-            if count as u32 >= crate::consts::MAX_CHANNEL_COUNT {
-                return Err(Error::BadRequest(format!(
-                    "too many active channel (max {})",
-                    crate::consts::MAX_CHANNEL_COUNT
-                )));
-            }
+        let (room_id, ty, reactivating) = sqlx::query_as::<_, (Option<Uuid>, DbChannelType, bool)>(
+            "SELECT room_id, type, deleted_at IS NOT NULL AND archived_at IS NULL
+             FROM channel WHERE id = $1 FOR NO KEY UPDATE",
+        )
+        .bind(*thread_id)
+        .fetch_one(tx.ext())
+        .await?;
+        if let (Some(room_id), true) = (room_id, reactivating) {
+            check_capacity(tx.ext(), room_id, ty).await?;
         }
 
         let version_id = ChannelVerId::new();
@@ -895,25 +909,11 @@ impl Postgres {
     async fn channel_create2(&mut self, channel: Channel) -> Result<()> {
         let mut tx = self.begin_tx().await?;
 
-        // TODO: enforce this at a higher level
+        let ty: DbChannelType = channel.ty.into();
         if let Some(room_id) = channel.room_id {
-            let count: i64 = query_scalar!(
-                "SELECT count(*) FROM channel WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL",
-                *room_id
-            )
-            .fetch_one(tx.ext())
-            .await?
-            .unwrap_or(0);
-
-            if count as u32 >= crate::consts::MAX_CHANNEL_COUNT {
-                return Err(Error::BadRequest(format!(
-                    "too many active channels (max {})",
-                    crate::consts::MAX_CHANNEL_COUNT
-                )));
-            }
+            check_capacity(tx.ext(), *room_id, ty).await?;
         }
 
-        let ty: DbChannelType = channel.ty.into();
         let locked = todo!("handle locked, locked_until, locked_roles");
 
         // missing fields: position, deleted_at, archived_at, latest_seq, document, wiki, calendar
