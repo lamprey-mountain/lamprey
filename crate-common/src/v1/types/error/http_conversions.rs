@@ -70,6 +70,7 @@ impl ErrorCode {
             ErrorCode::InsufficientRank => StatusCode::FORBIDDEN,
             ErrorCode::InsufficientRankToManageUser => StatusCode::FORBIDDEN,
             ErrorCode::CannotModifyDefaultRole => StatusCode::BAD_REQUEST,
+            ErrorCode::TooManyChannels | ErrorCode::TooManyThreads => StatusCode::BAD_REQUEST,
             ErrorCode::DmThreadMissingRecipients => StatusCode::BAD_REQUEST,
             ErrorCode::DmThreadSinglePersonOnly => StatusCode::BAD_REQUEST,
             ErrorCode::GdmThreadMissingRecipients => StatusCode::BAD_REQUEST,

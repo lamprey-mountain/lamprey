@@ -323,6 +323,14 @@ pub enum ErrorCode {
     #[error("cannot modify the default (@everyone) role")]
     CannotModifyDefaultRole,
 
+    /// room has too many active channels
+    #[error("too many active channels")]
+    TooManyChannels,
+
+    /// room has too many active threads
+    #[error("too many active threads")]
+    TooManyThreads,
+
     // this should probably be in `fields`?
     /// dm thread is missing recipients
     #[error("dm thread is missing recipients")]
