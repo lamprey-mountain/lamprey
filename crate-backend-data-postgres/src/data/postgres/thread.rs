@@ -112,7 +112,7 @@ impl DataThread for Postgres {
         let mut tx = self.begin_tx().await?;
         let archived_ids: Vec<_> = query!(
             r#"
-            UPDATE channel
+            UPDATE channel t
             SET
                 version_id = $1,
                 archived_at = NOW()
@@ -123,6 +123,11 @@ impl DataThread for Postgres {
                 AND auto_archive_duration IS NOT NULL
                 AND last_activity_at IS NOT NULL
                 AND last_activity_at + (auto_archive_duration * INTERVAL '1 second') < NOW()
+                AND (t.parent_id IS NULL OR EXISTS (
+                    SELECT 1 FROM channel p WHERE p.id = t.parent_id
+                      AND NOT (t.id = ANY(p.pinned_thread_ids))
+                    FOR SHARE SKIP LOCKED
+                ))
             RETURNING id
             "#,
             ChannelVerId::new().into_inner()
@@ -132,26 +137,6 @@ impl DataThread for Postgres {
         .into_iter()
         .map(|row| row.id)
         .collect();
-
-        // archived threads can no longer be pinned to their parent forum
-        if !archived_ids.is_empty() {
-            query!(
-                r#"
-                UPDATE channel SET
-                    version_id = $2,
-                    pinned_thread_ids = coalesce(
-                        (SELECT array_agg(pinned) FROM unnest(pinned_thread_ids) AS pinned
-                            WHERE NOT (pinned = ANY($1))),
-                        '{}'
-                    )
-                WHERE pinned_thread_ids && $1
-                "#,
-                &archived_ids,
-                ChannelVerId::new().into_inner(),
-            )
-            .execute(tx.ext())
-            .await?;
-        }
 
         tx.commit().await?;
 

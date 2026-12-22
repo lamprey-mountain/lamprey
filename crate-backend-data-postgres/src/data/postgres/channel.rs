@@ -48,10 +48,12 @@ async fn check_capacity(
 ) -> Result<Option<ChannelId>> {
     // don't combine the lock and count. two creates can both see 1023 if the
     // second takes its snapshot before it waits for the lock.
-    sqlx::query("SELECT id FROM room WHERE id = $1 FOR NO KEY UPDATE")
-        .bind(room_id)
-        .fetch_one(&mut *tx)
-        .await?;
+    query!(
+        "SELECT id FROM room WHERE id = $1 FOR NO KEY UPDATE",
+        room_id
+    )
+    .fetch_one(&mut *tx)
+    .await?;
 
     let is_thread = THREAD_TYPES.contains(&ty);
     let (code, limit) = if is_thread {
@@ -59,14 +61,14 @@ async fn check_capacity(
     } else {
         (ErrorCode::TooManyChannels, crate::consts::MAX_CHANNEL_COUNT)
     };
-    let active = sqlx::query_scalar::<_, i64>(
-        "SELECT count(*) FROM channel
-         WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL
-           AND (type = ANY($2)) = $3",
+    let active = query_scalar!(
+        r#"SELECT count(*) AS "count!" FROM channel
+           WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL
+             AND (type = ANY($2)) = $3"#,
+        room_id,
+        THREAD_TYPES as &[DbChannelType],
+        is_thread,
     )
-    .bind(room_id)
-    .bind(THREAD_TYPES)
-    .bind(is_thread)
     .fetch_one(&mut *tx)
     .await?;
 
@@ -76,28 +78,28 @@ async fn check_capacity(
     if is_thread && matches!(admission, Admission::Create) {
         // don't immediately re-archive a thread someone just reopened.
         // unarchiving bumps last_activity_at; empty threads only have their id.
-        let archived = sqlx::query_scalar::<_, Uuid>(
-            "WITH archived AS (
-                 UPDATE channel SET archived_at = now(), version_id = $3
-                 WHERE id = (
-                     SELECT id FROM channel
-                     WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL
-                       AND type = ANY($2)
-                       AND coalesce(last_activity_at, extract_timestamp_from_uuid_v7(id))
-                           <= now() - interval '5 minutes'
-                     ORDER BY coalesce(last_activity_at, extract_timestamp_from_uuid_v7(id)), id
-                     LIMIT 1 FOR NO KEY UPDATE
-                 ) RETURNING id, parent_id
-             ), unpinned AS (
-                 UPDATE channel c SET version_id = $4,
-                     pinned_thread_ids = array_remove(c.pinned_thread_ids, a.id)
-                 FROM archived a WHERE c.id = a.parent_id AND a.id = ANY(c.pinned_thread_ids)
-             ) SELECT id FROM archived",
+        // A forum pin is stored on the parent. Serialize with pin edits there;
+        // skip a busy parent instead of waiting while holding the room lock.
+        let archived = query_scalar!(
+            r#"UPDATE channel SET archived_at = now(), version_id = $3
+               WHERE id = (
+                   SELECT t.id FROM channel t
+                   WHERE t.room_id = $1 AND t.archived_at IS NULL AND t.deleted_at IS NULL
+                     AND t.type = ANY($2)
+                     AND coalesce(t.last_activity_at, extract_timestamp_from_uuid_v7(t.id))
+                         <= now() - interval '5 minutes'
+                     AND (t.parent_id IS NULL OR EXISTS (
+                         SELECT 1 FROM channel p WHERE p.id = t.parent_id
+                           AND NOT (t.id = ANY(p.pinned_thread_ids))
+                         FOR SHARE SKIP LOCKED
+                     ))
+                   ORDER BY coalesce(t.last_activity_at, extract_timestamp_from_uuid_v7(t.id)), t.id
+                   LIMIT 1 FOR NO KEY UPDATE
+               ) RETURNING id AS "id!""#,
+            room_id,
+            THREAD_TYPES as &[DbChannelType],
+            *ChannelVerId::new(),
         )
-        .bind(room_id)
-        .bind(THREAD_TYPES)
-        .bind(*ChannelVerId::new())
-        .bind(*ChannelVerId::new())
         .fetch_optional(&mut *tx)
         .await?;
         if let Some(id) = archived {
@@ -322,10 +324,12 @@ impl DataChannel for Postgres {
     ) -> Result<ChannelVerId> {
         let mut tx = self.begin_tx().await?;
         // otherwise e.g. renaming a thread could undo a concurrent archive
-        sqlx::query("SELECT id FROM channel WHERE id = $1 FOR NO KEY UPDATE")
-            .bind(*thread_id)
-            .fetch_one(tx.ext())
-            .await?;
+        query!(
+            "SELECT id FROM channel WHERE id = $1 FOR NO KEY UPDATE",
+            *thread_id
+        )
+        .fetch_one(tx.ext())
+        .await?;
         let db_chan = query_file_as!(DbChannel, "sql/channel_get.sql", *thread_id)
             .fetch_one(tx.ext())
             .await?;
@@ -367,6 +371,25 @@ impl DataChannel for Postgres {
             .into_iter()
             .map(|i| i.into_inner())
             .collect();
+
+        // The service may have checked the thread before waiting on this
+        // forum's row lock. Recheck new pins against committed archives.
+        if patch.pinned_thread_ids.is_some() && !pinned_thread_ids.is_empty() {
+            let archived = query_scalar!(
+                r#"SELECT EXISTS (
+                    SELECT 1 FROM channel t JOIN channel p ON p.id = t.parent_id
+                    WHERE p.id = $1 AND t.id = ANY($2) AND NOT (t.id = ANY(p.pinned_thread_ids))
+                      AND t.archived_at IS NOT NULL
+                ) AS "archived!""#,
+                *thread_id,
+                &pinned_thread_ids,
+            )
+            .fetch_one(tx.ext())
+            .await?;
+            if archived {
+                return Err(ApiError::from_code(ErrorCode::ChannelArchived).into());
+            }
+        }
 
         let archived_at = match patch.archived {
             Some(true) => Some(time::OffsetDateTime::now_utc()),
@@ -574,15 +597,16 @@ impl DataChannel for Postgres {
     async fn channel_undelete(&mut self, thread_id: ChannelId) -> Result<()> {
         let mut tx = self.begin_tx().await?;
 
-        let (room_id, ty, reactivating) = sqlx::query_as::<_, (Option<Uuid>, DbChannelType, bool)>(
-            "SELECT room_id, type, deleted_at IS NOT NULL AND archived_at IS NULL
-             FROM channel WHERE id = $1 FOR NO KEY UPDATE",
+        let row = query!(
+            r#"SELECT room_id, type AS "ty: DbChannelType",
+                      deleted_at IS NOT NULL AND archived_at IS NULL AS "reactivating!"
+               FROM channel WHERE id = $1 FOR NO KEY UPDATE"#,
+            *thread_id,
         )
-        .bind(*thread_id)
         .fetch_one(tx.ext())
         .await?;
-        if let (Some(room_id), true) = (room_id, reactivating) {
-            check_capacity(tx.ext(), room_id, ty, Admission::Reactivate).await?;
+        if let (Some(room_id), true) = (row.room_id, row.reactivating) {
+            check_capacity(tx.ext(), room_id, row.ty, Admission::Reactivate).await?;
         }
 
         let version_id = ChannelVerId::new();

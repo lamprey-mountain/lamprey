@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                    SELECT 1 FROM channel t JOIN channel p ON p.id = t.parent_id\n                    WHERE p.id = $1 AND t.id = ANY($2) AND NOT (t.id = ANY(p.pinned_thread_ids))\n                      AND t.archived_at IS NOT NULL\n                ) AS \"archived!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "archived!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "612bd83eab834a8d7932e8a1b41f9fd5513c2a17514c1e0510de59a229f35b0d"
+}

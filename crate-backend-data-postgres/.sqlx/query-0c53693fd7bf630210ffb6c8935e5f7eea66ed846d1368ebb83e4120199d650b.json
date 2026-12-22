@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT count(*) AS \"count!\" FROM channel\n           WHERE room_id = $1 AND archived_at IS NULL AND deleted_at IS NULL\n             AND (type = ANY($2)) = $3",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        {
+          "Custom": {
+            "name": "channel_type[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "channel_type",
+                  "kind": {
+                    "Enum": [
+                      "Text",
+                      "Forum",
+                      "Voice",
+                      "Dm",
+                      "Gdm",
+                      "Category",
+                      "ThreadPublic",
+                      "ThreadPrivate",
+                      "Calendar",
+                      "Broadcast",
+                      "Announcement",
+                      "Forum2",
+                      "Info",
+                      "ThreadForum2",
+                      "Ticket",
+                      "Document",
+                      "DocumentComment",
+                      "Wiki",
+                      "Scripts",
+                      "DocumentBranch"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "0c53693fd7bf630210ffb6c8935e5f7eea66ed846d1368ebb83e4120199d650b"
+}

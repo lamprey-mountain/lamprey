@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE channel t\n            SET\n                version_id = $1,\n                archived_at = NOW()\n            WHERE\n                archived_at IS NULL\n                AND deleted_at IS NULL\n                AND type IN ('ThreadPublic', 'ThreadPrivate', 'ThreadForum2')\n                AND auto_archive_duration IS NOT NULL\n                AND last_activity_at IS NOT NULL\n                AND last_activity_at + (auto_archive_duration * INTERVAL '1 second') < NOW()\n                AND (t.parent_id IS NULL OR EXISTS (\n                    SELECT 1 FROM channel p WHERE p.id = t.parent_id\n                      AND NOT (t.id = ANY(p.pinned_thread_ids))\n                    FOR SHARE SKIP LOCKED\n                ))\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "channel",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "a961d92e062f972d6330d5c64ec81e3038f2bba1f9d1a1123764ca74c2ffa1ea"
+}

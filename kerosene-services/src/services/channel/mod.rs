@@ -1732,25 +1732,6 @@ impl ServiceChannels {
             } else {
                 warn!(channel_id = %thread_id, "auto archived thread channel has no room_id or parent_id");
             }
-
-            // the thread was unpinned from its parent forum
-            if let Some(parent_id) = parent_id {
-                self.invalidate(parent_id).await;
-                if let Ok(parent) = self.get(parent_id, None).await {
-                    let msg = MessageSync::ChannelUpdate {
-                        channel: Box::new(parent),
-                    };
-                    if let Some(room_id) = room_id {
-                        let _ = self.globals.messaging().broadcast_room(room_id, msg).await;
-                    } else {
-                        let _ = self
-                            .globals
-                            .messaging()
-                            .broadcast_channel(parent_id, msg)
-                            .await;
-                    }
-                }
-            }
         }
     }
 
