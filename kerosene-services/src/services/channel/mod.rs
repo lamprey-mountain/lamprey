@@ -725,40 +725,44 @@ impl ServiceChannels {
             }
         }
 
-        let channel_id = data
-            .channel_create(DbChannelCreate {
-                room_id: room_id.map(|id| id.into_inner()),
-                creator_id: user.id,
-                name: json.name.clone(),
-                description: json.description.clone(),
-                auto_name: json.auto_name,
-                auto_description: json.auto_description,
-                ty: match json.ty {
-                    ChannelType::Dm | ChannelType::Gdm => {
-                        // this should be unreachable due to the check above
-                        unreachable!("dm/gdm thread creation in room");
-                    }
-                    ty => ty.into(),
+        let channel_id = ChannelId::new();
+        let archived = data
+            .channel_create_with_id(
+                channel_id,
+                DbChannelCreate {
+                    room_id: room_id.map(|id| id.into_inner()),
+                    creator_id: user.id,
+                    name: json.name.clone(),
+                    description: json.description.clone(),
+                    auto_name: json.auto_name,
+                    auto_description: json.auto_description,
+                    ty: match json.ty {
+                        ChannelType::Dm | ChannelType::Gdm => {
+                            // this should be unreachable due to the check above
+                            unreachable!("dm/gdm thread creation in room");
+                        }
+                        ty => ty.into(),
+                    },
+                    nsfw: json.nsfw,
+                    bitrate: json.bitrate.map(|b| b as i32),
+                    user_limit: json.user_limit.map(|u| u as i32),
+                    parent_id: json.parent_id.map(|i| *i),
+                    owner_id: None,
+                    icon: json.icon.map(|i| *i),
+                    invitable: json.invitable,
+                    auto_archive_duration: json.auto_archive_duration.map(|d| d as i64),
+                    default_auto_archive_duration: json
+                        .default_auto_archive_duration
+                        .flatten()
+                        .map(|d| d as i64),
+                    slowmode_thread: json.slowmode_thread.map(|d| d as i64),
+                    slowmode_message: json.slowmode_message.map(|d| d as i64),
+                    default_slowmode_message: json.default_slowmode_message.map(|d| d as i64),
+                    tags: json.tags,
+                    url: json.url,
+                    locked: false,
                 },
-                nsfw: json.nsfw,
-                bitrate: json.bitrate.map(|b| b as i32),
-                user_limit: json.user_limit.map(|u| u as i32),
-                parent_id: json.parent_id.map(|i| *i),
-                owner_id: None,
-                icon: json.icon.map(|i| *i),
-                invitable: json.invitable,
-                auto_archive_duration: json.auto_archive_duration.map(|d| d as i64),
-                default_auto_archive_duration: json
-                    .default_auto_archive_duration
-                    .flatten()
-                    .map(|d| d as i64),
-                slowmode_thread: json.slowmode_thread.map(|d| d as i64),
-                slowmode_message: json.slowmode_message.map(|d| d as i64),
-                default_slowmode_message: json.default_slowmode_message.map(|d| d as i64),
-                tags: json.tags,
-                url: json.url,
-                locked: false,
-            })
+            )
             .await?;
 
         if let Some(room_id) = room_id {
@@ -839,6 +843,9 @@ impl ServiceChannels {
         data.thread_member_put(channel_id, user.id, ThreadMemberCreate {})
             .await?;
         data.commit().await?;
+        if let Some(id) = archived {
+            self.notify_auto_archive(id).await;
+        }
 
         let thread_member = self
             .globals
@@ -1041,11 +1048,14 @@ impl ServiceChannels {
             tags: json.tags,
         };
 
-        data.channel_create_with_id(thread_id, create).await?;
+        let archived = data.channel_create_with_id(thread_id, create).await?;
 
         data.thread_member_put(thread_id, user.id, ThreadMemberCreate::default())
             .await?;
         data.commit().await?;
+        if let Some(id) = archived {
+            self.notify_auto_archive(id).await;
+        }
 
         let channel = srv.channels.get(thread_id, Some(user.id)).await?;
 
@@ -1702,6 +1712,48 @@ impl ServiceChannels {
         Ok(out)
     }
 
+    async fn notify_auto_archive(&self, thread_id: ChannelId) {
+        self.invalidate(thread_id).await;
+
+        if let Ok(channel) = self.get(thread_id, None).await {
+            let room_id = channel.room_id;
+            let parent_id = channel.parent_id;
+            let msg = MessageSync::ChannelUpdate {
+                channel: Box::new(channel),
+            };
+            if let Some(room_id) = room_id {
+                let _ = self.globals.messaging().broadcast_room(room_id, msg).await;
+            } else if let Some(parent_id) = parent_id {
+                let _ = self
+                    .globals
+                    .messaging()
+                    .broadcast_channel(parent_id, msg)
+                    .await;
+            } else {
+                warn!(channel_id = %thread_id, "auto archived thread channel has no room_id or parent_id");
+            }
+
+            // the thread was unpinned from its parent forum
+            if let Some(parent_id) = parent_id {
+                self.invalidate(parent_id).await;
+                if let Ok(parent) = self.get(parent_id, None).await {
+                    let msg = MessageSync::ChannelUpdate {
+                        channel: Box::new(parent),
+                    };
+                    if let Some(room_id) = room_id {
+                        let _ = self.globals.messaging().broadcast_room(room_id, msg).await;
+                    } else {
+                        let _ = self
+                            .globals
+                            .messaging()
+                            .broadcast_channel(parent_id, msg)
+                            .await;
+                    }
+                }
+            }
+        }
+    }
+
     pub async fn spawn_auto_archive_task(globals: Globals) {
         let mut interval = tokio::time::interval(Duration::from_secs(60));
         let srv = globals.services();
@@ -1719,41 +1771,7 @@ impl ServiceChannels {
 
                     // PERF: invalidate + broadcast in parallel
                     for thread_id in archived_thread_ids {
-                        srv.channels.invalidate(thread_id).await;
-
-                        if let Ok(channel) = srv.channels.get(thread_id, None).await {
-                            let room_id = channel.room_id;
-                            let parent_id = channel.parent_id;
-                            let msg = MessageSync::ChannelUpdate {
-                                channel: Box::new(channel),
-                            };
-                            if let Some(room_id) = room_id {
-                                let _ = globals.messaging().broadcast_room(room_id, msg).await;
-                            } else if let Some(parent_id) = parent_id {
-                                let _ = globals.messaging().broadcast_channel(parent_id, msg).await;
-                            } else {
-                                warn!(channel_id = %thread_id, "auto archived thread channel has no room_id or parent_id");
-                            }
-
-                            // the thread was unpinned from its parent forum
-                            if let Some(parent_id) = parent_id {
-                                srv.channels.invalidate(parent_id).await;
-                                if let Ok(parent) = srv.channels.get(parent_id, None).await {
-                                    let msg = MessageSync::ChannelUpdate {
-                                        channel: Box::new(parent),
-                                    };
-                                    if let Some(room_id) = room_id {
-                                        let _ =
-                                            globals.messaging().broadcast_room(room_id, msg).await;
-                                    } else {
-                                        let _ = globals
-                                            .messaging()
-                                            .broadcast_channel(parent_id, msg)
-                                            .await;
-                                    }
-                                }
-                            }
-                        }
+                        srv.channels.notify_auto_archive(thread_id).await;
                     }
                 } else {
                     debug!("no threads were auto-archived");
