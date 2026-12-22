@@ -202,3 +202,59 @@ async fn backfill_epoch_tracks_reconnects_and_lag_recovery() {
     assert!(handle.complete_backfill(Platform::Discord, 3));
     assert!(!handle.is_backfill_active(Platform::Discord));
 }
+
+#[tokio::test]
+async fn concurrent_history_preserves_every_id_on_both_receivers() {
+    use lamprey_bridge::bridge_old::BackfillSend;
+
+    // 1,009 events before a read used to evict 881 entries from the shared ring.
+    // Keep each side identifiable, and exercise the epoch-aware production path.
+    let handle = test_bridge().create_portal_handle(PortalId::new());
+    let discord = handle.subscribe();
+    let lamprey = handle.subscribe();
+    let publish = |source, start: u64, count: u64| {
+        let handle = handle.clone();
+        async move {
+            let epoch = handle.ensure_backfill_active(source);
+            for id in start..start + count {
+                let env = PortalEventEnvelope::backfill_for_epoch(
+                    PortalEvent::Typing(dummy_user(id)),
+                    epoch,
+                );
+                assert_eq!(
+                    handle
+                        .send_backfill_for_epoch(source, epoch, Arc::new(env))
+                        .await,
+                    BackfillSend::Sent
+                );
+            }
+        }
+    };
+    let consume = |mut rx: lamprey_bridge::bridge_old::PortalEventReceiver, slow: bool| async move {
+        let mut next = [1, 501];
+        for _ in 0..1009 {
+            let env = rx.recv().await.unwrap();
+            let PortalEvent::Typing(user) = &env.event else {
+                panic!("unexpected payload")
+            };
+            let id = user.discord_id.get();
+            let stream = usize::from(id > 500);
+            assert_eq!(id, next[stream]);
+            next[stream] += 1;
+            if slow {
+                tokio::task::yield_now().await;
+            }
+        }
+        assert_eq!(next, [501, 1010]);
+    };
+    tokio::time::timeout(Duration::from_secs(5), async {
+        tokio::join!(
+            publish(Platform::Discord, 1, 500),
+            publish(Platform::Lamprey, 501, 509),
+            consume(discord, false),
+            consume(lamprey, true),
+        );
+    })
+    .await
+    .expect("both directions should drain without deadlocking");
+}
