@@ -136,3 +136,82 @@ async fn active_limits_are_independent_on_create_unarchive_and_restore()
     Box::new(db).rollback().await?;
     Ok(())
 }
+
+#[tokio::test]
+async fn full_room_archives_one_least_recently_active_thread_and_unpins_it()
+-> Result<(), Box<dyn std::error::Error>> {
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+        return Ok(());
+    };
+    let (mut db, room, user) = fixture(&url).await?;
+    let parent = db
+        .channel_create(create(room, user, DbChannelType::Forum2))
+        .await?;
+    let mut pinned = create(room, user, DbChannelType::ThreadForum2);
+    pinned.parent_id = Some(*parent);
+    let victim = db.channel_create(pinned).await?;
+    let tx = db.txn.as_mut().unwrap();
+    sqlx::query("UPDATE channel SET last_activity_at = now() - interval '1 day' WHERE id = $1")
+        .bind(*victim)
+        .execute(&mut **tx)
+        .await?;
+    sqlx::query("UPDATE channel SET pinned_thread_ids = ARRAY[$2::uuid] WHERE id = $1")
+        .bind(*parent)
+        .bind(*victim)
+        .execute(&mut **tx)
+        .await?;
+
+    // unarchiving refreshes last_activity_at, even if the last message is old
+    let toggle = |archived| ChannelPatch {
+        archived: Some(archived),
+        ..Default::default()
+    };
+    db.channel_update(victim, toggle(true)).await?;
+    db.channel_update(victim, toggle(false)).await?;
+    full(
+        db.channel_create(create(room, user, DbChannelType::ThreadPrivate))
+            .await
+            .unwrap_err(),
+        ErrorCode::TooManyThreads,
+    );
+    let tx = db.txn.as_mut().unwrap();
+    sqlx::query("UPDATE channel SET last_activity_at = now() - interval '6 minutes' WHERE id = $1")
+        .bind(*victim)
+        .execute(&mut **tx)
+        .await?;
+
+    // Force a duplicate-key failure after choosing a victim. Rolling the
+    // failed creation back must restore both the active thread and its pin.
+    sqlx::query("SAVEPOINT before_create")
+        .execute(&mut **tx)
+        .await?;
+    assert!(matches!(
+        db.channel_create_with_id(parent, create(room, user, DbChannelType::ThreadPublic)).await,
+        Err(Error::Sqlx(sqlx::Error::Database(err))) if err.is_unique_violation()
+    ));
+    sqlx::query("ROLLBACK TO before_create")
+        .execute(&mut **db.txn.as_mut().unwrap())
+        .await?;
+    assert!(!db.channel_get(victim).await?.is_archived());
+    assert_eq!(
+        db.channel_get(parent).await?.pinned_thread_ids,
+        vec![victim]
+    );
+
+    let new = ChannelId::new();
+    let archived = db
+        .channel_create_with_id(new, create(room, user, DbChannelType::ThreadPublic))
+        .await?;
+    assert_eq!(archived, Some(victim));
+    assert!(db.channel_get(victim).await?.is_archived());
+    assert!(!db.channel_get(new).await?.is_archived());
+    let forum = db.channel_get(parent).await?;
+    assert!(!forum.is_archived());
+    assert!(forum.pinned_thread_ids.is_empty());
+    full(
+        db.channel_update(victim, toggle(false)).await.unwrap_err(),
+        ErrorCode::TooManyThreads,
+    );
+    Box::new(db).rollback().await?;
+    Ok(())
+}
