@@ -1167,3 +1167,67 @@ async fn http_form_readers_preserve_binary_file_payloads_and_repeated_values() {
         ]
     );
 }
+
+#[tokio::test]
+async fn http_native_types_expose_iterators_body_readers_and_metadata() {
+    let (logs, _) = run(
+        r#"
+            export const name = "http surface";
+            export function register() {}
+            for (const fields of [new Headers(), new FormData()]) {
+                fields.append("x", "one");
+                fields.append("y", "two");
+                const pairs = [];
+                fields.forEach((v, k, obj) => { if (obj === fields) pairs.push(k, v); });
+                log.info([[...fields.keys()], [...fields.values()], pairs].join("/"));
+            }
+            const url = "https://example.org/";
+            const req = new Request(url, { method: "post", redirect: "manual", body: "42" });
+            const res = new Response("42", { statusText: "Fine" });
+            log.info([req.method, new Request(req.clone()).redirect, res.clone().statusText].join());
+            log.info([new Request(url).redirect, new Request(url, { method: "CuStOm" }).method].join());
+            for (const init of [{ method: "Trace" }, { method: "a b" }, { redirect: "invalid" }]) {
+                try { new Request(url, init); } catch (e) { log.info(e.name); }
+            }
+            for (const obj of [req, res]) {
+                for (const key of ["text", "json", "bytes", "blob", "arrayBuffer", "formData"]) {
+                    if (typeof obj[key] !== "function") throw Error(key);
+                }
+                log.info([obj.bodyUsed, await obj.json(), obj.bodyUsed].join());
+            }
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(
+        logs,
+        [
+            "x,y/one,two/x,one,y,two",
+            "x,y/one,two/x,one,y,two",
+            "POST,manual,Fine",
+            "follow,CuStOm",
+            "TypeError",
+            "TypeError",
+            "TypeError",
+            "false,42,true",
+            "false,42,true"
+        ]
+    );
+}
+
+#[tokio::test]
+async fn malformed_forms_reject_after_consuming_the_body() {
+    let (logs, _) = run(
+        r#"
+            export const name = "malformed forms";
+            export function register() {}
+            for (const type of ["text/plain", "multipart/form-data", "multipart/form-data; boundary=x"]) {
+                const res = new Response("broken", { headers: { "content-type": type } });
+                try { await res.formData(); } catch (e) { log.info([e.name, res.bodyUsed].join()); }
+            }
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(logs, ["TypeError,true"; 3]);
+}

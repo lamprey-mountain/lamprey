@@ -1,3 +1,4 @@
+use bytes::Bytes;
 use rquickjs::{
     Class, Coerced, Ctx, Exception, FromJs, IntoJs, Iterable, JsLifetime, Result as JsResult,
     Value,
@@ -18,6 +19,11 @@ struct Entry<'js> {
 pub struct FormData<'js> {
     // Keep the original JS File so get() preserves object identity.
     fields: Vec<Entry<'js>>,
+}
+
+enum Decoded {
+    Text(String),
+    File(File),
 }
 
 fn field<'js>(
@@ -133,57 +139,67 @@ pub(super) async fn decode<'js>(
     ty: String,
 ) -> JsResult<FormData<'js>> {
     let bytes = body.try_borrow()?.data.clone();
-    let mut result = FormData::new();
-    let mime = ty.split(';').next().unwrap_or_default().trim();
-    if mime.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
-        for (key, value) in
-            url::form_urlencoded::parse(bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes))
-        {
-            result.fields.push(Entry {
-                name: key.into_owned(),
-                value: value.as_ref().into_js(&ctx)?,
-            });
-        }
-        return Ok(result);
-    }
-
-    let invalid = || Exception::throw_type(&ctx, "Invalid multipart form data");
-    let boundary = multer::parse_boundary(&ty).map_err(|_| invalid())?;
-    if !(1..=70).contains(&boundary.len()) {
-        return Err(invalid());
-    }
-    let stream = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(bytes) });
-    let mut form = multer::Multipart::new(stream, boundary);
-    while let Some(part) = form.next_field().await.map_err(|_| invalid())? {
-        let disposition = part
-            .headers()
-            .get(http::header::CONTENT_DISPOSITION)
-            .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())
-            .ok_or_else(invalid)?;
-        let (kind, params) = disposition.split_once(';').ok_or_else(invalid)?;
-        if !kind.trim().eq_ignore_ascii_case("form-data") {
-            return Err(invalid());
-        }
-        let name = quoted(params, "name")
-            .or_else(|| part.name())
-            .ok_or_else(invalid)?
-            .to_owned();
-        let filename = quoted(params, "filename")
-            .or_else(|| part.file_name())
-            .map(str::to_owned);
-        let ty = part
-            .content_type()
-            .map_or_else(|| "text/plain".into(), ToString::to_string);
-        let data = part.bytes().await.map_err(|_| invalid())?;
-        let value = if let Some(filename) = filename {
-            File::from_bytes(data, filename, ty, now_millis()).into_js(&ctx)?
-        } else {
-            let text = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data);
-            String::from_utf8_lossy(text).as_ref().into_js(&ctx)?
+    let fields = decode_inner(bytes, &ty)
+        .await
+        .ok_or_else(|| Exception::throw_type(&ctx, "Invalid multipart form data"))?;
+    let mut result = FormData {
+        fields: Vec::with_capacity(fields.len()),
+    };
+    for (name, value) in fields {
+        let value = match value {
+            Decoded::Text(text) => text.into_js(&ctx)?,
+            Decoded::File(file) => file.into_js(&ctx)?,
         };
         result.fields.push(Entry { name, value });
     }
     Ok(result)
+}
+
+async fn decode_inner(bytes: Bytes, ty: &str) -> Option<Vec<(String, Decoded)>> {
+    let mime = ty.split(';').next()?.trim();
+    if mime.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
+        let bytes = bytes.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&bytes);
+        return Some(
+            url::form_urlencoded::parse(bytes)
+                .map(|(key, value)| (key.into_owned(), Decoded::Text(value.into_owned())))
+                .collect(),
+        );
+    }
+
+    let boundary = multer::parse_boundary(ty).ok()?;
+    if !(1..=70).contains(&boundary.len()) {
+        return None;
+    }
+    let mut fields = Vec::new();
+    let stream = futures::stream::once(async move { Ok::<_, std::convert::Infallible>(bytes) });
+    let mut form = multer::Multipart::new(stream, boundary);
+    while let Some(part) = form.next_field().await.ok()? {
+        let disposition = part
+            .headers()
+            .get(http::header::CONTENT_DISPOSITION)
+            .and_then(|v| std::str::from_utf8(v.as_bytes()).ok())?;
+        let (kind, params) = disposition.split_once(';')?;
+        if !kind.trim().eq_ignore_ascii_case("form-data") {
+            return None;
+        }
+        let name = quoted(params, "name").or_else(|| part.name())?.to_owned();
+        let filename = quoted(params, "filename")
+            .or_else(|| part.file_name())
+            .map(str::to_owned);
+        let value = if let Some(filename) = filename {
+            let ty = part
+                .content_type()
+                .map_or_else(|| "text/plain".into(), ToString::to_string);
+            let data = part.bytes().await.ok()?;
+            Decoded::File(File::from_bytes(data, filename, ty, now_millis()))
+        } else {
+            let data = part.bytes().await.ok()?;
+            let text = data.strip_prefix(b"\xef\xbb\xbf").unwrap_or(&data);
+            Decoded::Text(String::from_utf8_lossy(text).into_owned())
+        };
+        fields.push((name, value));
+    }
+    Some(fields)
 }
 
 // Browsers escape quotes as %22, so a trailing backslash in a name is

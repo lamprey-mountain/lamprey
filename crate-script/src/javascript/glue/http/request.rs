@@ -1,4 +1,5 @@
 use bytes::Bytes;
+use http::Method;
 use rquickjs::{
     Class, Coerced, Ctx, Exception, FromJs, JsLifetime, Object, Result as JsResult, Value,
     class::Trace, prelude::Opt,
@@ -7,24 +8,31 @@ use rquickjs::{
 use super::{clone_body, hook};
 use crate::javascript::glue::{blob::Blob, http::Headers};
 
+#[derive(Clone, Copy, Trace)]
+enum Redirect {
+    Follow,
+    Manual,
+    Error,
+}
+
 /// http request object
 #[rquickjs::class]
 #[derive(Clone, JsLifetime, Trace)]
 pub struct Request<'js> {
-    pub(crate) method: String,
+    #[qjs(skip_trace)]
+    pub(crate) method: Method,
     pub(crate) url: String,
     #[qjs(get)]
     pub(crate) headers: Class<'js, Headers>,
     #[qjs(get)]
     pub(crate) body: Value<'js>,
-    #[qjs(get)]
-    redirect: String,
+    redirect: Redirect,
     #[qjs(get)]
     signal: Value<'js>,
 }
 
 impl<'js> Request<'js> {
-    // Unlike the public constructor, a handler accepts origin-form request targets.
+    // Incoming handler URLs may be paths like `/hook?event=push`, not absolute URLs.
     pub(crate) fn from_http(ctx: &Ctx<'js>, request: http::Request<Bytes>) -> JsResult<Self> {
         let (parts, bytes) = request.into_parts();
         let headers = Class::instance(
@@ -33,17 +41,17 @@ impl<'js> Request<'js> {
                 headers: parts.headers,
             },
         )?;
-        let body = if matches!(parts.method, http::Method::GET | http::Method::HEAD) {
+        let body = if matches!(parts.method, Method::GET | Method::HEAD) {
             Value::new_null(ctx.clone())
         } else {
             hook(ctx, "extract")?.call((Blob::from_bytes(bytes, ""), headers.clone()))?
         };
         Ok(Self {
-            method: parts.method.to_string(),
+            method: parts.method,
             url: parts.uri.to_string(),
             headers,
             body,
-            redirect: "follow".into(),
+            redirect: Redirect::Follow,
             signal: hook(ctx, "signal")?.call(())?,
         })
     }
@@ -69,27 +77,32 @@ impl<'js> Request<'js> {
             }
             url.to_string()
         };
-        let mut method = init
-            .get::<_, Option<String>>("method")?
-            .or_else(|| source.as_ref().map(|r| r.method.clone()))
-            .unwrap_or_else(|| "GET".into());
-        match method.to_ascii_uppercase().as_str() {
-            "GET" | "HEAD" | "POST" | "PUT" | "DELETE" | "OPTIONS" => method.make_ascii_uppercase(),
+        let method = init.get::<_, Option<String>>("method")?;
+        // Handler inputs can carry arbitrary wire methods. Validate inherited ones too.
+        let method = method
+            .as_deref()
+            .or_else(|| source.as_ref().map(|r| r.method.as_str()))
+            .unwrap_or("GET");
+        let method = match method.to_ascii_uppercase().as_str() {
+            "GET" => Method::GET,
+            "HEAD" => Method::HEAD,
+            "POST" => Method::POST,
+            "PUT" => Method::PUT,
+            "DELETE" => Method::DELETE,
+            "OPTIONS" => Method::OPTIONS,
             "CONNECT" | "TRACE" | "TRACK" => {
                 return Err(Exception::throw_type(&ctx, "Forbidden request method"));
             }
-            _ => {
-                http::Method::from_bytes(method.as_bytes())
-                    .map_err(|_| Exception::throw_type(&ctx, "Invalid request method"))?;
-            }
-        }
-        let redirect = init
-            .get::<_, Option<String>>("redirect")?
-            .or_else(|| source.as_ref().map(|r| r.redirect.clone()))
-            .unwrap_or_else(|| "follow".into());
-        if !matches!(redirect.as_str(), "follow" | "manual" | "error") {
-            return Err(Exception::throw_type(&ctx, "Invalid redirect mode"));
-        }
+            _ => Method::from_bytes(method.as_bytes())
+                .map_err(|_| Exception::throw_type(&ctx, "Invalid request method"))?,
+        };
+        let redirect = match init.get::<_, Option<String>>("redirect")?.as_deref() {
+            None => source.as_ref().map_or(Redirect::Follow, |r| r.redirect),
+            Some("follow") => Redirect::Follow,
+            Some("manual") => Redirect::Manual,
+            Some("error") => Redirect::Error,
+            Some(_) => return Err(Exception::throw_type(&ctx, "Invalid redirect mode")),
+        };
         let signal: Value = init.get("signal")?;
         let signal =
             hook(&ctx, "signal")?.call((signal, source.as_ref().map(|r| r.signal.clone())))?;
@@ -103,7 +116,7 @@ impl<'js> Request<'js> {
         let input = supplied
             .or_else(|| source.map(|r| r.body))
             .unwrap_or_else(|| Value::new_null(ctx.clone()));
-        if !input.is_null() && matches!(method.as_str(), "GET" | "HEAD") {
+        if !input.is_null() && matches!(method, Method::GET | Method::HEAD) {
             return Err(Exception::throw_type(&ctx, "Unexpected body"));
         }
         let body = hook(&ctx, "extract")?.call((input, headers.clone(), transfer))?;
@@ -125,8 +138,17 @@ impl<'js> Request<'js> {
 
     /// the http method
     #[qjs(get)]
-    fn method(&self, _ctx: Ctx<'_>) -> JsResult<String> {
-        Ok(self.method.clone())
+    fn method(&self) -> &str {
+        self.method.as_str()
+    }
+
+    #[qjs(get)]
+    fn redirect(&self) -> &'static str {
+        match self.redirect {
+            Redirect::Follow => "follow",
+            Redirect::Manual => "manual",
+            Redirect::Error => "error",
+        }
     }
 
     #[qjs(rename = "clone")]
