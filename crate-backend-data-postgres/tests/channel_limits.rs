@@ -1,6 +1,6 @@
 use common::v1::types::error::ErrorCode;
 use common::v1::types::{ChannelId, ChannelPatch, RoomId, UserId};
-use lamprey_backend_data_postgres::data::DataChannel;
+use lamprey_backend_data_postgres::data::{DataChannel, DataThread};
 use lamprey_backend_data_postgres::{
     Data, DbChannelCreate, DbChannelType, Error, MAX_CHANNEL_COUNT, MAX_THREAD_COUNT, Postgres,
 };
@@ -138,7 +138,7 @@ async fn active_limits_are_independent_on_create_unarchive_and_restore()
 }
 
 #[tokio::test]
-async fn full_room_archives_one_least_recently_active_thread_and_unpins_it()
+async fn full_room_skips_pins_and_archives_the_oldest_eligible_thread()
 -> Result<(), Box<dyn std::error::Error>> {
     let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
         return Ok(());
@@ -149,17 +149,37 @@ async fn full_room_archives_one_least_recently_active_thread_and_unpins_it()
         .await?;
     let mut pinned = create(room, user, DbChannelType::ThreadForum2);
     pinned.parent_id = Some(*parent);
-    let victim = db.channel_create(pinned).await?;
+    let pin = db.channel_create(pinned).await?;
     let tx = db.txn.as_mut().unwrap();
     sqlx::query("UPDATE channel SET last_activity_at = now() - interval '1 day' WHERE id = $1")
-        .bind(*victim)
+        .bind(*pin)
         .execute(&mut **tx)
         .await?;
-    sqlx::query("UPDATE channel SET pinned_thread_ids = ARRAY[$2::uuid] WHERE id = $1")
-        .bind(*parent)
-        .bind(*victim)
-        .execute(&mut **tx)
-        .await?;
+    db.channel_update(
+        parent,
+        ChannelPatch {
+            pinned_thread_ids: Some(vec![pin]),
+            ..Default::default()
+        },
+    )
+    .await?;
+    // The only idle thread is pinned. Don't unpin it to make space.
+    full(
+        db.channel_create(create(room, user, DbChannelType::ThreadPrivate))
+            .await
+            .unwrap_err(),
+        ErrorCode::TooManyThreads,
+    );
+    let victim: ChannelId = sqlx::query_scalar::<_, Uuid>(
+        "UPDATE channel SET last_activity_at = now() - interval '1 hour', parent_id = $2
+         WHERE id = (SELECT id FROM channel WHERE room_id = $1 AND type = 'ThreadPublic' LIMIT 1)
+         RETURNING id",
+    )
+    .bind(*room)
+    .bind(*parent)
+    .fetch_one(&mut **db.txn.as_mut().unwrap())
+    .await?
+    .into();
 
     // unarchiving refreshes last_activity_at, even if the last message is old
     let toggle = |archived| ChannelPatch {
@@ -181,7 +201,7 @@ async fn full_room_archives_one_least_recently_active_thread_and_unpins_it()
         .await?;
 
     // Force a duplicate-key failure after choosing a victim. Rolling the
-    // failed creation back must restore both the active thread and its pin.
+    // failed creation back must restore the active thread.
     sqlx::query("SAVEPOINT before_create")
         .execute(&mut **tx)
         .await?;
@@ -193,10 +213,7 @@ async fn full_room_archives_one_least_recently_active_thread_and_unpins_it()
         .execute(&mut **db.txn.as_mut().unwrap())
         .await?;
     assert!(!db.channel_get(victim).await?.is_archived());
-    assert_eq!(
-        db.channel_get(parent).await?.pinned_thread_ids,
-        vec![victim]
-    );
+    assert_eq!(db.channel_get(parent).await?.pinned_thread_ids, vec![pin]);
 
     let new = ChannelId::new();
     let archived = db
@@ -207,11 +224,57 @@ async fn full_room_archives_one_least_recently_active_thread_and_unpins_it()
     assert!(!db.channel_get(new).await?.is_archived());
     let forum = db.channel_get(parent).await?;
     assert!(!forum.is_archived());
-    assert!(forum.pinned_thread_ids.is_empty());
+    assert_eq!(forum.pinned_thread_ids, vec![pin]);
+    assert!(!db.channel_get(pin).await?.is_archived());
+    // A pin request validated before the archive must not add the victim now.
+    let err = db
+        .channel_update(
+            parent,
+            ChannelPatch {
+                pinned_thread_ids: Some(vec![pin, victim]),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, Error::ApiError(err) if err.code == ErrorCode::ChannelArchived));
     full(
         db.channel_update(victim, toggle(false)).await.unwrap_err(),
         ErrorCode::TooManyThreads,
     );
+    Box::new(db).rollback().await?;
+    Ok(())
+}
+
+#[tokio::test]
+async fn scheduled_archive_leaves_pinned_threads_active_until_unpinned()
+-> Result<(), Box<dyn std::error::Error>> {
+    let Ok(url) = std::env::var("TEST_DATABASE_URL") else {
+        return Ok(());
+    };
+    let (mut db, room, user) = fixture(&url).await?;
+    let parent = db
+        .channel_create(create(room, user, DbChannelType::Forum2))
+        .await?;
+    let mut thread = create(room, user, DbChannelType::ThreadForum2);
+    thread.parent_id = Some(*parent);
+    thread.auto_archive_duration = Some(60);
+    let pin = db.channel_create(thread).await?;
+    sqlx::query("UPDATE channel SET last_activity_at = now() - interval '1 day' WHERE id = $1")
+        .bind(*pin)
+        .execute(&mut **db.txn.as_mut().unwrap())
+        .await?;
+    let pins = |ids| ChannelPatch {
+        pinned_thread_ids: Some(ids),
+        ..Default::default()
+    };
+    db.channel_update(parent, pins(vec![pin])).await?;
+    assert!(!db.thread_auto_archive().await?.contains(&pin));
+    assert!(!db.channel_get(pin).await?.is_archived());
+    assert_eq!(db.channel_get(parent).await?.pinned_thread_ids, vec![pin]);
+    db.channel_update(parent, pins(vec![])).await?;
+    assert!(db.thread_auto_archive().await?.contains(&pin));
+    assert!(db.channel_get(pin).await?.is_archived());
     Box::new(db).rollback().await?;
     Ok(())
 }
