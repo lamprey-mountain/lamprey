@@ -1,12 +1,15 @@
 use std::str::FromStr;
+use std::sync::Arc;
 use std::time::Instant;
 
 use async_tempfile::TempFile;
+use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::{Mime, SessionId, UserId};
 use common::v2::types::MediaId;
 use common::v2::types::media::MediaMetadata;
 use futures::StreamExt;
 use tokio::io::{AsyncWriteExt, BufWriter};
+use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use url::Url;
 
@@ -117,7 +120,8 @@ impl ServiceMedia {
             expire_handle,
         };
 
-        self.uploads.insert(media_id, upload);
+        self.uploads
+            .insert(media_id, Arc::new(Mutex::new(Some(upload))));
         self.cache.insert(media_id, item.clone()).await;
 
         // insert initial media record into DB
@@ -137,7 +141,10 @@ impl ServiceMedia {
 
         // TODO: wrap this block in tokio::spawn
         {
-            let mut up = self.upload_get(media_id).await.unwrap();
+            let mut up = self
+                .upload_get(media_id)
+                .await
+                .ok_or_else(|| ApiError::from_code(ErrorCode::UnknownMedia))?;
             up.write(&bytes).await?;
             drop(up);
             self.upload_done(media_id).await?;
@@ -196,7 +203,10 @@ impl ServiceMedia {
         // TODO: wrap this block in tokio::spawn
         {
             let mut stream = res.bytes_stream();
-            let mut up = self.upload_get(media_id).await.unwrap();
+            let mut up = self
+                .upload_get(media_id)
+                .await
+                .ok_or_else(|| ApiError::from_code(ErrorCode::UnknownMedia))?;
 
             while let Some(chunk) = stream.next().await {
                 let chunk = chunk?;
