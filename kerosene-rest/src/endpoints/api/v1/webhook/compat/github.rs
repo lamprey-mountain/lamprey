@@ -20,7 +20,9 @@ use crate::{prelude::*, util::headers::ContentType};
 const MAX_PAYLOAD: usize = 25 * 1024 * 1024;
 const MAX_SHOWN_COMMITS: usize = 10;
 const MAX_URL_LEN: usize = 4096;
+const MAX_DESCRIPTION_CHARS: usize = 4096;
 // The frontend sets these serialized values directly as CSS `--color`.
+// TODO: use theme colors once embed CSS resolves named variants.
 const COLOR_GREEN: &str = "#2da44e";
 const COLOR_RED: &str = "#cf222e";
 const COLOR_PURPLE: &str = "#8250df";
@@ -72,6 +74,11 @@ impl Commit {
             .filter_map(serde_json::Value::as_str)
             .find_map(markdown_url)
     }
+}
+
+struct PreviewLine {
+    plain: String,
+    linked: Option<String>,
 }
 
 fn markdown_url(raw: &str) -> Option<String> {
@@ -142,24 +149,55 @@ impl Push {
             if commit.id.is_empty() || !commit.id.bytes().all(|c| c.is_ascii_hexdigit()) {
                 return Err(invalid());
             }
-            let subject = commit.message.lines().next().unwrap_or_default();
+            let subject = truncate_with_ellipsis(
+                commit.message.lines().next().unwrap_or_default(),
+                256,
+            );
+            let author = truncate_with_ellipsis(&commit.author.name, 100);
             let sha = format!("{:.7}", commit.id);
-            let sha = match commit.markdown_link() {
-                Some(url) => format!("[`{sha}`]({url})"),
-                None => format!("`{sha}`"),
-            };
-            lines.push(format!(
-                "{sha} {} — {}",
-                truncate_with_ellipsis(subject, 256),
-                truncate_with_ellipsis(&commit.author.name, 100)
-            ));
+            let plain = format!("`{sha}` {subject} — {author}");
+            let linked = commit
+                .markdown_link()
+                .map(|url| format!("[`{sha}`]({url}) {subject} — {author}"));
+            lines.push(PreviewLine { plain, linked });
         }
         if self.commits.omitted > 0 {
-            lines.push(format!("… and {} more", self.commits.omitted));
+            lines.push(PreviewLine {
+                plain: format!("… and {} more", self.commits.omitted),
+                linked: None,
+            });
         }
+        let description = if lines.is_empty() {
+            None
+        } else {
+            let plain_chars = lines
+                .iter()
+                .map(|line| line.plain.chars().count())
+                .sum::<usize>()
+                + lines.len().saturating_sub(1);
+            let mut remaining = MAX_DESCRIPTION_CHARS.saturating_sub(plain_chars);
+            Some(
+                lines
+                    .into_iter()
+                    .map(|line| match line.linked {
+                        Some(linked) => {
+                            let extra = linked.chars().count() - line.plain.chars().count();
+                            if extra <= remaining {
+                                remaining -= extra;
+                                linked
+                            } else {
+                                line.plain
+                            }
+                        }
+                        None => line.plain,
+                    })
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            )
+        };
         Ok(EmbedCreate {
             title: Some(truncate_with_ellipsis(&title, 256).into_owned()),
-            description: (!lines.is_empty()).then(|| lines.join("\n")),
+            description,
             author_name: Some(truncate_with_ellipsis(&self.pusher.name, 256).into_owned()),
             url: Some(self.compare),
             color: Some(hex_color(COLOR_GREEN)),
