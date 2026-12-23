@@ -864,6 +864,19 @@ impl From<DbRoomFeature> for RoomFeature {
     }
 }
 
+impl From<RoomFeature> for DbRoomFeature {
+    fn from(value: RoomFeature) -> Self {
+        match value {
+            RoomFeature::Scripts => DbRoomFeature::Scripts,
+            RoomFeature::Automod => DbRoomFeature::Automod,
+            RoomFeature::Documents => DbRoomFeature::Documents,
+            RoomFeature::Vanity => DbRoomFeature::Vanity,
+            RoomFeature::Llm => DbRoomFeature::Llm,
+            RoomFeature::RedexTrusted => DbRoomFeature::RedexTrusted,
+        }
+    }
+}
+
 impl Into<DbRoomType> for RoomType {
     fn into(self) -> DbRoomType {
         match self {

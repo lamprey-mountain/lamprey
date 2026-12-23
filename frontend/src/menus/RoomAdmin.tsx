@@ -34,7 +34,8 @@ const FEATURES: Feature[] = [
 	{
 		id: "RedexTrusted",
 		label: "trusted redexes",
-		description: "allow all redexes in this room to make outbound HTTPS requests",
+		description:
+			"allow all redexes in this room to use privileged APIs, including fetch for outbound HTTPS requests",
 	},
 ];
 
@@ -74,16 +75,8 @@ export function RoomAdminMenu(props: RoomAdminMenuProps) {
 		if (data) rooms2.upsert(data);
 	};
 
-	const toggleFeature = (feature: api["RoomFeature"]) => {
-		if (hasFeature(feature)) return disableFeature(feature);
-		if (feature !== "RedexTrusted") return enableFeature(feature);
-		modalCtl.confirm(
-			"Trust all current and future redexes in this room? They will be able to send data to external HTTPS services.",
-			async (confirmed) => {
-				if (confirmed) await enableFeature(feature);
-			},
-		);
-	};
+	const toggleFeature = (feature: api["RoomFeature"]) =>
+		hasFeature(feature) ? disableFeature(feature) : enableFeature(feature);
 
 	const quarantine = () => {
 		modalCtl.confirm(

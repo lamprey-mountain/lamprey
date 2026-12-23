@@ -552,14 +552,7 @@ impl DataRoom for Postgres {
     ) -> Result<bool> {
         let mut conn = self.acquire().await?;
         let version_id = RoomVerId::new();
-        let feature = match feature {
-            RoomFeature::Scripts => DbRoomFeature::Scripts,
-            RoomFeature::Automod => DbRoomFeature::Automod,
-            RoomFeature::Documents => DbRoomFeature::Documents,
-            RoomFeature::Vanity => DbRoomFeature::Vanity,
-            RoomFeature::Llm => DbRoomFeature::Llm,
-            RoomFeature::RedexTrusted => DbRoomFeature::RedexTrusted,
-        };
+        let feature = DbRoomFeature::from(feature);
         let result = query!(
             "UPDATE room
                SET version_id = $2,
