@@ -4,6 +4,7 @@ use std::time::Duration;
 use common::v1::types::document::{ChannelDocument, DocumentKind};
 use common::v1::types::presence::Status;
 use common::v1::types::repo::{RepoKind, RepoOwner};
+use common::v1::types::thread::ThreadInfo;
 use common::v1::types::util::{Diff, Time};
 use common::v1::types::{
     BookmarkId, Channel, ChannelCreate, ChannelId, ChannelPatch, ChannelType,
@@ -57,7 +58,7 @@ pub struct ServiceChannels {
     cache_private: Cache<(ChannelId, UserId), DbChannelPrivate>,
     cache_recipients: Cache<ChannelId, Vec<UserId>>,
     read_metadata: Cache<ChannelId, Arc<ChannelReadMetadata>>,
-    summaries: Cache<ChannelId, common::v1::types::thread::ThreadInfo>,
+    summaries: Cache<ChannelId, ThreadInfo>,
     // PERF: remove expired typing entries
     typing: Cache<(ChannelId, UserId), OffsetDateTime>,
     idempotency_keys: Cache<String, Arc<Channel>>,

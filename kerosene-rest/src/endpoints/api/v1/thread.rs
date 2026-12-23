@@ -626,15 +626,14 @@ pub async fn list_room(
         .cast_internal()?;
     // Room sync is unpaginated and hot. Keep the lightweight path unless
     // the client specifically requests thread previews.
-    let enrichment =
-        if body.include.include_posts == Some(true) || body.include.include_users == Some(true) {
-            srv.channels
-                .enrich_threads(user.id, threads.iter(), body.include)
-                .await
-                .cast_internal()?
-        } else {
-            Default::default()
-        };
+    let enrichment = if body.include.include_posts || body.include.include_users {
+        srv.channels
+            .enrich_threads(user.id, threads.iter(), body.include)
+            .await
+            .cast_internal()?
+    } else {
+        Default::default()
+    };
     Ok(routes::thread_list_room::Response {
         content: ThreadList {
             total: threads.len() as u64,

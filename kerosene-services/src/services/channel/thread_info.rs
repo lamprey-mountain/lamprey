@@ -1,4 +1,4 @@
-use std::collections::{HashMap, HashSet};
+use std::collections::{HashMap, HashSet, hash_map};
 
 use common::v1::types::thread::{ThreadEnrichment, ThreadInclude, ThreadList};
 use common::v1::types::{Channel, ChannelId, ChannelType, PaginationResponse, Permission, UserId};
@@ -37,7 +37,9 @@ impl ServiceChannels {
         let enrichment = self
             .enrich_threads(user_id, threads.iter().chain(&pinned_threads), include)
             .await?;
-        pinned_threads.retain(|t| enrichment.thread_info.contains_key(&t.id));
+        pinned_threads.retain(|t| {
+            enrichment.thread_info.iter().any(|(id, _)| *id == t.id)
+        });
         Ok(ThreadList {
             threads,
             pinned_threads,
@@ -62,7 +64,7 @@ impl ServiceChannels {
         let mut dm_parents = HashMap::new();
         for channel in channels.filter(|c| c.is_thread()) {
             let perms = if let Some(room_id) = channel.room_id {
-                if let std::collections::hash_map::Entry::Vacant(entry) = rooms.entry(room_id) {
+                if let hash_map::Entry::Vacant(entry) = rooms.entry(room_id) {
                     entry.insert(srv.rooms.load(room_id).ready(true).await?);
                 }
                 rooms[&room_id]
@@ -72,9 +74,7 @@ impl ServiceChannels {
                 let Some(parent_id) = channel.parent_id else {
                     continue;
                 };
-                if let std::collections::hash_map::Entry::Vacant(entry) =
-                    dm_parents.entry(parent_id)
-                {
+                if let hash_map::Entry::Vacant(entry) = dm_parents.entry(parent_id) {
                     entry.insert(srv.perms.for_channel3(Some(user_id), parent_id).await?);
                 }
                 if !dm_parents[&parent_id].visible
@@ -96,7 +96,7 @@ impl ServiceChannels {
         let mut missing = Vec::new();
         for &id in visible.keys() {
             if let Some(info) = self.summaries.get(&id).await {
-                out.thread_info.insert(id, info);
+                out.thread_info.push((id, info));
             } else {
                 missing.push(id);
             }
@@ -110,26 +110,26 @@ impl ServiceChannels {
                 .await?;
             for (id, info) in summaries {
                 self.summaries.insert(id, info.clone()).await;
-                out.thread_info.insert(id, info);
+                out.thread_info.push((id, info));
             }
         }
         // No message bodies or viewer-specific reaction state in the shared cache.
-        if include.include_posts == Some(true) {
+        if include.include_posts {
             let mut posts = Vec::new();
-            for (&id, info) in &out.thread_info {
+            for (id, info) in &out.thread_info {
                 if let Some(first) = info.first_message_id {
-                    posts.push((id, first));
+                    posts.push((*id, first));
                 }
                 if let Some(last) = info
                     .last_message_id
                     .filter(|m| Some(*m) != info.first_message_id)
                 {
-                    posts.push((id, last));
+                    posts.push((*id, last));
                 }
             }
             out.messages = srv.messages.thread_posts(user_id, &posts).await?;
         }
-        if include.include_users == Some(true) {
+        if include.include_users {
             let mut profiles = HashSet::new();
             for (id, info) in &out.thread_info {
                 let channel = visible[id];

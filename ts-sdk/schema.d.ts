@@ -13772,12 +13772,15 @@ export interface components {
         ThreadEnrichment: {
             messages: components["schemas"]["Message"][];
             room_members: components["schemas"]["RoomMember"][];
-            thread_info: { [key: string]: components["schemas"]["ThreadInfo"] };
+            thread_info: [
+                string,
+                components["schemas"]["ThreadInfo"]
+            ][];
             users: components["schemas"]["User"][];
         };
         ThreadInclude: {
-            include_posts?: boolean | null;
-            include_users?: boolean | null;
+            include_posts?: boolean;
+            include_users?: boolean;
         };
         /** @description Additional channel metadata for a thread. */
         ThreadInfo: {

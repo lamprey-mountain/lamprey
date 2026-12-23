@@ -1,5 +1,3 @@
-use std::collections::HashMap;
-
 use lamprey_macros::record;
 
 use crate::{
@@ -23,14 +21,15 @@ pub struct ThreadList {
 }
 
 /// Optional expansion of thread lists and channel search results.
-#[record]
+#[record(params)]
 #[derive(Default, Copy)]
-#[cfg_attr(feature = "utoipa", derive(::utoipa::IntoParams))]
 pub struct ThreadInclude {
     /// Return user and room profiles for participants and message authors.
-    pub include_users: Option<bool>,
+    #[serde(default)]
+    pub include_users: bool,
     /// Return the first and last messages with the viewer's reactions.
-    pub include_posts: Option<bool>,
+    #[serde(default)]
+    pub include_posts: bool,
 }
 
 /// Normalized previews shared by channel thread lists and channel search.
@@ -38,7 +37,7 @@ pub struct ThreadInclude {
 #[derive(Default)]
 pub struct ThreadEnrichment {
     /// Per-thread metadata, indexed by channel id.
-    pub thread_info: HashMap<ChannelId, ThreadInfo>,
+    pub thread_info: Vec<(ChannelId, ThreadInfo)>,
     /// First and last messages, included once each, without nested threads.
     pub messages: Vec<Message>,
     /// Member profiles for preview participants and message authors.
