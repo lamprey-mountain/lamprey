@@ -10,8 +10,9 @@ use common::v1::types::{
     ParseMentions, UserId,
 };
 use common::v2::types::media::{MediaCreate, MediaCreateSource, MediaReference, MediaStatus};
+use futures::{StreamExt, stream};
 use http::StatusCode;
-use lamprey_backend_services::services::media::Import;
+use lamprey_backend_services::services::media::{Import, ServiceMedia};
 use multer::{Constraints, Multipart, SizeLimit};
 use serde::Deserialize;
 use url::Url;
@@ -35,6 +36,8 @@ struct DiscordEmbed {
     description: Option<String>,
     url: Option<Url>,
     color: Option<u32>,
+    image: Option<EmbedMedia>,
+    thumbnail: Option<EmbedMedia>,
     author: Option<Author>,
     footer: Option<Footer>,
     #[serde(default)]
@@ -42,9 +45,15 @@ struct DiscordEmbed {
 }
 
 #[derive(Deserialize)]
+struct EmbedMedia {
+    url: String,
+}
+
+#[derive(Deserialize)]
 struct Author {
     name: String,
     url: Option<Url>,
+    icon_url: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -70,11 +79,18 @@ struct Upload {
     bytes: Bytes,
 }
 
+struct PreparedUpload {
+    import: Import,
+    bytes: Bytes,
+    embedded: bool,
+}
+
 impl DiscordPayload {
     fn into_message(
         self,
         mut files: BTreeMap<u64, Upload>,
-    ) -> ApiResult<(MessageCreate, Vec<(MediaCreate, Bytes)>)> {
+        author: UserId,
+    ) -> ApiResult<(MessageCreate, Vec<PreparedUpload>)> {
         if self
             .content
             .as_ref()
@@ -88,12 +104,6 @@ impl DiscordPayload {
             mentions: ParseMentions::nothing(),
             ..Default::default()
         };
-        for embed in self.embeds {
-            message.embeds.push(embed.into_embed()?);
-        }
-        if message.is_empty() && files.is_empty() {
-            return Err(invalid());
-        }
 
         // Metadata and files may arrive in either order. Never accept existing
         // Lamprey media IDs or import anything before checking the entire batch.
@@ -108,17 +118,23 @@ impl DiscordPayload {
             if let Some(name) = attachment.filename {
                 file.filename = name;
             }
-            uploads.push(file.prepare(attachment.description)?);
+            uploads.push(file.prepare(author, attachment.description)?);
         }
         for file in files.into_values() {
-            uploads.push(file.prepare(None)?);
+            uploads.push(file.prepare(author, None)?);
+        }
+        for embed in self.embeds {
+            message.embeds.push(embed.into_embed(&mut uploads)?);
+        }
+        if message.is_empty() && uploads.is_empty() {
+            return Err(invalid());
         }
         Ok((message, uploads))
     }
 }
 
 impl DiscordEmbed {
-    fn into_embed(self) -> ApiResult<EmbedCreate> {
+    fn into_embed(self, uploads: &mut [PreparedUpload]) -> ApiResult<EmbedCreate> {
         if self.fields.len() > 25 || self.color.is_some_and(|c| c > 0xffffff) {
             return Err(invalid());
         }
@@ -132,9 +148,9 @@ impl DiscordEmbed {
         if let Some(footer) = self.footer {
             lines.push(footer.text);
         }
-        let (author_name, author_url) = match self.author {
-            Some(author) => (Some(author.name), author.url),
-            None => (None, None),
+        let (author_name, author_url, icon_url) = match self.author {
+            Some(author) => (Some(author.name), author.url, author.icon_url),
+            None => (None, None, None),
         };
         for url in self.url.iter().chain(&author_url) {
             if !matches!(url.scheme(), "http" | "https") || url.as_str().len() > 4096 {
@@ -151,13 +167,11 @@ impl DiscordEmbed {
                 .transpose()?,
             author_name,
             author_url,
-            ..Default::default()
+            media: embed_media(self.image.map(|m| m.url), uploads)?,
+            thumbnail: embed_media(self.thumbnail.map(|m| m.url), uploads)?,
+            author_avatar: embed_media(icon_url, uploads)?,
         };
-        if [&embed.title, &embed.description, &embed.author_name]
-            .into_iter()
-            .flatten()
-            .all(|s| s.trim().is_empty())
-        {
+        if !has_content(&embed) {
             return Err(invalid());
         }
         embed.validate().map_err(|_| invalid())?;
@@ -166,7 +180,7 @@ impl DiscordEmbed {
 }
 
 impl Upload {
-    fn prepare(self, alt: Option<String>) -> ApiResult<(MediaCreate, Bytes)> {
+    fn prepare(self, author: UserId, alt: Option<String>) -> ApiResult<PreparedUpload> {
         if self.bytes.is_empty() || self.filename.contains(['/', '\\', '\0']) {
             return Err(invalid());
         }
@@ -179,7 +193,11 @@ impl Upload {
             alt,
         };
         create.validate().map_err(|_| invalid())?;
-        Ok((create, self.bytes))
+        Ok(PreparedUpload {
+            import: Import::new(author).merge(create),
+            bytes: self.bytes,
+            embedded: false,
+        })
     }
 }
 
@@ -210,16 +228,19 @@ pub(super) async fn execute(
     let author: UserId = (*webhook.id).into();
 
     let (payload, files) = parse_body(&body.content_type, body.body, max_file_size).await?;
-    let (mut message, uploads) = payload.into_message(files)?;
-    for (create, bytes) in uploads {
+    let (mut message, uploads) = payload.into_message(files, author)?;
+    for upload in uploads {
         let mut item = srv
             .media
-            .import_from_bytes(Import::new(author).merge(create), bytes)
+            .import_from_bytes(upload.import, upload.bytes)
             .await
             .cast_internal()?;
         let media = item.ready().await;
         if media.status != MediaStatus::Uploaded {
             return Err(invalid().into());
+        }
+        if upload.embedded {
+            continue;
         }
         message.attachments.push(MessageAttachmentCreate {
             ty: MessageAttachmentCreateType::Media {
@@ -229,6 +250,18 @@ pub(super) async fn execute(
             },
             spoiler: media.filename.starts_with("SPOILER_"),
         });
+    }
+    // The message registry needs concrete IDs even for URL-backed embeds.
+    let slots = message
+        .embeds
+        .iter_mut()
+        .flat_map(|e| [&mut e.media, &mut e.thumbnail, &mut e.author_avatar]);
+    stream::iter(slots)
+        .for_each_concurrent(3, |slot| download(&srv.media, author, slot))
+        .await;
+    message.embeds.retain(has_content);
+    if message.is_empty() {
+        return Err(invalid().into());
     }
     let message = srv
         .messages
@@ -248,6 +281,63 @@ pub(super) async fn execute(
             body: Body::empty(),
         })
     }
+}
+
+fn embed_media(
+    raw: Option<String>,
+    uploads: &mut [PreparedUpload],
+) -> ApiResult<Option<MediaReference>> {
+    let Some(raw) = raw else { return Ok(None) };
+    if let Some(name) = raw.strip_prefix("attachment://") {
+        // Match the final filename, not the multipart field number. Media IDs
+        // are single-use: reject ambiguous or repeated references up front.
+        let name = percent_encoding::percent_decode_str(name)
+            .decode_utf8()
+            .map_err(|_| invalid())?;
+        let mut matches = uploads
+            .iter_mut()
+            .filter(|u| u.import.filename.as_deref() == Some(name.as_ref()));
+        let upload = matches.next().ok_or_else(invalid)?;
+        if matches.next().is_some() || upload.embedded {
+            return Err(invalid());
+        }
+        upload.embedded = true;
+        return Ok(Some(MediaReference::new(upload.import.media_id)));
+    }
+    let url = Url::parse(&raw).map_err(|_| invalid())?;
+    if url.scheme() != "https"
+        || url.as_str().len() > 4096
+        || !url.username().is_empty()
+        || url.password().is_some()
+    {
+        return Err(invalid());
+    }
+    Ok(Some(MediaReference::new_download(url)))
+}
+
+fn has_content(embed: &EmbedCreate) -> bool {
+    embed.media.is_some()
+        || embed.thumbnail.is_some()
+        || [&embed.title, &embed.description, &embed.author_name]
+            .into_iter()
+            .flatten()
+            .any(|s| !s.trim().is_empty())
+}
+
+// Like native embeds, a failed remote preview shouldn't drop the text.
+async fn download(media: &ServiceMedia, author: UserId, slot: &mut Option<MediaReference>) {
+    let Some(MediaReference::Url { source_url }) = slot else {
+        return;
+    };
+    let mut import = Import::new(author);
+    import.strip_exif = true;
+    *slot = match media.import_from_url(import, source_url).await {
+        Ok(mut item) => {
+            let media = item.ready().await;
+            (media.status == MediaStatus::Uploaded).then(|| MediaReference::new(media.id))
+        }
+        Err(_) => None,
+    };
 }
 
 async fn parse_body(
