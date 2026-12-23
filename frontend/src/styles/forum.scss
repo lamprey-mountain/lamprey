@@ -576,33 +576,37 @@
 }
 
 .forum2-activity {
-	background: $bg-150;
-	border: solid $sep-300 1px;
+	display: flex;
+	flex-direction: column;
+	background: $bg-200;
 	box-shadow: 0 2px 8px $bg-100;
-	padding: 8px;
-	width: 360px;
-	height: 360px;
-	overflow-y: auto;
+	width: min(360px, calc(100vw - 16px));
+	max-height: min(360px, calc(100dvh - 16px));
+
+	& > .header { flex-shrink: 0; }
+	& > ul, & > p {
+		margin: 0;
+		padding: 6px 12px;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
 
 	.item {
-		background: $bg-200;
-		padding: 8px;
-		margin: 8px 0;
-		color: $fg-600;
+		display: grid;
+		grid-template-columns: 20px minmax(0, 1fr) max-content;
+		align-items: start;
+		gap: 9px;
+		padding: 9px 0;
+		color: $fg-500;
+		font-size: .9375rem;
+		line-height: 1.4;
+		overflow-wrap: anywhere;
 
-		.user {
-			cursor: pointer;
-			color: $fg-400;
-
-			&:hover,
-			&:focus-visible {
-				color: $fg-200;
-				text-decoration: underline;
-			}
-		}
-
-		.bright {
-			color: $fg-200;
-		}
+		& > .icon2 { width: 17px; height: 17px; margin-top: 2px; }
+		.time { font-size: .8125rem; color: $fg-600; }
+		.author, b { color: $fg-200; font-weight: bold; }
+		.user { cursor: pointer; }
+		.user:hover, .user:focus-visible { text-decoration: underline; }
+		.channel-move, .channel-tag-change { display: flex; margin: 4px 0 0; gap: 6px; flex-wrap: wrap; }
 	}
 }

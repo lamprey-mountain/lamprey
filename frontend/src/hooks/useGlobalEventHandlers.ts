@@ -23,7 +23,8 @@ export function useGlobalEventHandlers() {
 		// NOTE: or overlay*s*? how would multiple work?
 		setUserView(null);
 		ctx.setThreadsView(null);
-		ctx.setActivityLogView(null);
+		if (!(e.target instanceof Element && e.target.closest(".forum2-activity")))
+			ctx.setActivityLogView(null);
 		ctx.setDocumentCommentsView(null);
 
 		// TODO: implement as written
@@ -52,6 +53,9 @@ export function useGlobalEventHandlers() {
 				const ref = userView()?.ref;
 				if (ref && document.contains(ref)) ref.focus();
 				setUserView(null);
+			} else if (ctx.activityLogView()) {
+				ctx.activityLogView()?.ref.focus();
+				ctx.setActivityLogView(null);
 			}
 		} else if (e.key === "k" && e.ctrlKey) {
 			e.preventDefault();

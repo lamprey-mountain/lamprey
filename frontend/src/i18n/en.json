@@ -17,6 +17,14 @@
 		"deleted": "deleted tag",
 		"loading": "..."
 	},
+	"thread_activity": {
+		"title": "thread activity",
+		"show": "Show activity log",
+		"close": "close activity",
+		"error": "couldn't load activity. {{retry}}",
+		"retry": "retry",
+		"empty": "no activity yet"
+	},
 	"page": {
 		"settings_channel": "{{name}} settings",
 		"settings_thread": "{{name}} settings",

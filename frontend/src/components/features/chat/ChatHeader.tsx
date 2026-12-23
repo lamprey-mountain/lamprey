@@ -59,7 +59,9 @@ export const ChatHeader = (props: ChatHeaderProps) => {
 	const threadsTooltip = createTooltip({ tip: () => "Threads" });
 	const pinnedTooltip = createTooltip({ tip: () => "Show pinned messages" });
 	const membersTooltip = createTooltip({ tip: () => "Show members" });
-	const activityTooltip = createTooltip({ tip: () => "Show activity log" });
+	const activityTooltip = createTooltip({
+		tip: () => ctx.t("thread_activity.show"),
+	});
 	const notifTooltip = createTooltip({ tip: () => "Notification settings" });
 
 	const selected = () => channelState.selectedMessages;
@@ -430,8 +432,12 @@ export const ChatHeader = (props: ChatHeaderProps) => {
 						<button
 							type="button"
 							class="button icon-button"
+							aria-label={ctx.t("thread_activity.title")}
+							aria-expanded={
+								ctx.activityLogView()?.channel_id === props.channel.id
+							}
 							onClick={(e) => {
-								if (!ctx.activityLogView()) {
+								if (ctx.activityLogView()?.channel_id !== props.channel.id) {
 									const ref = e.currentTarget;
 									setTimeout(() => {
 										ctx.setActivityLogView({
