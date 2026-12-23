@@ -27,6 +27,7 @@ impl ErrorCode {
             ErrorCode::HarvestInProgress => StatusCode::CONFLICT,
             ErrorCode::UnknownAutomodRule => StatusCode::NOT_FOUND,
             ErrorCode::UnknownWebhook => StatusCode::NOT_FOUND,
+            ErrorCode::InvalidWebhookService => StatusCode::BAD_REQUEST,
             ErrorCode::UnknownRoomTemplate => StatusCode::NOT_FOUND,
             ErrorCode::UnknownRoomMember => StatusCode::NOT_FOUND,
             ErrorCode::UnknownThreadMember => StatusCode::NOT_FOUND,

@@ -25,7 +25,7 @@ async fn execute(uri: Uri, headers: HeaderMap, req: Req<Compat>) -> Result<http:
         "discord" => discord::execute(req, &uri).await?,
         "github" => github::execute(req, &headers).await?,
         "slack" => slack::execute(req).await?,
-        _ => return Err(ApiError::from_code(ErrorCode::NotFound).into()),
+        _ => return Err(ApiError::from_code(ErrorCode::InvalidWebhookService).into()),
     };
     Ok(response.encode())
 }

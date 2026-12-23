@@ -55,8 +55,8 @@ Deno.test("Webhooks", async (t) => {
 				body: JSON.stringify({ content: "must not post" }),
 			},
 		);
-		await response.text();
-		assertEquals(response.status, 404);
+		assertEquals(response.status, 400);
+		assertEquals((await response.json()).code, "InvalidWebhookService");
 	});
 
 	await t.step("Get the webhook-sent message", async () => {

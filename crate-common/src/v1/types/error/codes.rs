@@ -848,6 +848,10 @@ pub enum ErrorCode {
     /// the size of the compiled regex is larger than the server's limit
     #[error("regex too complex")]
     RegexTooComplex,
+
+    /// invalid webhook service
+    #[error("invalid webhook service")]
+    InvalidWebhookService,
 }
 
 export_models!(ErrorCode);
