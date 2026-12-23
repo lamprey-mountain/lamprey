@@ -13,6 +13,10 @@
 		"prefix": "#",
 		"unknown": "unknown channel"
 	},
+	"thread_tags": {
+		"deleted": "deleted tag",
+		"loading": "..."
+	},
 	"page": {
 		"settings_channel": "{{name}} settings",
 		"settings_thread": "{{name}} settings",

@@ -1,5 +1,7 @@
+import type { Tag } from "sdk";
 import { For, Show } from "solid-js";
 import { useApi } from "@/api";
+import { useCtx } from "@/app/context";
 import { Markdown } from "@/atoms/Markdown";
 import { createTooltip } from "@/atoms/Tooltip";
 import type { ChannelT } from "@/types";
@@ -9,34 +11,43 @@ export type ThreadTagsProps = {
 };
 
 export const ThreadTags = (props: ThreadTagsProps) => {
+	return <TagList channelId={props.thread.id} tags={props.thread.tags ?? []} />;
+};
+
+export function TagTooltip(props: { tag: Tag }) {
+	return (
+		<div class="tag-tooltip">
+			<div>{props.tag.name}</div>
+			<Show when={props.tag.description}>
+				{(desc) => <Markdown class="dim" content={desc()} />}
+			</Show>
+		</div>
+	);
+}
+
+export function TagList(props: { channelId: string; tags: string[] }) {
 	const api = useApi();
+	const { t } = useCtx();
 
 	return (
 		<ul class="thread-tags">
-			<For each={props.thread.tags ?? []}>
+			<For each={props.tags}>
 				{(tagId) => {
-					const tag = api.tags.useTag(
-						() => props.thread.id,
+					const resource = api.tags.useTag(
+						() => props.channelId,
 						() => tagId,
 					);
+					const tag = () => (resource.error ? undefined : resource());
 					const tip = createTooltip({
 						tip: () => (
 							<div>
-								<Show when={tag()} fallback="loading...">
-									{(tag) => (
-										<div style="text-align:left">
-											<div>{tag().name}</div>
-											<Show when={tag().description}>
-												{(desc) => <Markdown class="dim" content={desc()} />}
-											</Show>
-											<Show when={false /* TODO: ui design for this */}>
-												<div class="dim">
-													{tag().archived && "(archived)"}
-													{tag().restricted && "(restricted)"}
-												</div>
-											</Show>
-										</div>
-									)}
+								<Show
+									when={tag()}
+									fallback={
+										resource.error ? t("thread_tags.deleted") : t("loading")
+									}
+								>
+									{(tag) => <TagTooltip tag={tag()} />}
 								</Show>
 							</div>
 						),
@@ -54,11 +65,14 @@ export const ThreadTags = (props: ThreadTagsProps) => {
 								// TODO: do something here, probably filter threads by tag
 							}}
 						>
-							{tag()?.name ?? "?????"}
+							{tag()?.name ??
+								(resource.error
+									? t("thread_tags.deleted")
+									: t("thread_tags.loading"))}
 						</li>
 					);
 				}}
 			</For>
 		</ul>
 	);
-};
+}
