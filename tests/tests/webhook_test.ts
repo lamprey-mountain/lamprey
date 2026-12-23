@@ -99,9 +99,11 @@ Deno.test("Webhooks", async (t) => {
 				headers: { "Content-Type": "application/json; charset=utf-8" },
 				body: JSON.stringify(payload),
 			});
-		const denied = await post("wrong", { text: "not sent" });
-		await denied.text();
-		assertEquals(denied.status, 404);
+		for (const payload of [{ text: "not sent" }, {}]) {
+			const denied = await post("wrong", payload);
+			await denied.text();
+			assertEquals(denied.status, 404);
+		}
 		const invalid = await post(webhookToken, {});
 		await invalid.text();
 		assertEquals(invalid.status, 400);

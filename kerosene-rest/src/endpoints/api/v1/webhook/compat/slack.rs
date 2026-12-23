@@ -130,6 +130,11 @@ impl Attachment {
 pub(super) async fn execute(req: Req<compat::Endpoint>) -> Result<compat::Response> {
     let srv = req.services();
     let body = req.into_inner();
+    let webhook = srv
+        .webhook
+        .get_with_token(body.webhook_id, &body.token)
+        .await
+        .cast_internal()?;
     if ContentType::from_header_value(&body.content_type) != ContentType::Json {
         return Err(invalid().into());
     }
@@ -137,8 +142,14 @@ pub(super) async fn execute(req: Req<compat::Endpoint>) -> Result<compat::Respon
         .await
         .map_err(|_| invalid())?;
     let payload: SlackPayload = serde_json::from_slice(&bytes).map_err(|_| invalid())?;
-    srv.webhook
-        .execute(body.webhook_id, &body.token, payload.into_message()?)
+    let message = payload.into_message()?;
+    srv.channels
+        .get(webhook.channel_id, None)
+        .await
+        .cast_internal()?
+        .ensure_has_text()?;
+    srv.messages
+        .create_as_webhook(webhook.channel_id, (*webhook.id).into(), message, None)
         .await
         .cast_internal()?;
     Ok(compat::Response {
