@@ -25,7 +25,7 @@ use crate::{
     services::{
         automod::AutomodContext,
         media::MediaLinker,
-        messages::{ServiceMessages, markdown},
+        messages::{ServiceMessages, markdown, util::reject_nul},
     },
     types::DbMessageCreate,
 };
@@ -56,6 +56,13 @@ impl CreateType {
         match self {
             CreateType::Default(m) | CreateType::ThreadInitial(m) => Some(m),
             CreateType::Custom(_m) => None,
+        }
+    }
+
+    pub fn reject_nul(&self) -> Result<()> {
+        match self {
+            CreateType::Default(m) | CreateType::ThreadInitial(m) => reject_nul(m),
+            CreateType::Custom(m) => reject_nul(m),
         }
     }
 
@@ -410,6 +417,8 @@ impl ServiceMessages {
 
     // FIXME: return server result
     async fn create2_inner(&self, create: Create) -> Result<Message> {
+        create.payload.reject_nul()?;
+
         // PERF: the caller likely already has the channel/user; maybe pass via Create?
         let srv = self.globals.services();
         let (channel, user) = futures::try_join!(
@@ -823,6 +832,8 @@ impl ServiceMessages {
         err,
     )]
     async fn edit2_inner(&self, edit: Edit) -> Result<Message> {
+        reject_nul(&*edit.payload)?;
+
         let srv = self.globals.services();
         let (channel, user, message) = futures::try_join!(
             srv.channels.get(edit.channel_id, None),

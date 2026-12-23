@@ -19,7 +19,7 @@ use validator::Validate;
 
 use crate::globals::messaging::Broadcast;
 use crate::services::automod::AutomodContext;
-use crate::services::messages::util::MediaRegistry;
+use crate::services::messages::util::{MediaRegistry, reject_nul};
 use crate::services::messages::{links, markdown};
 use crate::types::{DbMessageAttachment, MediaLinkType};
 use crate::{Error, Result, services::messages::ServiceMessages};
@@ -151,6 +151,13 @@ impl<'a, S> MessageOperation<'a, S> {
 }
 
 impl MessageOperationKind {
+    pub fn validate_input(&self) -> Result<()> {
+        match self {
+            Self::MessageCreate(o) => reject_nul(&o.json),
+            Self::MessageEdit(o) => reject_nul(&o.json),
+        }
+    }
+
     pub fn validate(&self) -> Result<()> {
         match &self {
             Self::MessageCreate(o) => o.json.validate()?,
@@ -753,6 +760,7 @@ impl ServiceMessages {
     }
 
     fn validate_json(&self, op: &mut MessageOperation<'_, New>) -> Result<()> {
+        op.kind.validate_input()?;
         op.kind.validate()?;
 
         // NOTE: do i want to allow or deny switching between content/component messages?

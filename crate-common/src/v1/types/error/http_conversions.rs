@@ -9,6 +9,7 @@ impl ErrorCode {
     pub fn status(&self) -> StatusCode {
         match self {
             ErrorCode::InvalidData => StatusCode::BAD_REQUEST,
+            ErrorCode::MessageContainsNul => StatusCode::BAD_REQUEST,
             ErrorCode::UserSuspended => StatusCode::FORBIDDEN,
             ErrorCode::MissingScopes => StatusCode::FORBIDDEN,
             ErrorCode::MissingAuth => StatusCode::UNAUTHORIZED,

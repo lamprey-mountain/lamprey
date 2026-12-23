@@ -1,8 +1,35 @@
-use crate::{Error, Result};
+use std::collections::HashSet;
+
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v2::types::MediaId;
 use common::v2::types::media::MediaReference;
-use std::collections::HashSet;
+use serde::Serialize;
+
+use crate::{Error, Result};
+
+/// Reject message input containing NUL characters before validation or processing.
+pub fn reject_nul<T: Serialize + ?Sized>(value: &T) -> Result<()> {
+    let value = serde_json::to_value(value)?;
+    if contains_nul(&value) {
+        return Err(ApiError::with_message(
+            ErrorCode::MessageContainsNul,
+            "NUL characters are not allowed in messages".to_string(),
+        )
+        .into());
+    }
+    Ok(())
+}
+
+fn contains_nul(value: &serde_json::Value) -> bool {
+    match value {
+        serde_json::Value::String(s) => s.contains('\0'),
+        serde_json::Value::Array(items) => items.iter().any(contains_nul),
+        serde_json::Value::Object(map) => map
+            .iter()
+            .any(|(key, value)| key.contains('\0') || contains_nul(value)),
+        _ => false,
+    }
+}
 
 #[derive(Default)]
 pub struct MediaRegistry {
@@ -52,5 +79,28 @@ impl MediaRegistry {
                 ),
             )))
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+
+    use super::*;
+
+    #[test]
+    fn rejects_nul_in_values_and_keys() {
+        let err = reject_nul(&json!("hello\0world")).unwrap_err();
+        assert!(matches!(
+            err,
+            Error::ApiError(ApiError { code: ErrorCode::MessageContainsNul, .. })
+        ));
+        assert!(reject_nul(&json!({"a\0b": "ok"})).is_err());
+        assert!(reject_nul(&json!({"nested": [{"value": "a\0b"}]})).is_err());
+    }
+
+    #[test]
+    fn allows_input_without_nul() {
+        reject_nul(&json!({"message": "hello", "nested": [1, true, null]})).unwrap();
     }
 }

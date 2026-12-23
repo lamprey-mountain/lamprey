@@ -22,6 +22,10 @@ pub enum ErrorCode {
     #[error("invalid data was provided")]
     InvalidData,
 
+    /// message input contains NUL characters
+    #[error("message contains NUL characters")]
+    MessageContainsNul,
+
     /// user is suspended
     #[error("user is suspended")]
     UserSuspended,
