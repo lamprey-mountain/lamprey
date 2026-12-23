@@ -1295,7 +1295,9 @@ impl ServiceChannels {
 
         if patch.archived.is_some_and(|a| a != chan_old.is_archived()) {
             chan_old.ensure_is_thread()?;
-            data.thread_member_get(thread_id, user.id).await?;
+            if !perms.has(Permission::ThreadManage) {
+                data.thread_member_get(thread_id, user.id).await?;
+            }
         }
 
         if patch.locked.as_ref().is_some_and(|a| a != &chan_old.locked) {
