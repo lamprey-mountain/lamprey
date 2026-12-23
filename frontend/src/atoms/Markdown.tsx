@@ -106,10 +106,12 @@ function RoleMention(props: { id: string }) {
 	);
 }
 
-function ChannelMention(props: { id: string }) {
+export function ChannelMention(props: { id: string }) {
+	const { t } = useCtx();
 	const api = useApi();
 	const navigate = useNavigate();
-	const channel = api.channels.use(() => props.id);
+	const resource = api.channels.use(() => props.id);
+	const channel = () => (resource.error ? undefined : resource());
 
 	return (
 		<span
@@ -121,10 +123,10 @@ function ChannelMention(props: { id: string }) {
 				navigate(`/channel/${props.id}`);
 			}}
 		>
-			<Show when={channel()} fallback="#">
+			<Show when={channel()} fallback={t("channel_mention.prefix")}>
 				{(ch) => <ChannelIcon channel={ch()} />}
 			</Show>
-			{channel()?.name ?? "unknown channel"}
+			{channel()?.name ?? t("channel_mention.unknown")}
 		</span>
 	);
 }

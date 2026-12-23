@@ -9,6 +9,10 @@
 		"week": "{{count}}w",
 		"year": "{{count}}y"
 	},
+	"channel_mention": {
+		"prefix": "#",
+		"unknown": "unknown channel"
+	},
 	"page": {
 		"settings_channel": "{{name}} settings",
 		"settings_thread": "{{name}} settings",
