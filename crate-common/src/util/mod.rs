@@ -51,3 +51,23 @@ pub fn is_valid_hostname(s: &str) -> bool {
 
     true
 }
+
+/// Replace NUL characters, which cannot be stored in PostgreSQL text or jsonb columns.
+pub fn replace_nul(s: &str) -> String {
+    if s.contains('\0') {
+        s.replace('\0', "\u{FFFD}")
+    } else {
+        s.to_owned()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn replace_nul_replaces_nul_characters() {
+        assert_eq!(replace_nul("a\0b\0"), "a\u{FFFD}b\u{FFFD}");
+        assert_eq!(replace_nul("hello"), "hello");
+    }
+}

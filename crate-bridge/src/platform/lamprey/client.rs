@@ -1,7 +1,7 @@
 use crate::bridge_old::BridgeHandle;
 use crate::platform::lamprey::ChannelId;
 use crate::prelude::*;
-use common::util::Diff;
+use common::util::{Diff, replace_nul};
 use common::v1::types::misc::{ApplicationIdReq, UserIdReq};
 use common::v1::types::{
     Message, PaginationDirection, PaginationQuery, PuppetCreate, User, UserPatch,
@@ -148,9 +148,17 @@ impl LampreyClient {
         let created = http
             .media_create(&MediaCreate {
                 strip_exif: false,
-                alt: import.description.and_then(empty_to_none),
+                alt: import
+                    .description
+                    .as_deref()
+                    .map(replace_nul)
+                    .and_then(empty_to_none),
                 source: MediaCreateSource::Download {
-                    filename: import.filename.and_then(empty_to_none),
+                    filename: import
+                        .filename
+                        .as_deref()
+                        .map(replace_nul)
+                        .and_then(empty_to_none),
                     size: import.size,
                     source_url: import.url,
                 },

@@ -1,6 +1,7 @@
 use std::{collections::HashMap, future::Future, time::Duration};
 
 use common::{
+    util::replace_nul,
     v1::types::{
         Channel, ChannelCreate, ChannelType, EmbedCreate, MessageAttachmentCreate,
         MessageAttachmentCreateType, MessageAttachmentType, MessageCreate, MessageType,
@@ -459,6 +460,7 @@ impl LampreyPortal {
                     }
                 }
 
+                replace_nul_message_create(&mut create);
                 let sent_message = crate::telemetry::send_message("lamprey", dm.id, async {
                     Ok(ly
                         .http
@@ -574,11 +576,12 @@ impl LampreyPortal {
                 }
 
                 // TODO: also edit embeds, components
+                let content = replace_nul(&dm.content);
                 let patch = common::v1::types::MessagePatch {
-                    content: Some(if dm.content.is_empty() {
+                    content: Some(if content.is_empty() {
                         None
                     } else {
-                        Some(dm.content.clone())
+                        Some(content)
                     }),
                     attachments: Some(attachments),
                     ..Default::default()
@@ -948,4 +951,35 @@ fn lamprey_http_status(err: &Error) -> Option<u16> {
 /// return whether a lamprey delivery error is a permanent per-message rejection
 fn is_permanent_delivery_error(err: &Error, is_thread: bool) -> bool {
     lamprey_http_status(err).is_some_and(|status| is_permanent_http_status(status, is_thread))
+}
+
+fn replace_nul_opt(value: &mut Option<String>) {
+    if let Some(value) = value {
+        *value = replace_nul(value);
+    }
+}
+
+fn replace_nul_attachments(attachments: &mut [MessageAttachmentCreate]) {
+    for attachment in attachments {
+        let MessageAttachmentCreateType::Media { alt, filename, .. } = &mut attachment.ty;
+        if let Some(alt) = alt.as_mut().and_then(|alt| alt.as_mut()) {
+            *alt = replace_nul(alt);
+        }
+        if let Some(filename) = filename {
+            *filename = replace_nul(filename);
+        }
+    }
+}
+
+/// Replace NUL characters from text imported from Discord before sending it to Lamprey.
+fn replace_nul_message_create(create: &mut MessageCreate) {
+    if let Some(content) = create.content.as_mut() {
+        *content = replace_nul(content);
+    }
+    for embed in &mut create.embeds {
+        replace_nul_opt(&mut embed.title);
+        replace_nul_opt(&mut embed.description);
+        replace_nul_opt(&mut embed.author_name);
+    }
+    replace_nul_attachments(&mut create.attachments);
 }
