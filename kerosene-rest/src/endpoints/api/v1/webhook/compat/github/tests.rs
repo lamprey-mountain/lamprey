@@ -233,7 +233,7 @@ fn github_push_budgets_cumulative_links_and_keeps_omitted_count() {
         format!("{prefix}{}", "a".repeat(len - prefix.len()))
     };
     let mut commits = Vec::new();
-    for i in 0..10 {
+    for i in 0..11 {
         let mut commit = json!({
             "id": format!("000000{i}"), "message": "subject", "author": {"name": "Bob"}
         });
