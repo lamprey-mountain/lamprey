@@ -18,6 +18,7 @@ use crate::{prelude::*, util::headers::ContentType};
 // GitHub caps webhook payloads at 25 MiB, including the full list of changed paths.
 const MAX_PAYLOAD: usize = 25 * 1024 * 1024;
 const MAX_SHOWN_COMMITS: usize = 10;
+const MAX_URL_LEN: usize = 4096;
 
 #[derive(Deserialize)]
 struct Push {
@@ -47,6 +48,34 @@ struct Commit {
     id: String,
     message: String,
     author: GitAuthor,
+    #[serde(default)]
+    url: Option<serde_json::Value>,
+    #[serde(default)]
+    html_url: Option<serde_json::Value>,
+}
+
+impl Commit {
+    fn markdown_link(&self) -> Option<String> {
+        [self.url.as_ref(), self.html_url.as_ref()]
+            .into_iter()
+            .flatten()
+            .filter_map(serde_json::Value::as_str)
+            .find_map(markdown_url)
+    }
+}
+
+fn markdown_url(raw: &str) -> Option<String> {
+    if raw.len() > MAX_URL_LEN {
+        return None;
+    }
+    let url = Url::parse(raw).ok()?;
+    if !matches!(url.scheme(), "http" | "https") {
+        return None;
+    }
+    // The markdown renderer does not unescape backslashes in link destinations,
+    // so percent-encode parentheses that would unbalance the inline link.
+    let escaped = url.as_str().replace('(', "%28").replace(')', "%29");
+    (escaped.len() <= MAX_URL_LEN).then_some(escaped)
 }
 
 #[derive(Deserialize)]
@@ -104,9 +133,13 @@ impl Push {
                 return Err(invalid());
             }
             let subject = commit.message.lines().next().unwrap_or_default();
+            let sha = format!("{:.7}", commit.id);
+            let sha = match commit.markdown_link() {
+                Some(url) => format!("[`{sha}`]({url})"),
+                None => format!("`{sha}`"),
+            };
             lines.push(format!(
-                "`{:.7}` {} — {}",
-                commit.id,
+                "{sha} {} — {}",
                 truncate_with_ellipsis(subject, 256),
                 truncate_with_ellipsis(&commit.author.name, 100)
             ));

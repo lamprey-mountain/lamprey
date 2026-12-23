@@ -110,3 +110,81 @@ fn github_ignores_ping_and_unsupported_events_but_rejects_bad_payloads() {
     assert!(notification("push", b"{}").is_err());
     assert!(notification("ping", b"{").is_err());
 }
+
+#[test]
+fn github_push_links_valid_commit_urls_and_keeps_plain_shas_otherwise() {
+    let push = json!({
+        "ref": "refs/heads/main", "repository": {"full_name":"org/repo"},
+        "pusher": {"name":"alice"}, "compare":"https://github.com/org/repo/compare/a...b",
+        "commits": [
+            {
+                "id":"abcdef0123", "message":"linked\nbody", "author":{"name":"Bob"},
+                "url":"https://api.github.com/repos/org/repo/commits/abcdef0123",
+                "html_url":"https://github.com/org/repo/commit/abcdef0123"
+            },
+            {
+                "id":"abc1234", "message":"fallback link", "author":{"name":"Alice"},
+                "url":"javascript:alert(1)",
+                "html_url":"https://github.com/org/repo/commit/abc1234"
+            },
+            {
+                "id":"deadbeef", "message":"unsafe links", "author":{"name":"Eve"},
+                "url":"ftp://example.com/commit", "html_url":"javascript:bad"
+            },
+            {
+                "id":"1234", "message":"missing link", "author":{"name":"Bob"},
+                "url":{"not":"a string"}
+            },
+            {
+                "id":"9abc", "message":"parens", "author":{"name":"Bob"},
+                "html_url":"https://github.com/org/repo/commit/9abc(test)"
+            }
+        ]
+    });
+    let message = notification("push", push.to_string().as_bytes())
+        .unwrap()
+        .unwrap();
+    let lines: Vec<_> = message.embeds[0]
+        .description
+        .as_deref()
+        .unwrap()
+        .lines()
+        .collect();
+    assert_eq!(
+        lines[0],
+        "[`abcdef0`](https://api.github.com/repos/org/repo/commits/abcdef0123) linked — Bob"
+    );
+    assert_eq!(
+        lines[1],
+        "[`abc1234`](https://github.com/org/repo/commit/abc1234) fallback link — Alice"
+    );
+    assert_eq!(lines[2], "`deadbee` unsafe links — Eve");
+    assert_eq!(lines[3], "`1234` missing link — Bob");
+    assert_eq!(
+        lines[4],
+        "[`9abc`](https://github.com/org/repo/commit/9abc%28test%29) parens — Bob"
+    );
+}
+
+#[test]
+fn github_push_checks_url_length_limit() {
+    let prefix = "https://github.com/";
+    for (len, linked) in [(4096, true), (4097, false)] {
+        let url = format!("{prefix}{}", "a".repeat(len - prefix.len()));
+        let push = json!({
+            "ref": "refs/heads/main", "repository": {"full_name":"org/repo"},
+            "pusher": {"name":"alice"}, "compare":"https://github.com/org/repo/compare/a...b",
+            "commits": [{"id":"1234567", "message":"subject", "author":{"name":"Bob"}, "html_url": url}]
+        });
+        let message = notification("push", push.to_string().as_bytes())
+            .unwrap()
+            .unwrap();
+        let line = message.embeds[0].description.as_deref().unwrap();
+        if linked {
+            assert!(line.starts_with("[`1234567`](https://github.com/"));
+            assert!(line.ends_with(") subject — Bob"));
+        } else {
+            assert_eq!(line, "`1234567` subject — Bob");
+        }
+    }
+}
