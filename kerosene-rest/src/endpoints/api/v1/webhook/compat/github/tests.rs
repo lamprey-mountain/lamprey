@@ -188,3 +188,42 @@ fn github_push_checks_url_length_limit() {
         }
     }
 }
+
+#[test]
+fn github_embeds_use_event_colors() {
+    let push = json!({
+        "ref": "refs/heads/main", "repository": {"full_name":"org/repo"},
+        "pusher": {"name":"alice"}, "compare":"https://github.com/org/repo/compare/a...b",
+        "commits": []
+    });
+    let message = notification("push", push.to_string().as_bytes())
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        message.embeds[0].color.as_ref().unwrap().to_string(),
+        COLOR_GREEN
+    );
+
+    for (event, action, merged, expected) in [
+        ("issues", "opened", false, COLOR_GREEN),
+        ("issues", "closed", false, COLOR_RED),
+        ("issues", "edited", false, COLOR_BLUE),
+        ("pull_request", "opened", false, COLOR_GREEN),
+        ("pull_request", "closed", true, COLOR_PURPLE),
+        ("pull_request", "closed", false, COLOR_RED),
+    ] {
+        let payload = json!({
+            "repository":{"full_name":"org/repo"}, "action":action, "sender":{"login":"alice"},
+            "issue":{"number":1,"title":"Issue","html_url":"https://github.com/org/repo/issues/1"},
+            "pull_request":{"number":2,"title":"PR","html_url":"https://github.com/org/repo/pull/2","merged":merged}
+        });
+        let message = notification(event, payload.to_string().as_bytes())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            message.embeds[0].color.as_ref().unwrap().to_string(),
+            expected,
+            "{event} {action} merged={merged}"
+        );
+    }
+}

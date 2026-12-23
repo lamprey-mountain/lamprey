@@ -4,7 +4,8 @@ mod tests;
 use common::util::body::Body;
 use common::v1::routes::webhook_execute_compat as compat;
 use common::v1::types::{
-    EmbedCreate, MessageCreate, ParseMentions, util::truncate::truncate_with_ellipsis,
+    EmbedCreate, MessageCreate, ParseMentions, misc::Color,
+    util::truncate::truncate_with_ellipsis,
 };
 use http::StatusCode;
 use serde::{
@@ -19,6 +20,15 @@ use crate::{prelude::*, util::headers::ContentType};
 const MAX_PAYLOAD: usize = 25 * 1024 * 1024;
 const MAX_SHOWN_COMMITS: usize = 10;
 const MAX_URL_LEN: usize = 4096;
+// The frontend sets these serialized values directly as CSS `--color`.
+const COLOR_GREEN: &str = "#2da44e";
+const COLOR_RED: &str = "#cf222e";
+const COLOR_PURPLE: &str = "#8250df";
+const COLOR_BLUE: &str = "#0969da";
+
+fn hex_color(hex: &str) -> Color {
+    hex.parse().expect("valid embed hex color")
+}
 
 #[derive(Deserialize)]
 struct Push {
@@ -152,6 +162,7 @@ impl Push {
             description: (!lines.is_empty()).then(|| lines.join("\n")),
             author_name: Some(truncate_with_ellipsis(&self.pusher.name, 256).into_owned()),
             url: Some(self.compare),
+            color: Some(hex_color(COLOR_GREEN)),
             ..Default::default()
         })
     }
@@ -199,6 +210,12 @@ impl Change {
         } else {
             &self.action
         };
+        let color = match action {
+            "opened" | "reopened" => COLOR_GREEN,
+            "merged" => COLOR_PURPLE,
+            "closed" => COLOR_RED,
+            _ => COLOR_BLUE,
+        };
         let title = format!(
             "[{}] {kind} #{}: {}",
             self.repository.full_name, item.number, item.title
@@ -208,6 +225,7 @@ impl Change {
             description: Some(format!("{kind} {}", truncate_with_ellipsis(action, 64))),
             author_name: Some(truncate_with_ellipsis(&self.sender.login, 256).into_owned()),
             url: Some(item.html_url),
+            color: Some(hex_color(color)),
             ..Default::default()
         })
     }
