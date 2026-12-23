@@ -1,5 +1,6 @@
 import type { VoidProps } from "solid-js";
 import { usePreferences } from "@/api";
+import { type ChatCtx, useCtx } from "@/app/context";
 import { tick } from "@/hooks/tick";
 import { createTooltip } from "./Tooltip";
 
@@ -109,15 +110,28 @@ export function formatTime(
 	}
 }
 
+function formatShortTime(date: Date, t: ChatCtx["t"]) {
+	const minutes = Math.floor((Date.now() - date.getTime()) / 60000);
+	if (minutes < 1) return t("time_short.now");
+	if (minutes < 60) return t("time_short.minute", { count: minutes });
+	if (minutes < 1440)
+		return t("time_short.hour", { count: Math.floor(minutes / 60) });
+	const days = Math.floor(minutes / 1440);
+	if (days < 7) return t("time_short.day", { count: days });
+	if (days < 365) return t("time_short.week", { count: Math.floor(days / 7) });
+	return t("time_short.year", { count: Math.floor(days / 365) });
+}
+
 type TimeFormat = "relative" | "duration" | "time" | "full";
 
 type TimeProps = {
 	animGroup?: string;
 	class?: string;
-	format?: TimeFormat;
+	format?: TimeFormat | "short";
 } & ({ ts: number } | { date: Date });
 
 export function Time(props: VoidProps<TimeProps>) {
+	const { t } = useCtx();
 	const preferences = usePreferences();
 	const prefs = preferences.useRead();
 
@@ -137,11 +151,13 @@ export function Time(props: VoidProps<TimeProps>) {
 		>
 			{
 				(tick(),
-				formatTime(
-					date(),
-					props.format ?? "relative",
-					prefs.frontend.time_format,
-				))
+				props.format === "short"
+					? formatShortTime(date(), t)
+					: formatTime(
+							date(),
+							props.format ?? "relative",
+							prefs.frontend.time_format,
+						))
 			}
 		</time>
 	);

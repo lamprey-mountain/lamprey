@@ -1,6 +1,14 @@
 {
 	"loading": "loading...",
 	"not_found": "not found",
+	"time_short": {
+		"now": "now",
+		"minute": "{{count}}m",
+		"hour": "{{count}}h",
+		"day": "{{count}}d",
+		"week": "{{count}}w",
+		"year": "{{count}}y"
+	},
 	"page": {
 		"settings_channel": "{{name}} settings",
 		"settings_thread": "{{name}} settings",
