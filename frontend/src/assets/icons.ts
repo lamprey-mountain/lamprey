@@ -14,7 +14,7 @@ export const cells = [
 	["file-generic",     "file-text",     "file-image",           "file-video",      "file-audio",       "upload",         "download",       "copy",                   "edit",          "delete"],
 	["format-bold",      "format-italic", "format-strikethrough", "format-code",     "format-url",       "reply",          "reaction-add",   "pin",                    "exit",          "sword"],
 	["emoji-activities", "emoji-faces",   "emoji-flags",          "emoji-food",      "emoji-nature",     "emoji-objects",  "emoji-people",   "emoji-places",           "emoji-symbols", "warning"],
-	["question",         ".",             ".",                    ".",               ".",                ".",              ".",              ".",                      ".",             "."],
+	["question",         "history",       ".",                    ".",               ".",                ".",              ".",              ".",                      ".",             "."],
 ] as const;
 
 export type IconName = Exclude<(typeof cells)[number][number], ".">;
