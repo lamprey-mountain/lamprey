@@ -1,10 +1,11 @@
 import type { JSX } from "solid-js";
 
 export function renderTemplate(
-	template: string,
+	template: string | undefined,
 	...args: unknown[]
 ): JSX.Element {
-	if (args.length === 0) return template;
+	// The translation dictionary may still be loading.
+	if (template === undefined || args.length === 0) return template;
 	if (args.length === 1 && isPlainObject(args[0])) {
 		const params = args[0];
 		const parts = template.split(/\{\{\s*(\w+)\s*\}\}/g);
