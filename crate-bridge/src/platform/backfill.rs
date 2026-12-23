@@ -456,6 +456,7 @@ impl<Id: Copy + Ord + Display> DeliveryRetrier<Id> {
                     %portal_id,
                     platform = %peer_platform,
                     message_id = %id,
+                    error = ?err,
                     "failed to forward message, holding cursor for retry",
                 );
                 if from_retry {
