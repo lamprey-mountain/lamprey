@@ -1,5 +1,4 @@
 use std::str::FromStr;
-use std::sync::Arc;
 use std::time::Instant;
 
 use async_tempfile::TempFile;
@@ -9,7 +8,6 @@ use common::v2::types::MediaId;
 use common::v2::types::media::MediaMetadata;
 use futures::StreamExt;
 use tokio::io::{AsyncWriteExt, BufWriter};
-use tokio::sync::Mutex;
 use tokio::task::JoinHandle;
 use url::Url;
 
@@ -120,8 +118,7 @@ impl ServiceMedia {
             expire_handle,
         };
 
-        self.uploads
-            .insert(media_id, Arc::new(Mutex::new(Some(upload))));
+        self.uploads.insert(media_id, upload);
         self.cache.insert(media_id, item.clone()).await;
 
         // insert initial media record into DB

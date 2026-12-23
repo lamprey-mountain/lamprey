@@ -10,11 +10,10 @@ use common::{
     },
     v2::types::media::{Media, MediaPatch, MediaQuarantine},
 };
-use dashmap::DashMap;
 use lamprey_backend_core::ffmpeg::Ffmpeg;
 use moka::future::Cache;
 use tokio::io::AsyncWriteExt;
-use tokio::sync::{Mutex, OwnedMappedMutexGuard, OwnedMutexGuard};
+use tokio::sync::OwnedMappedMutexGuard;
 use tracing::{debug, error};
 
 use crate::services::media::util::ThumbnailKey;
@@ -23,37 +22,13 @@ use crate::{prelude::*, services::media::util::MediaItemState};
 mod import;
 mod link;
 mod process;
+mod uploads;
 mod util;
 
 pub use import::Upload;
 pub use link::MediaLinker;
+use uploads::Uploads;
 pub use util::{Import, MediaItem, get_s3_url};
-
-// A DashMap guard must never survive a yield: two downloads in the same
-// join_all may share a shard, even though their media IDs are different.
-type Uploads<T = Upload> = DashMap<MediaId, Arc<Mutex<Option<T>>>>;
-
-async fn lock_upload<T>(uploads: &Uploads<T>, id: MediaId) -> Option<OwnedMutexGuard<Option<T>>> {
-    let slot = Arc::clone(uploads.get(&id)?.value());
-    Some(slot.lock_owned().await)
-}
-
-// Wait for any in-flight write before removing the slot. Queued writers that
-// already cloned it will see None, not a second copy of the finished upload.
-async fn take_upload_if<T>(
-    uploads: &Uploads<T>,
-    id: MediaId,
-    take: impl FnOnce(&T) -> bool,
-) -> Option<T> {
-    let mut slot = lock_upload(uploads, id).await?;
-    if !take(slot.as_ref()?) {
-        return None;
-    }
-    uploads.remove_if(&id, |_, entry| {
-        Arc::ptr_eq(entry, OwnedMutexGuard::mutex(&slot))
-    })?;
-    slot.take()
-}
 
 pub struct ServiceMedia {
     state: Globals,
@@ -74,7 +49,7 @@ impl ServiceMedia {
         Self {
             state,
             cache: Cache::new(1000),
-            uploads: Arc::new(DashMap::new()),
+            uploads: Arc::new(Uploads::new()),
             ffmpeg,
             pending_thumbnails: Cache::new(1000),
             pending_gifv: Cache::new(1000),
@@ -203,7 +178,7 @@ impl ServiceMedia {
     pub async fn delete(&self, _user_id: UserId, media_id: MediaId) -> Result<()> {
         // FIXME: check user_id
 
-        if let Some(up) = take_upload_if(&self.uploads, media_id, |_| true).await {
+        if let Some(up) = self.uploads.take(media_id).await {
             up.expire_handle.abort();
             return Ok(());
         }
@@ -225,8 +200,7 @@ impl ServiceMedia {
         &self,
         media_id: MediaId,
     ) -> Option<OwnedMappedMutexGuard<Option<Upload>, Upload>> {
-        let slot = lock_upload(&self.uploads, media_id).await?;
-        let mut up = OwnedMutexGuard::try_map(slot, Option::as_mut).ok()?;
+        let mut up = self.uploads.get(media_id).await?;
         up.expire_handle.abort();
         up.expire_handle = self.spawn_expiration_task(media_id);
         Some(up)
@@ -234,7 +208,7 @@ impl ServiceMedia {
 
     /// finish an upload and begin processing
     pub async fn upload_done(&self, media_id: MediaId) -> Result<MediaItem> {
-        if let Some(mut up) = take_upload_if(&self.uploads, media_id, |_| true).await {
+        if let Some(mut up) = self.uploads.take(media_id).await {
             up.expire_handle.abort();
             up.temp_writer.flush().await?;
 
@@ -274,41 +248,15 @@ impl ServiceMedia {
         let uploads = Arc::clone(&self.uploads);
         tokio::spawn(async move {
             tokio::time::sleep(Duration::from_secs(300)).await;
-            // An old timer may already be polling when upload_get resets it.
-            if take_upload_if(&uploads, media_id, |up| {
-                up.expire_handle.id() == tokio::task::id()
-            })
-            .await
-            .is_some()
+            let timer = tokio::task::id();
+            if uploads
+                .take_if(media_id, |up| up.expire_handle.id() == timer)
+                .await
+                .is_some()
             {
                 debug!("expired upload {}", media_id);
             }
         })
-    }
-}
-
-#[cfg(test)]
-mod upload_tests {
-    use super::*;
-
-    #[tokio::test]
-    async fn pending_write_releases_shard_and_finish_invalidates_queued_writers() {
-        let uploads = Uploads::<u8>::new();
-        let id = MediaId::new();
-        uploads.insert(id, Arc::new(Mutex::new(Some(1))));
-        let mut write = lock_upload(&uploads, id).await.unwrap();
-        // A nonblocking probe fails rather than hanging the test on regression.
-        assert!(uploads.try_get_mut(&id).is_present());
-        let finish = take_upload_if(&uploads, id, |_| true);
-        let queued = lock_upload(&uploads, id);
-        tokio::pin!(finish, queued);
-        assert!(futures::poll!(&mut finish).is_pending());
-        assert!(futures::poll!(&mut queued).is_pending());
-        *write = Some(2);
-        drop(write);
-        assert_eq!(finish.await, Some(2));
-        assert!(queued.await.unwrap().is_none());
-        assert!(!uploads.contains_key(&id));
     }
 }
 
