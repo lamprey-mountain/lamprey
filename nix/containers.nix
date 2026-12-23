@@ -10,6 +10,11 @@
   kerosene-oci = pkgs.dockerTools.streamLayeredImage {
     name = "kerosene";
     tag = "latest";
+    fakeRootCommands = ''
+      mkdir -p /tmp
+      chmod 1777 /tmp
+    '';
+    enableFakechroot = true;
     contents = [
       pkgs.dockerTools.caCertificates
       pkgs.ffmpeg-headless
@@ -37,6 +42,11 @@
   bridge-oci = pkgs.dockerTools.streamLayeredImage {
     name = "bridge";
     tag = "latest";
+    fakeRootCommands = ''
+      mkdir -p /tmp
+      chmod 1777 /tmp
+    '';
+    enableFakechroot = true;
     contents = [ pkgs.dockerTools.caCertificates ];
     config = {
       Entrypoint = [
@@ -50,6 +60,11 @@
   voice-oci = pkgs.dockerTools.streamLayeredImage {
     name = "voice";
     tag = "latest";
+    fakeRootCommands = ''
+      mkdir -p /tmp
+      chmod 1777 /tmp
+    '';
+    enableFakechroot = true;
     contents = [ pkgs.dockerTools.caCertificates ];
     config = {
       Entrypoint = [
@@ -133,6 +148,11 @@
     pkgs.dockerTools.streamLayeredImage {
       name = "scanner-nsfw";
       tag = "latest";
+      fakeRootCommands = ''
+        mkdir -p /tmp
+        chmod 1777 /tmp
+      '';
+      enableFakechroot = true;
       contents = [
         pkgs.cacert
         pkgs.dockerTools.caCertificates
