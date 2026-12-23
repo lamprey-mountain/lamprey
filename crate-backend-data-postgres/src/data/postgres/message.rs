@@ -720,6 +720,7 @@ impl DataMessage for Postgres {
             let info = summaries
                 .entry(row.id.into())
                 .or_insert_with(|| ThreadInfo {
+                    id: row.id.into(),
                     first_message_id: row.first_id.map(Into::into),
                     last_message_id: row.last_id.map(Into::into),
                     message_count: row.message_count as u64,

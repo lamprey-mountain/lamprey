@@ -38,7 +38,7 @@ impl ServiceChannels {
             .enrich_threads(user_id, threads.iter().chain(&pinned_threads), include)
             .await?;
         pinned_threads.retain(|t| {
-            enrichment.thread_info.iter().any(|(id, _)| *id == t.id)
+            enrichment.thread_info.iter().any(|info| info.id == t.id)
         });
         Ok(ThreadList {
             threads,
@@ -96,7 +96,7 @@ impl ServiceChannels {
         let mut missing = Vec::new();
         for &id in visible.keys() {
             if let Some(info) = self.summaries.get(&id).await {
-                out.thread_info.push((id, info));
+                out.thread_info.push(info);
             } else {
                 missing.push(id);
             }
@@ -110,29 +110,29 @@ impl ServiceChannels {
                 .await?;
             for (id, info) in summaries {
                 self.summaries.insert(id, info.clone()).await;
-                out.thread_info.push((id, info));
+                out.thread_info.push(info);
             }
         }
         // No message bodies or viewer-specific reaction state in the shared cache.
         if include.include_posts {
             let mut posts = Vec::new();
-            for (id, info) in &out.thread_info {
+            for info in &out.thread_info {
                 if let Some(first) = info.first_message_id {
-                    posts.push((*id, first));
+                    posts.push((info.id, first));
                 }
                 if let Some(last) = info
                     .last_message_id
                     .filter(|m| Some(*m) != info.first_message_id)
                 {
-                    posts.push((*id, last));
+                    posts.push((info.id, last));
                 }
             }
             out.messages = srv.messages.thread_posts(user_id, &posts).await?;
         }
         if include.include_users {
             let mut profiles = HashSet::new();
-            for (id, info) in &out.thread_info {
-                let channel = visible[id];
+            for info in &out.thread_info {
+                let channel = visible[&info.id];
                 profiles.insert((channel.room_id, channel.creator_id));
                 for member in &info.preview_members {
                     profiles.insert((channel.room_id, member.user_id));

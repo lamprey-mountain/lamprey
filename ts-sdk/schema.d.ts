@@ -13772,10 +13772,7 @@ export interface components {
         ThreadEnrichment: {
             messages: components["schemas"]["Message"][];
             room_members: components["schemas"]["RoomMember"][];
-            thread_info: [
-                string,
-                components["schemas"]["ThreadInfo"]
-            ][];
+            thread_info: components["schemas"]["ThreadInfo"][];
             users: components["schemas"]["User"][];
         };
         ThreadInclude: {
@@ -13784,6 +13781,8 @@ export interface components {
         };
         /** @description Additional channel metadata for a thread. */
         ThreadInfo: {
+            /** @description Channel ID of the thread. */
+            id: components["schemas"]["Id"];
             /** @description ID of the first message. Absent if the Forum2 starter was removed, even when replies remain. */
             first_message_id?: components["schemas"]["Id"] | null;
             /** @description ID of the last visible message, ignoring system events. */

@@ -36,8 +36,8 @@ pub struct ThreadInclude {
 #[record]
 #[derive(Default)]
 pub struct ThreadEnrichment {
-    /// Per-thread metadata, indexed by channel id.
-    pub thread_info: Vec<(ChannelId, ThreadInfo)>,
+    /// Per-thread metadata.
+    pub thread_info: Vec<ThreadInfo>,
     /// First and last messages, included once each, without nested threads.
     pub messages: Vec<Message>,
     /// Member profiles for preview participants and message authors.
@@ -49,6 +49,9 @@ pub struct ThreadEnrichment {
 #[record]
 #[derive(Default)]
 pub struct ThreadInfo {
+    /// Channel ID of the thread.
+    pub id: ChannelId,
+
     /// ID of the first message. Absent if the Forum2 starter was removed, even when replies remain.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub first_message_id: Option<MessageId>,
