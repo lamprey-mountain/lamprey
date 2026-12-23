@@ -25,19 +25,9 @@ import { renderTemplate } from "@/lib/render-template.ts";
 import type { Sprite } from "@/lib/sprites";
 import { MARK_END, MARK_START, PUA_REGEX } from "@/utils/diff.ts";
 import { getDate } from "@/utils/general.tsx";
-import {
-	icCall,
-	icChannelMove,
-	icEdit,
-	icMemberAdd,
-	icMemberJoin,
-	icMemberRemove,
-	icPin,
-	icQuestion,
-	icReply,
-	icThread,
-} from "@/utils/icons.ts";
+import { icCall, icMemberJoin, icQuestion } from "@/utils/icons.ts";
 import { useVoice } from "../voice/context.tsx";
+import { ChannelEvent, channelEventIcons } from "./ChannelEvent";
 import { MessageThread, UserDisplayName } from "./Message";
 import { useMessageToolbar } from "./message-toolbar-context";
 
@@ -124,81 +114,35 @@ export const SystemMessage = (props: ParentProps<SystemMessageProps>) => {
 	);
 };
 
-export function SystemMessageMemberAdd(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	const version = () =>
-		props.message.latest_version as MessageVersionT & {
-			target_user_id: string;
-		};
-
+export function SystemMessageEvent(props: SystemMessageBaseProps) {
+	const ctx = useCtx();
+	const channels = useChannels();
+	const version = () => props.message.latest_version;
+	const thread = channels.use(() => {
+		const v = version();
+		return v.type === "ThreadCreated" ? (v.thread_id ?? undefined) : undefined;
+	});
 	return (
 		<SystemMessage
 			{...props}
-			icon={icMemberAdd}
+			icon={channelEventIcons[version().type] ?? icQuestion}
 			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.member_add"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-						<span class="author">
-							<UserDisplayName
-								user_id={version().target_user_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-					)}
-				</div>
+				<ChannelEvent message={props.message} room_id={props.room_id} inChat />
 			}
-		/>
-	);
-}
-
-export function SystemMessageMemberRemove(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	const version = () =>
-		props.message.latest_version as MessageVersionT & {
-			target_user_id: string;
-		};
-
-	return (
-		<SystemMessage
-			{...props}
-			icon={icMemberRemove}
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.member_remove"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-						<span class="author">
-							<UserDisplayName
-								user_id={version().target_user_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
+			accessories={
+				<Show when={!thread.error && thread()}>
+					{(child) => (
+						<Show when={channels.get(props.message.channel_id)}>
+							{(parent) => (
+								<MessageThread
+									thread={child()}
+									parentChannel={parent()}
+									preferences={ctx.preferences()}
+								/>
+							)}
+						</Show>
 					)}
-				</div>
+				</Show>
 			}
 		/>
 	);
@@ -225,91 +169,6 @@ export function SystemMessageMemberJoin(props: SystemMessageBaseProps) {
 								onClick
 							/>
 						</span>,
-					)}
-				</div>
-			}
-		/>
-	);
-}
-
-export function SystemMessagePinned(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	const navigate = useNavigate();
-	const tabbable = useMessageTabbable();
-	const version = () =>
-		props.message.latest_version as MessageVersionT & {
-			pinned_message_id: string;
-		};
-
-	return (
-		<SystemMessage
-			{...props}
-			icon={icPin}
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.message_pinned"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-						((text: string) => (
-							<button
-								type="button"
-								style="color: oklch(var(--color-fg1))"
-								class="link"
-								tabIndex={tabbable() ? 0 : -1}
-								onClick={(e) => {
-									e.stopPropagation();
-									navigate(
-										`/channel/${props.message.channel_id}/message/${
-											version().pinned_message_id
-										}`,
-									);
-								}}
-							>
-								{text}
-							</button>
-						))(t("message_content.a_message")),
-					)}
-				</div>
-			}
-		/>
-	);
-}
-
-export function SystemMessageChannelRename(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	const version = () =>
-		props.message.latest_version as MessageVersionT & { name_new: string };
-
-	return (
-		<SystemMessage
-			{...props}
-			icon={icEdit}
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.channel_rename"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-						<b>{version().name_new}</b>,
 					)}
 				</div>
 			}
@@ -404,214 +263,6 @@ export function SystemMessageCall(props: SystemMessageBaseProps) {
 							</Show>
 						</Match>
 					</Switch>
-				</div>
-			}
-		/>
-	);
-}
-
-export function SystemMessageChannelPingback(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	return (
-		<SystemMessage
-			{...props}
-			icon={icReply}
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.channel_pingback"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-					)}
-				</div>
-			}
-		/>
-	);
-}
-
-export function SystemMessageChannelIcon(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	return (
-		<SystemMessage
-			{...props}
-			icon={icEdit}
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.channel_icon"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-					)}
-				</div>
-			}
-		/>
-	);
-}
-
-export function SystemMessageThreadCreated(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	const navigate = useNavigate();
-	const ctx = useCtx();
-	const channels = useChannels();
-	const tabbable = useMessageTabbable();
-
-	const threadId = () =>
-		(props.message.latest_version as MessageVersionT & { thread_id: string })
-			.thread_id;
-	const thread = channels.use(threadId);
-
-	const link = () => (
-		<button
-			type="button"
-			class="link"
-			tabIndex={tabbable() ? 0 : -1}
-			onClick={(e) => {
-				e.stopPropagation();
-				if (threadId()) {
-					navigate(`/channel/${threadId()}`);
-				}
-			}}
-		>
-			<Show
-				when={thread()?.name}
-				fallback={<em class="dim">unknown thread</em>}
-			>
-				{(name) => name()}
-			</Show>
-		</button>
-	);
-
-	const viewAll = (text: string) => (
-		<button
-			type="button"
-			class="link"
-			tabIndex={tabbable() ? 0 : -1}
-			onClick={(e) => {
-				if (!ctx.threadsView()) {
-					e.stopPropagation();
-					const ref = ctx.headerThreadsButtonRef() ?? e.currentTarget;
-					queueMicrotask(() => {
-						ctx.setThreadsView({
-							channel_id: props.message.channel_id,
-							ref,
-						});
-					});
-				}
-			}}
-		>
-			{text}
-		</button>
-	);
-
-	return (
-		<SystemMessage
-			{...props}
-			icon={icThread}
-			class="message-dim-content"
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.thread_created"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-						link,
-						viewAll(t("message_content.view_all_threads")),
-					)}
-				</div>
-			}
-			accessories={
-				<Show when={thread()}>
-					{(thread) => (
-						<Show when={channels.get(props.message.channel_id)}>
-							{(parentChannel) => (
-								<MessageThread
-									thread={thread()}
-									parentChannel={parentChannel()}
-									preferences={ctx.preferences()}
-								/>
-							)}
-						</Show>
-					)}
-				</Show>
-			}
-		></SystemMessage>
-	);
-}
-
-export function SystemMessageChannelMoved(props: SystemMessageBaseProps) {
-	const { t } = useCtx();
-	const navigate = useNavigate();
-	const channels = useChannels();
-	const tabbable = useMessageTabbable();
-
-	const m = () =>
-		props.message.latest_version as MessageVersionT & { type: "ChannelMoved" };
-	const oldChan = channels.use(() => m().parent_id_old ?? undefined);
-
-	return (
-		<SystemMessage
-			{...props}
-			icon={icChannelMove}
-			class="message-dim-content"
-			content={
-				<div
-					class="body markdown"
-					classList={{ local: props.message.is_local }}
-				>
-					{/* @ts-ignore */}
-					{renderTemplate(
-						t("message_content.channel_moved"),
-						<span class="author">
-							<UserDisplayName
-								user_id={props.message.author_id}
-								room_id={props.room_id}
-								onClick
-							/>
-						</span>,
-						<button
-							type="button"
-							class="link"
-							tabIndex={tabbable() ? 0 : -1}
-							onClick={(e) => {
-								e.stopPropagation();
-								const oldId = m().parent_id_old;
-								if (oldId) {
-									navigate(`/channel/${oldId}`);
-								}
-							}}
-						>
-							<Show when={oldChan()} fallback={<em>unknown channel</em>}>
-								{(c) => c().name}
-							</Show>
-						</button>,
-					)}
 				</div>
 			}
 		/>

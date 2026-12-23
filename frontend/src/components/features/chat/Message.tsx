@@ -44,6 +44,7 @@ import { getDate } from "@/utils/general.tsx";
 import { icGear } from "@/utils/icons";
 import { icInfo, icSword } from "@/utils/icons.ts";
 import { UserDisplayName } from "../../shared/User.tsx";
+import { channelEventIcons } from "./ChannelEvent";
 import { MessageEditor } from "./MessageEditor.tsx";
 import { useMessageToolbar } from "./message-toolbar-context.tsx";
 import { Reactions } from "./Reactions.tsx";
@@ -51,16 +52,9 @@ import {
 	SystemMessageAutomodExecution,
 	type SystemMessageBaseProps,
 	SystemMessageCall,
-	SystemMessageChannelIcon,
-	SystemMessageChannelMoved,
-	SystemMessageChannelPingback,
-	SystemMessageChannelRename,
-	SystemMessageMemberAdd,
+	SystemMessageEvent,
 	SystemMessageMemberJoin,
-	SystemMessageMemberRemove,
 	SystemMessageNudge,
-	SystemMessagePinned,
-	SystemMessageThreadCreated,
 } from "./SystemMessage.tsx";
 import { asMarkdown2, isMarkdown, isMarkdown2 } from "./util.ts";
 
@@ -544,38 +538,17 @@ export const MessageView = (props: MessageProps) => {
 					</article>
 				}
 			>
-				<Match when={props.message.latest_version.type === "MemberAdd"}>
-					<SystemMessageMemberAdd {...systemProps} />
-				</Match>
-				<Match when={props.message.latest_version.type === "MemberRemove"}>
-					<SystemMessageMemberRemove {...systemProps} />
+				<Match when={channelEventIcons[props.message.latest_version.type]}>
+					<SystemMessageEvent {...systemProps} />
 				</Match>
 				<Match when={props.message.latest_version.type === "MemberJoin"}>
 					<SystemMessageMemberJoin {...systemProps} />
 				</Match>
-				<Match when={props.message.latest_version.type === "MessagePinned"}>
-					<SystemMessagePinned {...systemProps} />
-				</Match>
-				<Match when={props.message.latest_version.type === "ChannelRename"}>
-					<SystemMessageChannelRename {...systemProps} />
-				</Match>
 				<Match when={props.message.latest_version.type === "Call"}>
 					<SystemMessageCall {...systemProps} />
 				</Match>
-				<Match when={props.message.latest_version.type === "ChannelPingback"}>
-					<SystemMessageChannelPingback {...systemProps} />
-				</Match>
-				<Match when={props.message.latest_version.type === "ChannelIcon"}>
-					<SystemMessageChannelIcon {...systemProps} />
-				</Match>
-				<Match when={props.message.latest_version.type === "ThreadCreated"}>
-					<SystemMessageThreadCreated {...systemProps} />
-				</Match>
 				<Match when={props.message.latest_version.type === "AutomodExecution"}>
 					<SystemMessageAutomodExecution {...systemProps} />
-				</Match>
-				<Match when={props.message.latest_version.type === "ChannelMoved"}>
-					<SystemMessageChannelMoved {...systemProps} />
 				</Match>
 				<Match when={props.message.latest_version.type === "Nudge"}>
 					<SystemMessageNudge {...systemProps} />

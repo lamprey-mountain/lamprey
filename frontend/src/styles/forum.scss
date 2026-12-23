@@ -556,6 +556,25 @@
 	}
 }
 
+.channel-event {
+	.channel-move {
+		margin-inline-start: .4em;
+		.channel-icon { width: 1em; height: 1em; }
+	}
+
+	.channel-tag-change {
+		display: inline-flex;
+		vertical-align: middle;
+		align-items: baseline;
+		gap: 4px;
+		margin-inline-start: 6px;
+		color: $success-500;
+
+		&.removed { color: $error-500; }
+		.thread-tags { list-style: none; padding: 0; margin: 0; }
+	}
+}
+
 .forum2-activity {
 	background: $bg-150;
 	border: solid $sep-300 1px;
