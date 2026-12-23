@@ -137,7 +137,7 @@ impl DiscordEmbed {
             None => (None, None),
         };
         for url in self.url.iter().chain(&author_url) {
-            if !matches!(url.scheme(), "http" | "https") {
+            if !matches!(url.scheme(), "http" | "https") || url.as_str().len() > 4096 {
                 return Err(invalid());
             }
         }

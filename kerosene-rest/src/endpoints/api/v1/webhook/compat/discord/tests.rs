@@ -47,6 +47,21 @@ async fn discord_multipart_matches_metadata_by_index_and_enforces_limits() {
 }
 
 #[test]
+fn discord_limits_embed_and_author_urls_independently() {
+    let prefix = "https://example.org/";
+    for len in [4096, 4097] {
+        let url = format!("{prefix}{}", "a".repeat(len - prefix.len()));
+        for value in [
+            serde_json::json!({"title": "build", "url": url}),
+            serde_json::json!({"author": {"name": "CI", "url": url}}),
+        ] {
+            let embed: DiscordEmbed = serde_json::from_value(value).unwrap();
+            assert_eq!(embed.into_embed().is_ok(), len == 4096);
+        }
+    }
+}
+
+#[test]
 fn discord_rejects_empty_unsafe_and_unmatched_payloads() {
     for value in [
         serde_json::json!({"content":" "}),
