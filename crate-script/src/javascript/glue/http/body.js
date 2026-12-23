@@ -1,4 +1,4 @@
-(({ disturbed, teeBytes, blobSource }, decode, boundaryId) => {
+(({ disturbed, teeBytes, blobSource }, decode, encode) => {
     for (const { prototype } of [Headers, FormData]) {
         Object.assign(prototype, {
             [Symbol.iterator]: prototype.entries,
@@ -14,31 +14,8 @@
         if (stream?.locked || disturbed(stream)) throw new TypeError("Body is locked or used");
     }
 
-    const encoder = new TextEncoder();
-    const lines = (s) => s.replace(/\r\n|\r|\n/g, "\r\n");
-    const quote = (s) => s.replace(/\r/g, "%0D").replace(/\n/g, "%0A").replace(/"/g, "%22");
-
-    function encode(form) {
-        const boundary = "----lamprey-" + boundaryId();
-        const entries = [...form];
-        async function* parts() {
-            for (const [name, value] of entries) {
-                let head = `--${boundary}\r\nContent-Disposition: form-data; name="${quote(lines(name))}"`;
-                if (value instanceof File) {
-                    head += `; filename="${quote(value.name)}"\r\nContent-Type: ${value.type || "application/octet-stream"}`;
-                    yield encoder.encode(head + "\r\n\r\n");
-                    yield* value.stream();
-                } else {
-                    yield encoder.encode(head + "\r\n\r\n" + lines(value));
-                }
-                yield encoder.encode("\r\n");
-            }
-            yield encoder.encode(`--${boundary}--\r\n`);
-        }
-        return {
-            type: `multipart/form-data; boundary=${boundary}`,
-            stream: ReadableStream.from(parts()),
-        };
+    async function* multipart(chunks) {
+        for (const chunk of chunks) yield* chunk.stream();
     }
 
     function extract(body, headers, transfer) {
@@ -49,7 +26,9 @@
         }
         let type, stream;
         if (body instanceof FormData) {
-            ({ type, stream } = encode(body));
+            const [contentType, chunks] = encode(body);
+            type = contentType;
+            stream = chunks.length === 1 ? chunks[0].stream() : ReadableStream.from(multipart(chunks));
         } else if (body instanceof Blob) {
             type = body.type;
             stream = body.stream();

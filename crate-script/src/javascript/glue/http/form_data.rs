@@ -26,6 +26,13 @@ enum Decoded {
     File(File),
 }
 
+#[derive(Clone, Copy)]
+enum PartText {
+    Name,
+    Filename,
+    Value,
+}
+
 fn field<'js>(
     ctx: &Ctx<'js>,
     value: Value<'js>,
@@ -130,6 +137,75 @@ impl<'js> FormData<'js> {
                 .map(|entry| List((entry.name, entry.value))),
         )
         .into_js(&ctx)
+    }
+}
+
+// Snapshot the form at construction. Coalesce text and framing, but never
+// copy file contents into the framing buffer or materialize them on the JS heap.
+pub(super) fn encode<'js>(form: Class<'js, FormData<'js>>) -> JsResult<List<(String, Vec<Blob>)>> {
+    let boundary = format!("----lamprey-{}", nanoid::nanoid!());
+    let mut chunks = Vec::new();
+    let mut buf = String::new();
+    for entry in &form.try_borrow()?.fields {
+        buf.push_str("--");
+        buf.push_str(&boundary);
+        buf.push_str("\r\nContent-Disposition: form-data; name=\"");
+        append_text(&mut buf, &entry.name, PartText::Name);
+        if let Some(text) = entry.value.as_string() {
+            buf.push_str("\"\r\n\r\n");
+            append_text(
+                &mut buf,
+                text.clone().to_cstring()?.as_str(),
+                PartText::Value,
+            );
+        } else {
+            let file = Class::<File>::from_value(&entry.value)?;
+            let file = file.try_borrow()?;
+            buf.push_str("\"; filename=\"");
+            append_text(&mut buf, &file.name, PartText::Filename);
+            buf.push_str("\"\r\nContent-Type: ");
+            buf.push_str(if file.blob.ty.is_empty() {
+                "application/octet-stream"
+            } else {
+                &file.blob.ty
+            });
+            buf.push_str("\r\n\r\n");
+            chunks.push(Blob::from_bytes(std::mem::take(&mut buf).into(), ""));
+            chunks.push(file.blob.clone());
+        }
+        buf.push_str("\r\n");
+    }
+    buf.push_str("--");
+    buf.push_str(&boundary);
+    buf.push_str("--\r\n");
+    chunks.push(Blob::from_bytes(buf.into(), ""));
+    Ok(List((
+        format!("multipart/form-data; boundary={boundary}"),
+        chunks,
+    )))
+}
+
+// Normalize multipart line endings before escaping header parameters. File
+// names are the exception: escape their original CR and LF individually.
+fn append_text(buf: &mut String, text: &str, part: PartText) {
+    let mut chars = text.chars().peekable();
+    while let Some(c) = chars.next() {
+        match (part, c) {
+            (PartText::Filename, '\r') => buf.push_str("%0D"),
+            (PartText::Filename, '\n') => buf.push_str("%0A"),
+            (PartText::Name | PartText::Filename, '"') => buf.push_str("%22"),
+            (_, '\r' | '\n') => {
+                if c == '\r' {
+                    chars.next_if_eq(&'\n');
+                }
+                buf.push_str(if matches!(part, PartText::Name) {
+                    "%0D%0A"
+                } else {
+                    "\r\n"
+                });
+            }
+            _ => buf.push(c),
+        }
     }
 }
 

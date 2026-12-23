@@ -1231,3 +1231,33 @@ async fn malformed_forms_reject_after_consuming_the_body() {
     .await;
     assert_eq!(logs, ["TypeError,true"; 3]);
 }
+
+#[tokio::test]
+async fn multipart_encoder_snapshots_fields_and_escapes_only_header_parameters() {
+    let (logs, _) = run(
+        r#"
+            export const name = "multipart encoding";
+            export function register() {}
+            const f = new FormData();
+            f.append('a\r\nb\rc\n"', 'snow 雪\r\nx\ry\n"');
+            f.append('image', new File(['a\nb'], 'b\rc\n".bin'));
+            f.append('tail', 'end');
+            const r = new Response(f);
+            f.set('tail', 'mutated');
+            const type = r.headers.get('content-type');
+            const mark = '--' + type.split('boundary=')[1];
+            const expected = [mark, 'Content-Disposition: form-data; name="a%0D%0Ab%0D%0Ac%0D%0A%22"',
+                '', 'snow 雪', 'x', 'y', '"', mark,
+                'Content-Disposition: form-data; name="image"; filename="b%0Dc%0A%22.bin"',
+                'Content-Type: application/octet-stream', '', 'a\nb', mark,
+                'Content-Disposition: form-data; name="tail"', '', 'end', mark + '--', ''].join('\r\n');
+            log.info(String(await r.text() === expected));
+            const empty = new Response(new FormData());
+            const boundary = empty.headers.get('content-type').split('boundary=')[1];
+            log.info(String(await empty.text() === `--${boundary}--\r\n`));
+        "#,
+        EvalInput::Extraction,
+    )
+    .await;
+    assert_eq!(logs, ["true", "true"]);
+}

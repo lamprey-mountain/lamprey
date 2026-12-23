@@ -27,7 +27,7 @@ pub fn setup<'js>(ctx: &Ctx<'js>, streams: Object<'js>) -> Result<()> {
     let hooks = install.call((
         streams,
         Func::from(Async(form_data::decode)),
-        Func::from(|| nanoid::nanoid!()),
+        Func::from(form_data::encode),
     ))?;
     ctx.store_userdata(Body(hooks))
         .map_err(|_| Exception::throw_internal(ctx, "Failed to install HTTP body hooks"))?;
