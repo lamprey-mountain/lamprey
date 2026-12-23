@@ -759,7 +759,7 @@ export class MessagesService extends BaseService<Message> {
 		const { data, error } = await this.client.http.GET(
 			"/api/v1/channel/{channel_id}/activity",
 			{
-				params: { path: { channel_id } },
+				params: { path: { channel_id }, query: { dir: "b", limit: 100 } },
 			},
 		);
 		if (error) throw error;
@@ -768,7 +768,10 @@ export class MessagesService extends BaseService<Message> {
 			if (data.users) {
 				// TODO: return users with relationships here?
 				this.store.users.upsertBulk(
-					data.users.map((i) => ({ relationship: {}, ...i })),
+					data.users.map((i) => ({
+						relationship: this.store.users.cache.get(i.id)?.relationship ?? {},
+						...i,
+					})),
 				);
 			}
 			if (data.room_members) {
