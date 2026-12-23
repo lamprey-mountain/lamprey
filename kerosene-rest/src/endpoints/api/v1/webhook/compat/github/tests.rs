@@ -28,11 +28,55 @@ fn github_push_uses_git_names_and_handles_short_ids_and_empty_pushes() {
     push["commits"][0]["id"] = json!("abc😀def");
     assert!(notification("push", push.to_string().as_bytes()).is_err());
     push["commits"] = json!([]);
-    push["deleted"] = json!(true);
-    let message = notification("push", push.to_string().as_bytes())
+    for (flag, expected) in [
+        ("created", "created"),
+        ("forced", "force-pushed"),
+        ("deleted", "deleted"),
+        ("", "updated"),
+    ] {
+        if !flag.is_empty() {
+            push[flag] = json!(true);
+        }
+        let message = notification("push", push.to_string().as_bytes())
+            .unwrap()
+            .unwrap();
+        let embed = &message.embeds[0];
+        assert_eq!(
+            embed.title.as_ref().unwrap(),
+            &format!("[org/repo:main] {expected}")
+        );
+        assert!(embed.description.is_none());
+        push.as_object_mut().unwrap().remove(flag);
+    }
+}
+
+#[test]
+fn github_push_shows_only_the_first_ten_commits() {
+    let commits: Vec<_> = (1..=11)
+        .map(|i| {
+            json!({
+                "id": i.to_string(), "message": format!("commit {i}"), "author": {"name":"Bob"}
+            })
+        })
+        .collect();
+    let push = json!({
+        "ref": "refs/heads/main", "repository": {"full_name":"org/repo"},
+        "pusher": {"name":"alice"}, "compare":"https://github.com/org/repo/compare/a...b",
+        "commits": commits
+    });
+    let message = notification("push", &serde_json::to_vec(&push).unwrap())
         .unwrap()
         .unwrap();
-    assert!(message.embeds[0].description.is_none());
+    let embed = &message.embeds[0];
+    assert_eq!(
+        embed.title.as_deref(),
+        Some("[org/repo:main] 11 new commits")
+    );
+    let lines: Vec<_> = embed.description.as_deref().unwrap().lines().collect();
+    assert_eq!(lines.len(), 11);
+    assert_eq!(lines[0], "`1` commit 1 — Bob");
+    assert_eq!(lines[9], "`10` commit 10 — Bob");
+    assert_eq!(lines[10], "… and 1 more");
 }
 
 #[test]

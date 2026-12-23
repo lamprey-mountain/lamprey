@@ -346,6 +346,8 @@ pub mod webhook_message_delete {
 ///
 /// Use the native webhook URL when you can. If the sender expects a Discord,
 /// GitHub or Slack webhook, append `/discord`, `/github` or `/slack` to the URL.
+/// For GitHub, set **Content type** to `application/json`. Form-encoded deliveries
+/// are not supported. The `X-GitHub-Event` header is required.
 #[endpoint(
     post,
     path = "/webhook/{webhook_id}/{token}/{service}",

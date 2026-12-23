@@ -7,13 +7,17 @@ use common::v1::types::{
     EmbedCreate, MessageCreate, ParseMentions, util::truncate::truncate_with_ellipsis,
 };
 use http::StatusCode;
-use serde::Deserialize;
+use serde::{
+    Deserialize, Deserializer,
+    de::{IgnoredAny, SeqAccess, Visitor},
+};
 use url::Url;
 
 use crate::{prelude::*, util::headers::ContentType};
 
 // GitHub caps webhook payloads at 25 MiB, including the full list of changed paths.
 const MAX_PAYLOAD: usize = 25 * 1024 * 1024;
+const MAX_SHOWN_COMMITS: usize = 10;
 
 #[derive(Deserialize)]
 struct Push {
@@ -22,10 +26,21 @@ struct Push {
     reference: String,
     compare: Url,
     pusher: GitAuthor,
-    commits: Vec<Commit>,
+    commits: Commits,
+    #[serde(default)]
+    created: bool,
+    #[serde(default)]
+    forced: bool,
     #[serde(default)]
     deleted: bool,
 }
+
+struct Commits {
+    shown: Vec<Commit>,
+    omitted: usize,
+}
+
+struct CommitsVisitor;
 
 #[derive(Deserialize)]
 struct Commit {
@@ -74,15 +89,17 @@ impl Push {
             .strip_prefix("refs/heads/")
             .or_else(|| self.reference.strip_prefix("refs/tags/"))
             .unwrap_or(&self.reference);
-        let summary = match (self.deleted, self.commits.len()) {
-            (true, _) => "deleted".into(),
-            (false, 0) => "updated".into(),
-            (false, 1) => "1 new commit".into(),
-            (false, count) => format!("{count} new commits"),
+        let summary = match self.commits.shown.len() + self.commits.omitted {
+            _ if self.deleted => "deleted".into(),
+            _ if self.created => "created".into(),
+            _ if self.forced => "force-pushed".into(),
+            0 => "updated".into(),
+            1 => "1 new commit".into(),
+            count => format!("{count} new commits"),
         };
         let title = format!("[{}:{branch}] {summary}", self.repository.full_name);
         let mut lines = Vec::new();
-        for commit in self.commits.iter().take(10) {
+        for commit in self.commits.shown {
             if commit.id.is_empty() || !commit.id.bytes().all(|c| c.is_ascii_hexdigit()) {
                 return Err(invalid());
             }
@@ -94,8 +111,8 @@ impl Push {
                 truncate_with_ellipsis(&commit.author.name, 100)
             ));
         }
-        if self.commits.len() > lines.len() {
-            lines.push(format!("… and {} more", self.commits.len() - lines.len()));
+        if self.commits.omitted > 0 {
+            lines.push(format!("… and {} more", self.commits.omitted));
         }
         Ok(EmbedCreate {
             title: Some(truncate_with_ellipsis(&title, 256).into_owned()),
@@ -104,6 +121,36 @@ impl Push {
             url: Some(self.compare),
             ..Default::default()
         })
+    }
+}
+
+impl<'de> Deserialize<'de> for Commits {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> std::result::Result<Self, D::Error> {
+        deserializer.deserialize_seq(CommitsVisitor)
+    }
+}
+
+impl<'de> Visitor<'de> for CommitsVisitor {
+    type Value = Commits;
+
+    fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("an array of GitHub commits")
+    }
+
+    fn visit_seq<A: SeqAccess<'de>>(self, mut seq: A) -> std::result::Result<Commits, A::Error> {
+        let mut shown = Vec::new();
+        while shown.len() < MAX_SHOWN_COMMITS {
+            let Some(commit) = seq.next_element()? else {
+                return Ok(Commits { shown, omitted: 0 });
+            };
+            shown.push(commit);
+        }
+        // Count the rest without allocating strings for undisplayed commits.
+        let mut omitted = 0;
+        while seq.next_element::<IgnoredAny>()?.is_some() {
+            omitted += 1;
+        }
+        Ok(Commits { shown, omitted })
     }
 }
 
@@ -188,7 +235,7 @@ fn notification(event: &str, body: &[u8]) -> ApiResult<Option<MessageCreate>> {
             .into_embed(event)?,
         "" => return Err(invalid()),
         _ => {
-            serde_json::from_slice::<serde::de::IgnoredAny>(body).map_err(|_| invalid())?;
+            serde_json::from_slice::<IgnoredAny>(body).map_err(|_| invalid())?;
             return Ok(None);
         }
     };

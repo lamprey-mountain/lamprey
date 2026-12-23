@@ -110,6 +110,21 @@ Deno.test("Webhooks", async (t) => {
 		const ping = await post(webhookToken, "ping");
 		assertEquals(await ping.text(), "");
 		assertEquals(ping.status, 204);
+		for (const headers of [
+			new Headers({ "Content-Type": "application/json" }),
+			new Headers({
+				"Content-Type": "application/x-www-form-urlencoded",
+				"X-GitHub-Event": "ping",
+			}),
+		]) {
+			const response = await fetch(`${url}/${webhookToken}/github`, {
+				method: "POST",
+				headers,
+				body: "{}",
+			});
+			assertEquals(response.status, 400);
+			assertEquals((await response.json()).code, "InvalidData");
+		}
 		const invalid = await post(webhookToken, "push");
 		await invalid.text();
 		assertEquals(invalid.status, 400);
