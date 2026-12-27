@@ -24,6 +24,7 @@ import { useApi } from "@/api";
 import { useCurrentUser } from "@/contexts/currentUser";
 import { useUserPopout } from "@/contexts/mod.tsx";
 import { usePermissions } from "@/hooks/usePermissions";
+import { userNameColor } from "@/lib/colors";
 import type { UserT } from "@/types";
 
 // TODO: extract user name logic into a hook
@@ -70,6 +71,7 @@ export function UserDisplayName(props: {
 		<span
 			class={`user ${props.class ?? ""}`}
 			classList={{ "menu-user": props.onClick }}
+			style={{ color: userNameColor(user()?.color) }}
 			data-user-id={props.user_id}
 			tabIndex={props.tabIndex}
 			onClick={handleClick}

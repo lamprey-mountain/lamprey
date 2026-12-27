@@ -23,6 +23,7 @@ import { useMenu } from "@/contexts/menu";
 import { useNavigate } from "@/contexts/router";
 import { useUserPopout } from "@/contexts/user-popout";
 import { usePermissions } from "@/hooks/usePermissions";
+import { userNameColor } from "@/lib/colors";
 import { getThumbFromId } from "@/media/util";
 import { Copyable } from "@/utils/general";
 import { icDm, icMemberAdd, icMemberRemove, icMore } from "@/utils/icons";
@@ -322,7 +323,7 @@ export function UserProfile(props: UserProps) {
 				<div class="name-area">
 					<UserStatus user={props.user} />
 					<div style="flex:1"></div>
-					<div class="name">
+					<div class="name" style={{ color: userNameColor(props.user.color) }}>
 						{name()}
 						<Show when={name() !== props.user.name}>
 							<span class="dim">({props.user.name})</span>

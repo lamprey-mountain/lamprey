@@ -16,6 +16,7 @@ import type { MemberListItem } from "@/api/services/MemberListService";
 import { createTooltip } from "@/atoms/Tooltip";
 import { AvatarWithStatus, UserStatus } from "@/components/shared/User";
 import { useUserPopout } from "@/contexts/mod";
+import { userNameColor } from "@/lib/colors";
 import { logger } from "@/utils/logger";
 import { MemberListSkeleton } from "./MemberListSkeleton";
 
@@ -389,7 +390,12 @@ export const MemberList = (props: MemberListProps) => {
 																extraSpacing
 															/>
 															<span class="text">
-																<div class="name">{name()}</div>
+																<div
+																	class="name"
+																	style={{ color: userNameColor(user().color) }}
+																>
+																	{name()}
+																</div>
 																<UserStatus user={user()} />
 															</span>
 														</div>

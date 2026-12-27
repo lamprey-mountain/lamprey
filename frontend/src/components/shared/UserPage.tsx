@@ -23,6 +23,7 @@ import { useAutocomplete } from "@/contexts/autocomplete";
 import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useMenu } from "@/contexts/menu";
 import { useNavigate } from "@/contexts/router";
+import { userNameColor } from "@/lib/colors";
 import { getThumbFromId } from "@/media/util";
 import type { ChannelT } from "@/types";
 import { Copyable } from "@/utils/general";
@@ -265,7 +266,9 @@ export const RouteUserInner = (props: { user: UserWithRelationship }) => {
 					<div class="name-area">
 						<UserStatus user={props.user} />
 						<div style="flex:1"></div>
-						<div class="name">{props.user.name}</div>
+						<div class="name" style={{ color: userNameColor(props.user.color) }}>
+							{props.user.name}
+						</div>
 					</div>
 				</header>
 

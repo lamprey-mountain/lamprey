@@ -1,4 +1,6 @@
-export { default as Color } from "colorjs.io";
+import Color from "colorjs.io";
+
+export { Color };
 
 export function getColor(id: string): string {
 	const last = id.at(-1);
@@ -33,6 +35,62 @@ export const colors = {
 	fg500: "oklch(var(--color-fg5))",
 	fg600: "oklch(var(--color-fg6))",
 };
+
+const nameColorTokens = new Map([
+	["foreground", "fg"],
+	["background", "bg"],
+	["accent", "link"],
+	["red", "red"],
+	["green", "green"],
+	["yellow", "yellow"],
+	["blue", "blue"],
+	["magenta", "magenta"],
+	["cyan", "cyan"],
+	["orange", "orange"],
+	["teal", "teal"],
+	["note", "blue"],
+	["info", "cyan"],
+	["help", "teal"],
+	["important", "magenta"],
+	["warning", "warn"],
+	["danger", "error"],
+	["error", "error"],
+	["success", "green"],
+]);
+
+export function userNameColor(
+	value: string | null | undefined,
+): string | undefined {
+	if (!value) return;
+	if (/^#(?:[\da-f]{3}|[\da-f]{6})$/i.test(value)) return value;
+	if (/^#(?:[\da-f]{4}|[\da-f]{8})$/i.test(value)) {
+		return value.endsWith(value.length === 5 ? "0" : "00") ? undefined : value;
+	}
+	if (/^(?:rgb|oklch)\([\da-z.,%\s/+-]+\)$/i.test(value)) {
+		try {
+			const color = new Color(value);
+			return (color.alpha ?? 1) > 0 ? color.toString() : undefined;
+		} catch {
+			return;
+		}
+	}
+
+	const named = /^([a-z]+)(?:-([1-9])00)?(?::(\d+(?:\.\d+)?|\.\d+))?$/.exec(
+		value,
+	);
+	if (!named) return;
+	const [, name, variant = "5", opacity = "1"] = named;
+	const alpha = Number(opacity);
+	let token = nameColorTokens.get(name);
+	if (!token || alpha <= 0 || alpha > 1) return;
+
+	// Only foreground, background and accent have shades in the theme.
+	const shade = Number(variant);
+	if (token === "fg") token = `fg${Math.min(shade, 6)}`;
+	if (token === "bg") token = `bg${Math.min(shade, 4)}`;
+	if (token === "link") token = `link-${Math.max(2, Math.min(shade, 5))}00`;
+	return `oklch(var(--color-${token}) / ${alpha})`;
+}
 
 export type ColorSpace = "oklch" | "srgb";
 
