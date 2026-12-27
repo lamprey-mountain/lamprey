@@ -197,7 +197,7 @@ export const ChatMain = (props: ChatProps) => {
 							}
 
 							if (e.key === "Escape") {
-								messageNav.jumpToEnd();
+								if (!channelState.reply_jump_source) messageNav.jumpToEnd();
 							} else if (e.key === "PageDown") {
 								channelState.timelineState.controller.scrollBy(
 									globalThis.innerHeight * 0.8,

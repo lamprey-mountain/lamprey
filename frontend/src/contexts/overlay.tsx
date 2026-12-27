@@ -395,7 +395,10 @@ export function OverlayProvider(props: ParentProps) {
 		};
 
 		const handleKeyDown = (e: KeyboardEvent) => {
-			if (e.code === "Escape") ctx.setPopout(null);
+			if (e.code === "Escape") {
+				e.preventDefault();
+				ctx.setPopout(null);
+			}
 		};
 
 		document.addEventListener("mousedown", handleMouseDown);

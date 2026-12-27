@@ -69,6 +69,7 @@ function getInitialJumpTarget(anchor: MessageListAnchor): JumpTarget {
 export const Timeline = (props: ChatProps) => {
 	const messages = useMessages();
 	const timeline = useTimeline();
+	const [ch, chUpdate] = useChannel();
 
 	const [scrollEl, setScrollEl] = createSignal(null as HTMLDivElement | null);
 
@@ -249,6 +250,32 @@ export const Timeline = (props: ChatProps) => {
 		return false;
 	};
 
+	// Track the replying message relative to the viewport, not the overscan or
+	// raw scroll offsets (which change when pagination replaces the slice).
+	const replyPosition = () => {
+		const source = ch.reply_jump_source;
+		const el = scrollEl();
+		if (!source || !el || virt.accessLoading()) return;
+		const index = timeline.items.findIndex(
+			(item) => item.type === "message" && item.message.id === source,
+		);
+		if (index === -1) return;
+		const height = el.clientHeight - timeline.composerHeight();
+		if (height <= 0) return;
+		if (index < virt.getIndexAtScrollTop(el.scrollTop)) return "above";
+		if (index > virt.getIndexAtScrollTop(el.scrollTop + height - 1)) {
+			return "below";
+		}
+		return "visible";
+	};
+
+	let lastReplyPosition: ReturnType<typeof replyPosition>;
+	const resetReplyPosition = () => {
+		lastReplyPosition = replyPosition();
+	};
+	createEffect(on(() => ch.reply_jump_source, resetReplyPosition));
+	timeline.events.on("paginate", resetReplyPosition);
+
 	// debounce/throttle handleScroll to only recalculate once per
 	// requestAnimationFrame, since theres no point in doing more calculations that the
 	// browser cant render
@@ -258,6 +285,18 @@ export const Timeline = (props: ChatProps) => {
 		if (!el) return;
 
 		timeline.scrollTop = el.scrollTop;
+
+		const position = replyPosition();
+		if (
+			position &&
+			lastReplyPosition &&
+			position !== lastReplyPosition &&
+			!virt.scrollState.pending &&
+			!virt.scrollState.target
+		) {
+			chUpdate("reply_jump_source", undefined);
+		}
+		lastReplyPosition = position;
 
 		// a settling user scroll (e.g. PageUp/PageDown) may trigger pagination,
 		// but never paginate while a jump is pending or settling onto its target
@@ -364,7 +403,10 @@ export const Timeline = (props: ChatProps) => {
 			onWheel={clearAutoReadSuppression}
 			onTouchMove={clearAutoReadSuppression}
 			onPointerDown={clearAutoReadSuppression}
-			onKeyDown={clearAutoReadSuppression}
+			onKeyDown={(e) => {
+				if (e.key === "Escape" && ch.reply_jump_source) return;
+				clearAutoReadSuppression();
+			}}
 		>
 			<Show
 				when={!virt.accessLoading()}

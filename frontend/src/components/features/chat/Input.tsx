@@ -5,7 +5,6 @@ import {
 	createEffect,
 	createMemo,
 	createSignal,
-	on,
 	onCleanup,
 	onMount,
 } from "solid-js";
@@ -318,6 +317,8 @@ export function Input(props: InputProps) {
 					messageNav.exit();
 					return true;
 				}
+				// Let the global Escape handler dismiss overlays before the banner.
+				if (ch.reply_jump_source) return false;
 				// jump to the newest message and mark the channel read before
 				// closing a thread chat
 				messageNav.jumpToEnd();
@@ -409,18 +410,6 @@ export function Input(props: InputProps) {
 			chUpdate("input_focus", undefined);
 		});
 	});
-
-	createEffect(
-		on(
-			() => props.channel.id,
-			() => {
-				const state = drafts.get(props.channel.id)?.state;
-				if (!state) return;
-				editor.setState(state);
-				editor.focus();
-			},
-		),
-	);
 
 	createEffect(() => {
 		const rid = reply_id();
@@ -573,7 +562,7 @@ export function Input(props: InputProps) {
 				<Match when={ch.reply_jump_source}>
 					<button
 						type="button"
-						class="jump-to-latest"
+						class="jump-to-latest reply-jump"
 						onClick={jumpToReplySource}
 					>
 						you are viewing a reply &bull; click to jump to source

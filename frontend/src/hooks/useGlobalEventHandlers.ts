@@ -42,6 +42,35 @@ export function useGlobalEventHandlers() {
 		if (!e.isTrusted) return;
 	};
 
+	const dismissReplyJump = (e: KeyboardEvent) => {
+		if (
+			e.defaultPrevented ||
+			ctx.popout()?.id ||
+			ctx.threadsView() ||
+			ctx.documentCommentsView() ||
+			ctx.documentTocView()
+		) {
+			return;
+		}
+		let target = e.target;
+		if (target === document.body) {
+			// The jump can virtualize away the message that had focus.
+			const banners = Array.from(
+				document.querySelectorAll(".message-input > .reply-jump"),
+			).filter((el) => el.getClientRects().length);
+			if (banners.length !== 1) return;
+			target = banners[0];
+		}
+		if (!(target instanceof Element)) return;
+		const id = target.closest<HTMLElement>(".chat[data-channel-id]")?.dataset
+			.channelId;
+		if (!id) return;
+		const channel = ctx.channel_contexts.get(id);
+		if (!channel?.[0].reply_jump_source) return;
+		e.preventDefault();
+		channel[1]("reply_jump_source", undefined);
+	};
+
 	const handleKeypress = (e: KeyboardEvent) => {
 		if (e.key === "Escape") {
 			if (menu()) {
@@ -56,6 +85,8 @@ export function useGlobalEventHandlers() {
 			} else if (ctx.activityLogView()) {
 				ctx.activityLogView()?.ref.focus();
 				ctx.setActivityLogView(null);
+			} else {
+				dismissReplyJump(e);
 			}
 		} else if (e.key === "k" && e.ctrlKey) {
 			e.preventDefault();
