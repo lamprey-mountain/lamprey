@@ -29,6 +29,7 @@ pub struct DbUser {
     pub description: Option<String>,
     pub avatar: Option<Uuid>,
     pub banner: Option<Uuid>,
+    pub color: Option<String>,
     pub bot: bool,
     pub system: bool,
     pub suspended: Option<Value>,
@@ -79,6 +80,7 @@ impl From<DbUser> for User {
             presence: types::presence::Presence::offline(),
             avatar: row.avatar.map(Into::into),
             banner: row.banner.map(Into::into),
+            color: row.color.and_then(|c| c.parse().ok()),
             bot: row.bot,
             puppet,
             webhook,
@@ -108,6 +110,7 @@ impl DataUser for Postgres {
             description: patch.description,
             avatar: None,
             banner: None,
+            color: None,
             presence: types::presence::Presence::online(),
             bot: patch.bot,
             system: patch.system,
@@ -171,7 +174,7 @@ impl DataUser for Postgres {
         let user = query_as!(
             DbUser,
             r#"
-            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                    w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                    p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
             FROM usr u
@@ -190,13 +193,14 @@ impl DataUser for Postgres {
         let avatar = patch.avatar.unwrap_or(user.avatar).map(|i| *i);
         let banner = patch.banner.unwrap_or(user.banner).map(|i| *i);
         query!(
-            "UPDATE usr SET version_id = $2, name = $3, description = $4, avatar = $5, banner = $6 WHERE id = $1",
+            "UPDATE usr SET version_id = $2, name = $3, description = $4, avatar = $5, banner = $6, color = $7 WHERE id = $1",
             *user_id,
             *version_id,
             patch.name.unwrap_or(user.name),
             patch.description.unwrap_or(user.description),
             avatar,
             banner,
+            patch.color.unwrap_or(user.color).map(|c| c.to_string()),
         )
         .execute(tx.ext())
         .await?;
@@ -231,7 +235,7 @@ impl DataUser for Postgres {
         let row = query_as!(
             DbUser,
             r#"
-            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                    w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                    p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
             FROM usr u
@@ -258,7 +262,7 @@ impl DataUser for Postgres {
         let row = query_as!(
             DbUser,
             r#"
-            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                    w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                    p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
             FROM usr u
@@ -295,7 +299,7 @@ impl DataUser for Postgres {
                     query_as!(
                         DbUser,
                         r#"
-                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                                w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                                p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
                         FROM usr u
@@ -324,7 +328,7 @@ impl DataUser for Postgres {
                     query_as!(
                         DbUser,
                         r#"
-                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                                w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                                p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
                         FROM usr u
@@ -353,7 +357,7 @@ impl DataUser for Postgres {
                     query_as!(
                         DbUser,
                         r#"
-                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                                w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                                p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
                         FROM usr u
@@ -380,7 +384,7 @@ impl DataUser for Postgres {
                     query_as!(
                         DbUser,
                         r#"
-                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                                w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                                p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
                         FROM usr u
@@ -406,7 +410,7 @@ impl DataUser for Postgres {
                     query_as!(
                         DbUser,
                         r#"
-                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
+                        SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,
                                w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                                p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
                         FROM usr u
@@ -456,7 +460,7 @@ impl DataUser for Postgres {
         let rows = query_as!(
             DbUser,
             r#"
-            SELECT u.id as "id!", u.version_id as "version_id!", u.parent_id, u.name as "name!", u.description, u.avatar, u.banner, u.system as "system!", u.bot as "bot!", u.registered_at, u.deleted_at, u.suspended,
+            SELECT u.id as "id!", u.version_id as "version_id!", u.parent_id, u.name as "name!", u.description, u.avatar, u.banner, u.color, u.system as "system!", u.bot as "bot!", u.registered_at, u.deleted_at, u.suspended,
                    w.channel_id as "webhook_channel_id?", w.creator_id as "webhook_creator_id?", c.room_id as "webhook_room_id?",
                    p.application_id as "puppet_application_id?", p.external_id as "puppet_external_id?", p.external_url as "puppet_external_url?", p.alias_id as "puppet_alias_id?"
             FROM usr u

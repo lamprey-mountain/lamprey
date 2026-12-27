@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,\n                   w.channel_id as \"webhook_channel_id?\", w.creator_id as \"webhook_creator_id?\", c.room_id as \"webhook_room_id?\",\n                   p.application_id as \"puppet_application_id?\", p.external_id as \"puppet_external_id?\", p.external_url as \"puppet_external_url?\", p.alias_id as \"puppet_alias_id?\"\n            FROM usr u\n            LEFT JOIN webhook w ON u.id = w.id\n            LEFT JOIN channel c ON w.channel_id = c.id\n            LEFT JOIN puppet p ON u.id = p.id\n            WHERE u.id = $1\n            FOR UPDATE OF u\n            ",
+  "query": "\n            SELECT u.id, u.version_id, u.parent_id, u.name, u.description, u.avatar, u.banner, u.color, u.system, u.bot, u.registered_at, u.deleted_at, u.suspended,\n                   w.channel_id as \"webhook_channel_id?\", w.creator_id as \"webhook_creator_id?\", c.room_id as \"webhook_room_id?\",\n                   p.application_id as \"puppet_application_id?\", p.external_id as \"puppet_external_id?\", p.external_url as \"puppet_external_url?\", p.alias_id as \"puppet_alias_id?\"\n            FROM usr u\n            LEFT JOIN webhook w ON u.id = w.id\n            LEFT JOIN channel c ON w.channel_id = c.id\n            LEFT JOIN puppet p ON u.id = p.id\n            WHERE u.id = $1\n            ",
   "describe": {
     "columns": [
       {
@@ -82,6 +82,17 @@
       },
       {
         "ordinal": 7,
+        "name": "color",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "usr",
+            "name": "color"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
         "name": "system",
         "type_info": "Bool",
         "origin": {
@@ -92,7 +103,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 9,
         "name": "bot",
         "type_info": "Bool",
         "origin": {
@@ -103,7 +114,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "registered_at",
         "type_info": "Timestamp",
         "origin": {
@@ -114,7 +125,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "deleted_at",
         "type_info": "Timestamp",
         "origin": {
@@ -125,7 +136,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "suspended",
         "type_info": "Jsonb",
         "origin": {
@@ -136,7 +147,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "webhook_channel_id?",
         "type_info": "Uuid",
         "origin": {
@@ -147,7 +158,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 14,
         "name": "webhook_creator_id?",
         "type_info": "Uuid",
         "origin": {
@@ -158,7 +169,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 15,
         "name": "webhook_room_id?",
         "type_info": "Uuid",
         "origin": {
@@ -169,7 +180,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 16,
         "name": "puppet_application_id?",
         "type_info": "Uuid",
         "origin": {
@@ -180,7 +191,7 @@
         }
       },
       {
-        "ordinal": 16,
+        "ordinal": 17,
         "name": "puppet_external_id?",
         "type_info": "Text",
         "origin": {
@@ -191,7 +202,7 @@
         }
       },
       {
-        "ordinal": 17,
+        "ordinal": 18,
         "name": "puppet_external_url?",
         "type_info": "Text",
         "origin": {
@@ -202,7 +213,7 @@
         }
       },
       {
-        "ordinal": 18,
+        "ordinal": 19,
         "name": "puppet_alias_id?",
         "type_info": "Uuid",
         "origin": {
@@ -226,19 +237,20 @@
       true,
       true,
       true,
+      true,
       false,
-      false,
-      true,
-      true,
-      true,
       false,
       true,
       true,
       true,
-      false,
+      true,
+      true,
+      true,
+      true,
+      true,
       true,
       true
     ]
   },
-  "hash": "ab29f27278c18e109a7dcde76f29c13e143134c4a0c871d4b4aa3730e9268344"
+  "hash": "ea041b124516e1bb197669001de23be16928effd99e8dfefcfa4cca2652dba56"
 }

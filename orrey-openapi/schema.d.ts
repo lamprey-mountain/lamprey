@@ -14005,6 +14005,8 @@ export interface components {
             banner?: components["schemas"]["Id"] | null;
             /** @description whether this user is a bot */
             bot: boolean;
+            /** @description global display name color, or null to use the theme default */
+            color?: components["schemas"]["Color"] | null;
             deleted_at?: components["schemas"]["Time"] | null;
             description?: string | null;
             emails?: components["schemas"]["EmailInfo"][] | null;
@@ -14059,6 +14061,7 @@ export interface components {
         UserPatch: {
             avatar?: components["schemas"]["Id"] | null;
             banner?: components["schemas"]["Id"] | null;
+            color?: components["schemas"]["Color"] | null;
             description?: string | null;
             name?: string | null;
         };
@@ -15070,6 +15073,8 @@ export interface operations {
                         banner?: components["schemas"]["Id"] | null;
                         /** @description whether this user is a bot */
                         bot: boolean;
+                        /** @description global display name color, or null to use the theme default */
+                        color?: components["schemas"]["Color"] | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
                         emails?: components["schemas"]["EmailInfo"][] | null;
@@ -15106,6 +15111,8 @@ export interface operations {
                         banner?: components["schemas"]["Id"] | null;
                         /** @description whether this user is a bot */
                         bot: boolean;
+                        /** @description global display name color, or null to use the theme default */
+                        color?: components["schemas"]["Color"] | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
                         emails?: components["schemas"]["EmailInfo"][] | null;
@@ -29034,6 +29041,8 @@ export interface operations {
                         banner?: components["schemas"]["Id"] | null;
                         /** @description whether this user is a bot */
                         bot: boolean;
+                        /** @description global display name color, or null to use the theme default */
+                        color?: components["schemas"]["Color"] | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
                         emails?: components["schemas"]["EmailInfo"][] | null;
@@ -29818,6 +29827,7 @@ export interface operations {
                 "application/json": {
                     avatar?: components["schemas"]["Id"] | null;
                     banner?: components["schemas"]["Id"] | null;
+                    color?: components["schemas"]["Color"] | null;
                     description?: string | null;
                     name?: string | null;
                 };
@@ -29835,6 +29845,8 @@ export interface operations {
                         banner?: components["schemas"]["Id"] | null;
                         /** @description whether this user is a bot */
                         bot: boolean;
+                        /** @description global display name color, or null to use the theme default */
+                        color?: components["schemas"]["Color"] | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
                         emails?: components["schemas"]["EmailInfo"][] | null;
@@ -30697,6 +30709,8 @@ export interface operations {
                         banner?: components["schemas"]["Id"] | null;
                         /** @description whether this user is a bot */
                         bot: boolean;
+                        /** @description global display name color, or null to use the theme default */
+                        color?: components["schemas"]["Color"] | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
                         emails?: components["schemas"]["EmailInfo"][] | null;
@@ -30746,6 +30760,8 @@ export interface operations {
                         banner?: components["schemas"]["Id"] | null;
                         /** @description whether this user is a bot */
                         bot: boolean;
+                        /** @description global display name color, or null to use the theme default */
+                        color?: components["schemas"]["Color"] | null;
                         deleted_at?: components["schemas"]["Time"] | null;
                         description?: string | null;
                         emails?: components["schemas"]["EmailInfo"][] | null;

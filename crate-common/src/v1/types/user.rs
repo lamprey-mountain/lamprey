@@ -5,6 +5,7 @@ use crate::util::registry::export_models;
 use crate::v1::types::MediaId;
 use crate::v1::types::error::{ApiError, ErrorCode};
 use crate::v1::types::federation::Remote;
+use crate::v1::types::misc::Color;
 use crate::v1::types::pagination::{PaginationDirection, PaginationQuery};
 use crate::v1::types::preferences::PreferencesUser;
 use crate::v1::types::presence::Presence;
@@ -41,6 +42,9 @@ pub struct User {
 
     pub avatar: Option<MediaId>,
     pub banner: Option<MediaId>,
+
+    /// global display name color, or null to use the theme default
+    pub color: Option<Color>,
 
     /// whether this user is a bot
     pub bot: bool,
@@ -199,6 +203,13 @@ pub struct UserPatch {
 
     #[serde(default, deserialize_with = "some_option")]
     pub banner: Option<Option<MediaId>>,
+
+    #[serde(
+        default,
+        deserialize_with = "name_color_patch",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub color: Option<Option<Color>>,
 }
 
 #[record]
@@ -374,6 +385,23 @@ impl Relationship {
                 .as_ref()
                 .is_some_and(|ignore| ignore.until.is_none_or(|until| until < Time::now_utc()))
     }
+}
+
+// Unlike old stored colors, new name colors must not accept arbitrary strings.
+#[cfg(feature = "serde")]
+fn name_color_patch<'de, D: serde::Deserializer<'de>>(
+    d: D,
+) -> Result<Option<Option<Color>>, D::Error> {
+    use serde::{Deserialize, de::Error};
+
+    let Some(s) = Option::<String>::deserialize(d)? else {
+        return Ok(Some(None));
+    };
+    if !s.is_ascii() || s.len() > 128 {
+        return Err(D::Error::custom("invalid name color"));
+    }
+    let color = Color::from_str_strict(&s).map_err(|_| D::Error::custom("invalid name color"))?;
+    Ok(Some(Some(color)))
 }
 
 export_models!(

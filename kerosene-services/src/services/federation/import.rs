@@ -118,6 +118,7 @@ impl ServiceFederation {
         let mut patch = UserPatch {
             name: Some(user.name.clone()),
             description: Some(user.description.clone()),
+            color: Some(user.color.clone()),
             avatar: None,
             banner: None,
         };

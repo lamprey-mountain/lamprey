@@ -185,6 +185,7 @@ fn lamprey_message_event_with(
             description: None,
             avatar: None,
             banner: None,
+            color: None,
             bot: false,
             system: false,
             puppet: None,
