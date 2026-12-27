@@ -1,8 +1,9 @@
 import type { EditorState } from "prosemirror-state";
 import type { User } from "sdk";
-import { createSignal, Show, type VoidProps } from "solid-js";
+import { createMemo, createSignal, Show, type VoidProps } from "solid-js";
 import { useApi } from "@/api";
 import { useCtx } from "@/app/context";
+import { ColorPickerButton } from "@/atoms/ColorPicker";
 import { Savebar } from "@/atoms/Savebar";
 import { UploadOverlay } from "@/atoms/UploadOverlay";
 import { Avatar } from "@/components/shared/User";
@@ -10,6 +11,7 @@ import { useAutocomplete } from "@/contexts/autocomplete";
 import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useModals } from "@/contexts/modal";
 import { useImageUpload } from "@/hooks/useImageUpload";
+import { Color, userNameColor } from "@/lib/colors";
 import { getThumbFromId } from "@/media/util";
 import { Copyable } from "@/utils/general";
 import { createEditor } from "../editor/Editor";
@@ -21,6 +23,7 @@ export function Profile(props: VoidProps<{ user: User }>) {
 	const [, _modalCtl] = useModals();
 
 	const [editingName, setEditingName] = createSignal(props.user.name);
+	const [editingColor, setEditingColor] = createSignal(props.user.color ?? null);
 	const [editingDescription, setEditingDescription] = createSignal(
 		props.user.description ?? "",
 	);
@@ -53,8 +56,24 @@ export function Profile(props: VoidProps<{ user: User }>) {
 		setEditingDescription(serializeToMarkdown(state.doc));
 	};
 
+	const previewColor = createMemo(() => userNameColor(editingColor()));
+	// Named theme colors resolve to CSS variables the picker can't parse.
+	const pickerColor = () =>
+		previewColor()?.includes("var(") ? undefined : previewColor();
+	const handleColorChange = (value: string) => {
+		// The picker also accepts CSS formats outside the user color schema.
+		// Achromatic colors serialize with a `none` hue, but the API needs a number.
+		const color = new Color(value)
+			.to("oklch")
+			.toString()
+			.replace(/\bnone\b/g, "0");
+		if (userNameColor(color)) setEditingColor(color);
+	};
+
+	const colorChanged = () => editingColor() !== (props.user.color ?? null);
 	const isDirty = () =>
 		editingName() !== props.user.name ||
+		colorChanged() ||
 		editingDescription() !== (props.user.description ?? "") ||
 		editingAvatar() !== props.user.avatar ||
 		editingBanner() !== props.user.banner;
@@ -62,10 +81,12 @@ export function Profile(props: VoidProps<{ user: User }>) {
 	const save = async () => {
 		setSaving(true);
 		try {
+			const colorPatch = colorChanged() ? { color: editingColor() } : {};
 			const { error } = await ctx.client.http.PATCH("/api/v1/user/{user_id}", {
 				params: { path: { user_id: "@self" } },
 				body: {
 					name: editingName(),
+					...colorPatch,
 					description: editingDescription() || null,
 					avatar: editingAvatar(),
 					banner: editingBanner(),
@@ -78,6 +99,7 @@ export function Profile(props: VoidProps<{ user: User }>) {
 			api2.users.upsert({
 				...props.user,
 				name: editingName(),
+				...colorPatch,
 				description: editingDescription() || null,
 				avatar: editingAvatar(),
 				banner: editingBanner(),
@@ -89,6 +111,7 @@ export function Profile(props: VoidProps<{ user: User }>) {
 
 	const reset = () => {
 		setEditingName(props.user.name);
+		setEditingColor(props.user.color ?? null);
 		setEditingDescription(props.user.description ?? "");
 		setEditingAvatar(props.user.avatar);
 		setEditingBanner(props.user.banner);
@@ -182,6 +205,24 @@ export function Profile(props: VoidProps<{ user: User }>) {
 						onInput={avatarUpload.onInput}
 					/>
 				</div>
+			</div>
+			<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px">
+				<label>
+					<span class="dim">display name color</span>
+					<ColorPickerButton value={pickerColor()} onInput={handleColorChange} />
+				</label>
+				<span style={{ color: previewColor(), "overflow-wrap": "anywhere" }}>
+					{editingName() || props.user.name}
+				</span>
+				<Show when={editingColor() !== null}>
+					<button
+						type="button"
+						class="button"
+						onClick={() => setEditingColor(null)}
+					>
+						reset to default
+					</button>
+				</Show>
 			</div>
 			<div class="banner-uploader">
 				<h3 class="banner-label dim">
