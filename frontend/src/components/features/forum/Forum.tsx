@@ -20,15 +20,13 @@ import { Icon } from "@/atoms/Icon";
 import { Markdown } from "@/atoms/Markdown";
 import { Search } from "@/atoms/Search";
 import { RenderUploadItem } from "@/components/features/chat/Input.tsx";
-import { createEditor } from "@/components/features/editor/Editor.tsx";
 import { CreateForm } from "@/components/features/forum/CreateForm";
-import { useAutocomplete } from "@/contexts/autocomplete";
 import { useChannel } from "@/contexts/channel";
 import { useCurrentUser } from "@/contexts/currentUser";
-import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useModals } from "@/contexts/modal";
 import { useNavigate, useSearchParams } from "@/contexts/router";
 import { useUploads } from "@/contexts/uploads.tsx";
+import { useThreadCreateEditor } from "@/hooks/useComposerCommands";
 import { useMessageSubmit } from "@/hooks/useMessageSubmit.ts";
 import { usePermissions } from "@/hooks/usePermissions";
 import { flags } from "@/lib/flags";
@@ -385,19 +383,14 @@ const QuickCreate = (props: { channel: Channel }) => {
 	const channelCtx = useChannel();
 	const uploads = useUploads();
 	const submit = useMessageSubmit(() => props.channel.id);
-	const toolbar = useFormattingToolbar();
-	const autocomplete = useAutocomplete();
 
 	return (
 		<Show when={channelCtx} fallback={<div>Loading editor...</div>}>
 			{(ctx) => {
 				const [ch, chUpdate] = ctx();
-				const editor = createEditor({
-					channelId: () => props.channel.id,
-					roomId: () => props.channel.room_id ?? "",
-					toolbar,
-					autocomplete,
-				});
+				const { editor, handleCommand } = useThreadCreateEditor(
+					() => props.channel,
+				);
 
 				function uploadFile(e: InputEvent) {
 					const target = e.target as HTMLInputElement;
@@ -415,7 +408,7 @@ const QuickCreate = (props: { channel: Channel }) => {
 				}
 
 				const onSubmit = (text: string) => {
-					if (!text) return false;
+					if (!text || handleCommand(text)) return false;
 					const rid = props.channel.room_id;
 					if (!rid) return false;
 					channels2

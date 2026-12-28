@@ -74,8 +74,18 @@ export const useAutocompleteData = () => {
 	const [allUsers, setAllUsers] = createSignal<User[]>([]);
 	const [allChannels, setAllChannels] = createSignal<Channel[]>([]);
 	const [allEmoji, setAllEmoji] = createSignal<(EmojiCustom | EmojiData)[]>([]);
-	const [allCommands, setAllCommands] = createSignal<Command[]>([]);
 	const [allRoles, setAllRoles] = createSignal<Role[]>([]);
+
+	const slashCommands = useSlashCommands();
+	const allCommands = createMemo<Command[]>(() => {
+		const kind = state.kind;
+		if (kind?.type !== "command") return [];
+		const channel = api.channels.cache.get(kind.channelId);
+		if (!channel) return [];
+
+		const commands = kind.slashCommands ?? slashCommands;
+		return commands.getAll().filter((cmd) => cmd.canUse(api, channel));
+	});
 
 	const threadMembersResource = api.threadMembers.useList(() => {
 		const kind = state.kind;
@@ -231,17 +241,6 @@ export const useAutocompleteData = () => {
 				combined.push(...unicodeEmoji.values());
 			}
 			setAllEmoji(combined);
-		} else if (kind.type === "command") {
-			const slashCommands = useSlashCommands();
-			const allCommands = slashCommands.getAll();
-			const channel = api.channels.cache.get(kind.channelId);
-			if (!channel) return;
-
-			const filteredCommands = allCommands.filter((cmd) => {
-				return cmd.canUse(api, channel);
-			});
-
-			setAllCommands(filteredCommands);
 		}
 	});
 

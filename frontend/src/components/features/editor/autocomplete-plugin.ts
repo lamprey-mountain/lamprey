@@ -157,6 +157,7 @@ export function createAutocompletePlugin(
 		} else if (type === "command") {
 			autocomplete.show(refElement, {
 				type: "command",
+				slashCommands: slashCommands?.(),
 				onSelect: (command) => {
 					applyAutocompleteReplacement(view, triggerChar, "command", {
 						type: "command" as const,

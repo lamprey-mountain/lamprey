@@ -25,6 +25,29 @@ export function registerDefaultSlashCommands(
 	}
 }
 
+export function userCommand(
+	api: Api,
+	openUser: (userId: string) => void,
+): Command {
+	return command("user")
+		.description("Open a user's card")
+		.option("user", (b) =>
+			b.name("user").description("The user to view").required(),
+		)
+		.executes(({ args, channel }) => {
+			const userId = args.user;
+			if (!userId) return;
+
+			// Autocomplete can suggest a member before their user is cached.
+			const roomId = channel.room_id;
+			const id =
+				api.users.cache.get(userId)?.id ??
+				api.threadMembers.cache.get(`${channel.id}:${userId}`)?.user_id ??
+				(roomId && api.roomMembers.cache.get(`${roomId}:${userId}`)?.user_id);
+			if (id) openUser(id);
+		});
+}
+
 function messageCommands(_ctx: ChatCtx, api: Api): Command[] {
 	return [
 		command("nudge")

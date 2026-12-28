@@ -26,7 +26,6 @@ import {
 	getCommandArgs,
 } from "@/components/features/editor/command-args";
 import { createEditor } from "@/components/features/editor/Editor.tsx";
-import { useAutocomplete } from "@/contexts/autocomplete";
 import { useChannel } from "@/contexts/channel";
 import { useCurrentUser } from "@/contexts/currentUser.tsx";
 import { useMessageDrafts } from "@/contexts/drafts";
@@ -35,6 +34,8 @@ import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useModals } from "@/contexts/modal.tsx";
 import { useSlashCommands } from "@/contexts/slash-commands";
 import { useUploads } from "@/contexts/uploads.tsx";
+import { useUserPopout } from "@/contexts/user-popout";
+import { useComposerCommands } from "@/hooks/useComposerCommands";
 import { useMessageNav } from "@/hooks/useMessageNav";
 import { useMessageSubmit } from "@/hooks/useMessageSubmit.ts";
 import { usePermissions } from "@/hooks/usePermissions.ts";
@@ -64,7 +65,13 @@ export function Input(props: InputProps) {
 	const [ch, chUpdate] = useChannel()!;
 	const drafts = useMessageDrafts();
 	const focusRing = useFocusRing();
-	const submit = useMessageSubmit(() => props.channel.id);
+	const { userView } = useUserPopout();
+	const { autocomplete, slashCommands, isValidUser } = useComposerCommands(
+		() => props.channel,
+		() => editor.view?.dom,
+		useSlashCommands(),
+	);
+	const submit = useMessageSubmit(() => props.channel.id, slashCommands);
 	const reply_id = () => ch.reply_id;
 	const reply = () => messagesService.cache.get(reply_id()!);
 	const uploads = useUploads();
@@ -220,8 +227,6 @@ export function Input(props: InputProps) {
 	};
 
 	const toolbar = useFormattingToolbar();
-	const autocomplete = useAutocomplete();
-	const slashCommands = useSlashCommands();
 	const messageNav = useMessageNav(() => props.channel.id);
 
 	const commandHint = createMemo(() => {
@@ -270,26 +275,6 @@ export function Input(props: InputProps) {
 	let descEl: HTMLSpanElement | undefined;
 	const [argOffset, setArgOffset] = createSignal(0);
 
-	const isValidUser = (value: string) => {
-		const mention = /^<@([^>]+)>$/.exec(value);
-		if (mention) return !!store.users.cache.get(mention[1]);
-
-		if (store.users.cache.get(value)) return true;
-		for (const user of store.users.cache.values()) {
-			if (user.name === value) return true;
-		}
-
-		const room_id = props.channel.room_id;
-		if (!room_id) return false;
-
-		for (const member of store.roomMembers.cache.values()) {
-			if (member.room_id === room_id && member.override_name === value) {
-				return true;
-			}
-		}
-		return false;
-	};
-
 	const editor = createEditor({
 		channelId: () => props.channel.id ?? "",
 		roomId: () => props.channel.room_id ?? "",
@@ -309,6 +294,9 @@ export function Input(props: InputProps) {
 				return true;
 			},
 			Escape: () => {
+				// Let the global handler close /user before changing chat state.
+				const card = userView();
+				if (card && card.ref === editor.view?.dom) return false;
 				if (ch.reply_id) {
 					chUpdate("reply_id", undefined);
 					return true;

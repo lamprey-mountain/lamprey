@@ -11,20 +11,18 @@ import {
 } from "solid-js";
 import { createStore } from "solid-js/store";
 import { uuidv7 } from "uuidv7";
-import { useApi, useChannels, useMessages } from "@/api";
+import { useChannels, useMessages } from "@/api";
 import { useCtx } from "@/app/context";
 import { CheckboxOptionWithLabel } from "@/atoms/CheckboxOption.tsx";
 import { EmojiButton } from "@/atoms/EmojiButton.tsx";
 import { Icon } from "@/atoms/Icon";
-import { createEditor } from "@/components/features/editor/Editor.tsx";
 import { ChannelIcon } from "@/components/shared/User";
-import { useAutocomplete } from "@/contexts/autocomplete";
 import { createInitialChannelState, useChannel } from "@/contexts/channel";
 import { useCurrentUser } from "@/contexts/currentUser";
-import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useNavigate } from "@/contexts/router";
-import { useSlashCommands } from "@/contexts/slash-commands";
 import { useUploads } from "@/contexts/uploads.tsx";
+import { useUserPopout } from "@/contexts/user-popout";
+import { useThreadCreateEditor } from "@/hooks/useComposerCommands";
 import { useMessageSubmit } from "@/hooks/useMessageSubmit.ts";
 import { usePermissions } from "@/hooks/usePermissions";
 import { openThread } from "@/utils/channel";
@@ -42,15 +40,12 @@ export type ThreadCreateSidebarProps = {
 
 export const ThreadCreateSidebar = (props: ThreadCreateSidebarProps) => {
 	const ctx = useCtx();
-	const store = useApi();
 	const channels2 = useChannels();
 	const messagesService = useMessages();
 	const uploads = useUploads();
 	const nav = useNavigate();
 	const currentUser = useCurrentUser();
-	const toolbar = useFormattingToolbar();
-	const autocomplete = useAutocomplete();
-	const slashCommands = useSlashCommands();
+	const { userView } = useUserPopout();
 	const [ch, setChannelState] = useChannel()!;
 
 	const draftChannelId = `thread-create:${props.channel.id}:${uuidv7()}`;
@@ -132,37 +127,7 @@ export const ThreadCreateSidebar = (props: ThreadCreateSidebarProps) => {
 		ch.input_focus?.();
 	};
 
-	const isValidUser = (value: string) => {
-		const mention = /^<@([^>]+)>$/.exec(value);
-		if (mention) return !!store.users.cache.get(mention[1]);
-		if (store.users.cache.get(value)) return true;
-		for (const user of store.users.cache.values()) {
-			if (user.name === value) return true;
-		}
-		const room_id = props.channel.room_id;
-		if (!room_id) return false;
-		for (const member of store.roomMembers.cache.values()) {
-			if (member.room_id === room_id && member.override_name === value) {
-				return true;
-			}
-		}
-		return false;
-	};
-
-	const editor = createEditor({
-		channelId: () => props.channel.id ?? "",
-		roomId: () => props.channel.room_id ?? "",
-		toolbar,
-		autocomplete,
-		slashCommands: () => slashCommands,
-		isValidUser,
-		keymap: {
-			Escape: () => {
-				onClose();
-				return true;
-			},
-		},
-	});
+	const { editor, handleCommand } = useThreadCreateEditor(() => props.channel);
 
 	const handleUpload = (file: File) => {
 		const local_id = uuidv7();
@@ -217,7 +182,7 @@ export const ThreadCreateSidebar = (props: ThreadCreateSidebarProps) => {
 	};
 
 	const submit = async (messageText: string): Promise<boolean> => {
-		if (loading()) return false;
+		if (loading() || handleCommand(messageText)) return false;
 
 		const pendingAtts = atts();
 		if (!pendingAtts.every((i) => i.status === "uploaded")) return false;
@@ -267,7 +232,9 @@ export const ThreadCreateSidebar = (props: ThreadCreateSidebarProps) => {
 	};
 
 	const handleKeyDown = (e: KeyboardEvent) => {
-		if (e.key === "Escape") {
+		if (e.key === "Escape" && !e.defaultPrevented) {
+			// Let the global Escape handler close the card before the sidebar.
+			if (userView()?.ref === editor.view?.dom) return;
 			e.preventDefault();
 			e.stopPropagation();
 			onClose();

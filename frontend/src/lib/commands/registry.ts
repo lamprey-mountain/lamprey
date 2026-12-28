@@ -11,17 +11,22 @@ export type CommandMatch = { command: Command; consumed: number };
 export class SlashCommands {
 	private commands: Command[] = [];
 
+	constructor(private readonly parent?: SlashCommands) {}
+
 	register(command: Command) {
 		this.commands.push(command);
 	}
 
 	getAll(): Command[] {
-		return [...this.commands];
+		return [...(this.parent?.getAll() ?? []), ...this.commands];
 	}
 
 	find(name: string): Command | undefined {
-		return this.commands.find(
-			(cmd) => cmd.name === name || cmd.aliases.includes(name),
+		return (
+			this.parent?.find(name) ??
+			this.commands.find(
+				(cmd) => cmd.name === name || cmd.aliases.includes(name),
+			)
 		);
 	}
 

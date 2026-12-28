@@ -7,6 +7,7 @@ import {
 	useContext,
 } from "solid-js";
 import { createStore } from "solid-js/store";
+import type { SlashCommands } from "@/lib/commands/registry";
 import type { OptionDef } from "@/lib/commands/types";
 
 export type AutocompleteState = {
@@ -49,6 +50,7 @@ export type AutocompleteKind =
 	  }
 	| {
 			type: "command";
+			slashCommands?: SlashCommands;
 			onSelect: (command: string) => void;
 			channelId: string;
 	  }

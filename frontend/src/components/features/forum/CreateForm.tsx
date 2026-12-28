@@ -3,13 +3,12 @@ import type { Channel, ChannelType } from "sdk";
 import { createSignal, For, Show } from "solid-js";
 import { uuidv7 } from "uuidv7";
 import { useChannels } from "@/api";
-import { createEditor } from "@/components/features/editor/Editor";
+import { getEditorText } from "@/components/features/editor/command-args";
 import { serializeToMarkdown } from "@/components/features/editor/serializer.ts";
-import { useAutocomplete } from "@/contexts/autocomplete";
-import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useChannel } from "@/contexts/mod";
 import { useNavigate } from "@/contexts/router";
 import { useUploads } from "@/contexts/uploads";
+import { useThreadCreateEditor } from "@/hooks/useComposerCommands";
 import { RenderUploadItem } from "../chat/Input";
 
 export type CreateFormProps = {
@@ -25,21 +24,23 @@ export const CreateForm = (props: CreateFormProps) => {
 	const channels2 = useChannels();
 	const navigate = useNavigate();
 	const uploads = useUploads();
-	const toolbar = useFormattingToolbar();
-	const autocomplete = useAutocomplete();
 
 	const [title, setTitle] = createSignal(props.initialTitle ?? "");
 	const [formEditorState, setFormEditorState] = createSignal<EditorState>();
 	const [ch] = useChannel();
 
-	const formEditor = createEditor({
-		channelId: () => props.channel.id,
-		roomId: () => props.channel.room_id ?? "",
-		toolbar,
-		autocomplete,
-		// TODO: save drafts
-		initialContent: () => props.initialBody ?? "",
-	});
+	const { editor, matchCommand, handleCommand } = useThreadCreateEditor(
+		() => props.channel,
+		{
+			initialContent: () => props.initialBody ?? "",
+			unknownCommands: "literal",
+		},
+	);
+
+	const submitOnEnter = () => {
+		const state = formEditorState();
+		return !!state && !!matchCommand(getEditorText(state)?.text ?? "");
+	};
 
 	function handleUpload(file: File) {
 		const local_id = uuidv7();
@@ -55,11 +56,7 @@ export const CreateForm = (props: CreateFormProps) => {
 		}
 	}
 
-	async function handleFormSubmit() {
-		if (!title().trim()) return;
-		const doc = formEditorState()?.doc;
-		const content = doc ? serializeToMarkdown(doc) : null;
-
+	async function createThread(content: string) {
 		// TODO: warn if any attachments aren't uploaded yet
 
 		const newChannel = await channels2.create(props.channel.room_id ?? "", {
@@ -81,9 +78,20 @@ export const CreateForm = (props: CreateFormProps) => {
 		navigate(`/channel/${newChannel.id}`);
 	}
 
-	function handleEditorSubmit(_s: string) {
-		handleFormSubmit();
+	function handleFormSubmit(content: string, event?: MouseEvent) {
+		if (handleCommand(content)) {
+			// Don't let the same Post click dismiss the user popout.
+			event?.stopPropagation();
+			return false;
+		}
+		if (!title().trim()) return false;
+		void createThread(content);
 		return true;
+	}
+
+	function handlePost(event: MouseEvent) {
+		const doc = editor.state()?.doc;
+		if (doc) handleFormSubmit(serializeToMarkdown(doc), event);
 	}
 
 	return (
@@ -95,13 +103,13 @@ export const CreateForm = (props: CreateFormProps) => {
 				value={title()}
 				onInput={(e) => setTitle(e.target.value)}
 			/>
-			<formEditor.View
-				onSubmit={handleEditorSubmit}
+			<editor.View
+				onSubmit={handleFormSubmit}
 				onChange={setFormEditorState}
 				onUpload={handleUpload}
 				placeholder="message content..."
 				channelId={props.channel.id}
-				submitOnEnter={false}
+				submitOnEnter={submitOnEnter()}
 			/>
 			<Show when={ch.attachments.length > 0}>
 				<div class="attachments" style="margin: 8px 0;">
@@ -132,7 +140,7 @@ export const CreateForm = (props: CreateFormProps) => {
 				<button type="button" class="button secondary" onClick={props.onCancel}>
 					Cancel
 				</button>
-				<button type="button" class="button primary" onClick={handleFormSubmit}>
+				<button type="button" class="button primary" onClick={handlePost}>
 					Post
 				</button>
 			</div>
