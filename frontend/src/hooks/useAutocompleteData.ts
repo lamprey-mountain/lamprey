@@ -23,7 +23,7 @@ import { useCurrentUser } from "@/contexts/currentUser";
 import { useSlashCommands } from "@/contexts/slash-commands";
 import { durationSuggestions } from "@/lib/commands/duration";
 import type { Command } from "@/lib/commands/types";
-import { type EmojiData, emojiResource } from "@/lib/emoji";
+import { type EmojiData, emojiResource, searchEmoji } from "@/lib/emoji";
 import { usePermissions } from "./usePermissions";
 
 type AutocompleteSearchResult = {
@@ -336,16 +336,19 @@ export const useAutocompleteData = () => {
 
 				return {
 					...e,
-					searchLabel: "label" in e ? e.label : e.name,
 					id: "hexcode" in e ? e.hexcode : e.id,
 					room_name,
 				};
 			});
-			const results = go(query, normalizedEmoji, {
-				keys: ["searchLabel"],
-				limit: 10,
-				all: true,
-			});
+			const results = searchEmoji(
+				query,
+				normalizedEmoji,
+				(e) => {
+					if ("name" in e) return [e.name];
+					return e.shortcodes.length ? e.shortcodes : [e.label];
+				},
+				10,
+			);
 			return results.map((r): AutocompleteSearchResult => {
 				const name = "name" in r.obj ? r.obj.name : r.obj.label;
 				const short_name =

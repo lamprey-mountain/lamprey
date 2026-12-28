@@ -1,4 +1,3 @@
-import fuzzysort from "fuzzysort";
 import type { Room } from "sdk";
 import { createMemo, createResource, createSignal, For, Show } from "solid-js";
 import { useApi } from "@/api";
@@ -12,6 +11,7 @@ import {
 	emojiResource,
 	getEmojiHex,
 	rawEmojiResource,
+	searchEmoji,
 } from "@/lib/emoji";
 import type { Sprite } from "@/lib/sprites";
 import { getThumbFromId } from "@/media/util";
@@ -247,24 +247,12 @@ export const EmojiPicker = (props: EmojiPickerProps) => {
 
 		return groups
 			.map((group) => {
-				const results = fuzzysort.go(s, group.emojis, {
-					key: "label",
-					threshold: -1000,
+				const results = searchEmoji(s, group.emojis, (emoji) => {
+					const names = emoji.hexcode &&
+						emojiResource().get(emoji.hexcode.toUpperCase())?.shortcodes;
+					return names?.length ? names : [emoji.label];
 				});
-				return {
-					...group,
-					emojis: results
-						.map((j) => j.obj)
-						.sort((a, b) => {
-							if (a.type === "standard" && b.type === "standard") {
-								return (
-									parseInt(a.hexcode!, 16) - parseInt(b.hexcode!, 16) ||
-									(a.order! > b.order! ? 1 : -1)
-								);
-							}
-							return a.label.localeCompare(b.label);
-						}),
-				};
+				return { ...group, emojis: results.map((r) => r.obj) };
 			})
 			.filter((g) => g.emojis.length > 0);
 	};
