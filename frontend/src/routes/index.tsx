@@ -205,11 +205,11 @@ const ThreadChatSidebar = (props: { thread_id: string }) => {
 
 	return (
 		<div class="thread-chat-sidebar notification-sidebar">
-			<Show when={thread()}>
+			<Show when={thread()?.id === props.thread_id && thread()}>
 				{(t) => (
-					<Show when={channelCtx()}>
+					<Show keyed when={channelCtx()}>
 						{(cc) => (
-							<ChannelContext.Provider value={cc()}>
+							<ChannelContext.Provider value={cc}>
 								<SidebarChatHeader channel={t()} onClose={onClose} />
 								<Switch>
 									<Match when={t().type === "ThreadForum2"}>
@@ -444,11 +444,11 @@ const NotificationSidebar = (props: {
 
 	return (
 		<div class="thread-chat-sidebar notification-sidebar">
-			<Show when={channel()}>
+			<Show when={channel()?.id === props.target.channel_id && channel()}>
 				{(ch) => (
-					<Show when={channelCtx()}>
+					<Show keyed when={channelCtx()}>
 						{(cc) => (
-							<ChannelContext.Provider value={cc()}>
+							<ChannelContext.Provider value={cc}>
 								<SidebarChatHeader channel={ch()} onClose={props.onClose} />
 								<Switch>
 									<Match when={ch().type === "ThreadForum2"}>
@@ -742,12 +742,14 @@ export const RouteChannel = (
 		);
 	}
 
+	// Consumers capture the context tuple on mount. Rebind them on channel
+	// changes, but not when an update replaces the same channel's metadata.
 	return (
-		<Show when={channelCtx()} fallback={<div>Loading channel...</div>}>
+		<Show keyed when={channelCtx()} fallback={<div>Loading channel...</div>}>
 			{(cc) => (
-				<ChannelContext.Provider value={cc()}>
+				<ChannelContext.Provider value={cc}>
 					<Title title={title() ?? undefined} />
-					<Show when={channel()}>
+					<Show when={channel()?.id === p.params.channel_id && channel()}>
 						{(ch) => (
 							<>
 								<Switch>
