@@ -406,6 +406,22 @@
 		position: relative;
 		background-color: $bg-200;
 
+		& > .file-markdown {
+			padding: 8px 12px;
+			overflow-wrap: anywhere;
+			overflow-x: auto;
+		}
+
+		&.collapsed > .file-markdown {
+			max-height: min(10lh, 200px);
+			overflow-y: hidden;
+			mask-image: linear-gradient(black 70%, transparent);
+		}
+
+		& > pre:not(.numbered) {
+			padding-inline: 10px;
+		}
+
 		& > pre {
 			line-height: 1.3;
 			padding: 0;

@@ -6,6 +6,7 @@ import {
 	For,
 	Show,
 } from "solid-js";
+import { Markdown } from "@/atoms/Markdown";
 import { useMessageTabbable } from "@/contexts/message-focus";
 import { useOptionalChannel } from "@/contexts/mod.tsx";
 import { useModals } from "@/contexts/modal";
@@ -25,6 +26,13 @@ export const TextView = (props: MediaProps) => {
 		props.media.content_type.includes("text/html") ||
 		props.media.content_type.includes("image/svg+xml");
 
+	const isMarkdown = () =>
+		!isHtml() &&
+		(/\.(?:md|markdown|mdown|mkd)$/i.test(props.media.filename) ||
+			/^text\/(?:x-)?markdown(?:;|$)/i.test(props.media.content_type));
+	const [rendered, setRendered] = createSignal(false);
+	const renderMarkdown = () => isMarkdown() && rendered();
+
 	const isRust = () =>
 		props.media.filename.endsWith(".rs") ||
 		props.media.content_type.includes("rust");
@@ -39,10 +47,18 @@ export const TextView = (props: MediaProps) => {
 		async ({ media, full }) => {
 			const headers: Record<string, string> = {};
 			if (!full && media.size > MAX_PREVIEW_SIZE) {
-				headers.Range = `bytes=0-${MAX_PREVIEW_SIZE}`;
+				headers.Range = `bytes=0-${MAX_PREVIEW_SIZE - 1}`;
 			}
 			const req = await fetch(getUrl(media), { headers });
 			if (!req.ok) throw req.statusText;
+			// Some file hosts ignore Range. Never pass a whole large document
+			// to the markdown parser just because the user toggled render.
+			if (!full && media.size > MAX_PREVIEW_SIZE) {
+				const blob = (await req.blob()).slice(0, MAX_PREVIEW_SIZE);
+				return new TextDecoder().decode(await blob.arrayBuffer(), {
+					stream: true,
+				});
+			}
 			return await req.text();
 		},
 	);
@@ -52,7 +68,7 @@ export const TextView = (props: MediaProps) => {
 	const getFullText = async () => {
 		let t = text();
 		if (props.media.size > MAX_PREVIEW_SIZE && (!fetchFull() || text.loading)) {
-			setFetchFull(true);
+			// Copy the complete source without replacing the preview.
 			const req = await fetch(getUrl(props.media));
 			if (!req.ok) {
 				return null;
@@ -92,7 +108,7 @@ export const TextView = (props: MediaProps) => {
 
 	function highlight() {
 		text();
-		if (preview()) return;
+		if (preview() || renderMarkdown()) return;
 		if (!highlightEl) return;
 		import("highlight.js").then(({ default: hljs }) => {
 			// HACK: determine file type via extension
@@ -158,6 +174,16 @@ export const TextView = (props: MediaProps) => {
 							play
 						</button>
 					</Show>
+					<Show when={isMarkdown()}>
+						<button
+							type="button"
+							class="button"
+							tabIndex={tabbable() ? 0 : -1}
+							onClick={() => setRendered((r) => !r)}
+						>
+							{renderMarkdown() ? "source" : "render"}
+						</button>
+					</Show>
 					<button type="button" class="copy" onClick={copy}>
 						{copied() ? "copied!" : "copy"}
 					</button>
@@ -172,11 +198,22 @@ export const TextView = (props: MediaProps) => {
 				<Show
 					when={preview()}
 					fallback={
-						<pre class="numbered" ref={highlightEl}>
-							<For each={text()?.split("\n")}>
-								{(l, i) => <code data-line-number={i() + 1}>{`${l}\n`}</code>}
-							</For>
-						</pre>
+						<Show
+							when={renderMarkdown()}
+							fallback={
+								<pre classList={{ numbered: !isMarkdown() }} ref={highlightEl}>
+									<For each={text()?.split("\n")}>
+										{(l, i) => <code data-line-number={i() + 1}>{`${l}\n`}</code>}
+									</For>
+								</pre>
+							}
+						>
+							<Markdown
+								class="file-markdown"
+								content={text() ?? ""}
+								linksUntabbable={collapsed() || !tabbable()}
+							/>
+						</Show>
 					}
 				>
 					<div class="html-preview">
@@ -192,10 +229,9 @@ export const TextView = (props: MediaProps) => {
 						{collapsed() ? "expand" : "collapse"}
 					</button>
 				</Show>
-				<Show when={props.media.size > MAX_PREVIEW_SIZE}>
+				<Show when={!fetchFull() && props.media.size > MAX_PREVIEW_SIZE}>
 					<div class="warn-truncated">
-						<span class="warn">warning:</span> file preview truncated (too
-						long!)
+						Preview limited to {formatBytes(MAX_PREVIEW_SIZE)}. Download the file for the rest.
 					</div>
 				</Show>
 			</div>
