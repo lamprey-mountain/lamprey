@@ -74,51 +74,82 @@ impl Provider {
 mod tests {
     use super::*;
 
+    // Offline fixtures. Omit GIPHY's per-request tracking segment.
+    const TADPOLE: &str = "https://media4.giphy.com/media/gw3UuzvDEYyjG4q4/giphy.gif";
+
     #[test]
     fn pick_the_animation_not_the_first_image_or_twitter_still() {
-        let page = Url::parse("https://giphy.com/gifs/a-cat-id").unwrap();
+        let page = Url::parse(
+            "https://giphy.com/gifs/usfws-lamprey-pacific-can-i-hang-out-Bh6UZtLrIUJY7OWZHl",
+        )
+        .unwrap();
         let mut data = ExtractedData::default();
-        for name in ["giphy.webp", "giphy.gif?x=1", "giphy_s.gif"] {
-            data.images
-                .handle_meta("", format!("https://media3.giphy.com/media/id/{name}"));
+        for name in ["giphy.webp", "giphy.gif?ct=g", "giphy_s.gif"] {
+            data.images.handle_meta(
+                "",
+                format!("https://media4.giphy.com/media/Bh6UZtLrIUJY7OWZHl/{name}"),
+            );
         }
         let provider = Provider::page(&page).unwrap();
         let gif = provider.source(&page, &data).unwrap();
         assert_eq!(
             gif.as_str(),
-            "https://media3.giphy.com/media/id/giphy.gif?x=1"
+            "https://media4.giphy.com/media/Bh6UZtLrIUJY7OWZHl/giphy.gif?ct=g"
         );
         data.robots_max_image_preview = Some(RobotsImagePreview::None);
         assert!(provider.source(&page, &data).is_none());
     }
 
     #[test]
+    fn a_tadpole_still_is_not_an_animation() {
+        let page = Url::parse(
+            "https://giphy.com/gifs/pbsnature-tadpole-fabulous-frogs-pbs-nature-gw3UuzvDEYyjG4q4",
+        )
+        .unwrap();
+        let provider = Provider::page(&page).unwrap();
+        let mut data = ExtractedData::default();
+        data.images.handle_meta("", TADPOLE.replace(".gif", "_s.gif"));
+        assert!(provider.source(&page, &data).is_none());
+        data.images.handle_meta("", TADPOLE.to_owned());
+        assert_eq!(provider.source(&page, &data).unwrap().as_str(), TADPOLE);
+    }
+
+    #[test]
     fn only_promote_an_item_on_its_own_cdn() {
         for (page, asset) in [
             (
-                "https://tenor.com/en-GB/view/cat-123",
-                "https://media1.tenor.com/m/id/cat.gif",
+                "https://tenor.com/en-GB/view/madotsuki-yume-nikki-dancing-celebrate-celebration-gif-17792740",
+                "https://media1.tenor.com/m/pPYhZuIQtFgAAAAC/madotsuki-yume-nikki.gif",
             ),
             (
-                "https://klipy.com/gifs/dog-123",
-                "https://static2.klipy.com/ii/id/dog.gif",
+                "https://klipy.com/gifs/bumbur95-gamba",
+                "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/19/5e/nKAw7B8ULYqxPU4cYjQr.gif",
+            ),
+            (
+                "https://klipy.com/gifs/transmission-transmit",
+                "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/c4/7f/3NLc1vtMasL0I0.gif",
             ),
         ] {
             let page = Url::parse(page).unwrap();
             let provider = Provider::page(&page).unwrap();
-            assert!(provider.accepts(&Url::parse(asset).unwrap()));
+            let mut data = ExtractedData {
+                image_src: Some(asset.to_owned()),
+                ..Default::default()
+            };
+            data.images.handle_meta("", TADPOLE.to_owned());
+            assert_eq!(provider.source(&page, &data).unwrap().as_str(), asset);
             for other in [
                 "https://media.tenor.com.example.org/id.gif",
-                "https://media.giphy.com/id.gif",
-                "https://static.klipy.com/poster.jpg?name=cat.gif",
+                TADPOLE,
+                "https://static.klipy.com/poster.jpg?name=transmission.gif",
                 "https://media.tenor.com/id.mp4",
             ] {
                 assert!(!provider.accepts(&Url::parse(other).unwrap()));
             }
         }
         for other in [
-            "https://tenor.com/search/dog",
-            "https://notklipy.com/gifs/dog",
+            "https://tenor.com/search/madotsuki",
+            "https://klipy.example.org/gifs/transmission-transmit",
         ] {
             assert!(Provider::page(&Url::parse(other).unwrap()).is_none());
         }
