@@ -20,6 +20,7 @@ pub mod json_ld;
 pub mod microdata;
 pub mod opengraph;
 pub mod wikipedia;
+pub mod youtube;
 
 /// the result of an unfurling
 #[derive(Debug)]

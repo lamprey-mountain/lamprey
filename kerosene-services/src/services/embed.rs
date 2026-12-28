@@ -6,6 +6,7 @@ use common::v2::types::media::{MediaCreate, MediaCreateSource};
 use lamprey_unfurl::util::EmbedMedia;
 use lamprey_unfurl::{
     DirectMediaPlugin, JsonLdPlugin, MicrodataPlugin, OpengraphPlugin, Unfurler, WikipediaPlugin,
+    YouTubePlugin,
 };
 use moka::future::Cache;
 use tokio::sync::{Mutex, Notify, broadcast};
@@ -54,6 +55,7 @@ impl ServiceEmbed {
                         )
                 })
                 .add_plugin(WikipediaPlugin::default())
+                .add_plugin(YouTubePlugin)
                 .add_plugin(DirectMediaPlugin::default())
                 .add_plugin(OpengraphPlugin::default())
                 .add_plugin(JsonLdPlugin::default())

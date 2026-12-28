@@ -62,6 +62,9 @@ export const EmbedViewUrl = (props: VoidProps<EmbedProps>) => {
 							</span>
 						</Show>
 					</header>
+					<Show when={props.embed.author_name}>
+						<div class="description">{props.embed.author_name}</div>
+					</Show>
 					<Show when={description()}>
 						{(desc) => (
 							<div class="description markdown" innerHTML={desc()}></div>

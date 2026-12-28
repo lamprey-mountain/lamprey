@@ -1,7 +1,7 @@
 use clap::{Parser, Subcommand};
 use lamprey_unfurl::{
     DirectMediaPlugin, JsonLdPlugin, MicrodataPlugin, OpengraphPlugin, Unfurler,
-    plugin::wikipedia::WikipediaPlugin, unfurler::PrettyEmbedGeneration,
+    YouTubePlugin, plugin::wikipedia::WikipediaPlugin, unfurler::PrettyEmbedGeneration,
 };
 use url::Url;
 
@@ -14,6 +14,7 @@ async fn main() -> anyhow::Result<()> {
         Command::Unfurl { url } => {
             let unfurler = Unfurler::builder()
                 .add_plugin(WikipediaPlugin::default())
+                .add_plugin(YouTubePlugin)
                 .add_plugin(DirectMediaPlugin::default())
                 .add_plugin(OpengraphPlugin::default())
                 .add_plugin(JsonLdPlugin::default())

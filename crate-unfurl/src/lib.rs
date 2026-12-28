@@ -15,3 +15,4 @@ pub use plugin::json_ld::JsonLdPlugin;
 pub use plugin::microdata::MicrodataPlugin;
 pub use plugin::opengraph::OpengraphPlugin;
 pub use plugin::wikipedia::WikipediaPlugin;
+pub use plugin::youtube::YouTubePlugin;
