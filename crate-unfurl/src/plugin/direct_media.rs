@@ -27,52 +27,51 @@ impl Plugin for DirectMediaPlugin {
 #[async_trait]
 impl PluginHttp for DirectMediaPlugin {
     async fn accept(&self, _unfurler: &Unfurler, head: &Head<'_>) -> Option<Box<dyn HttpSink>> {
-        let accepts_response =
-            if let Some(content_type) = head.headers.get(reqwest::header::CONTENT_TYPE) {
-                let ct = content_type.to_str().unwrap_or_default();
-                ct.starts_with("image/") || ct.starts_with("video/") || ct.starts_with("audio/")
-            } else {
-                false
-            };
-
-        if accepts_response {
-            Some(Box::new(DirectMediaSink {
-                url: head.url.clone(),
-                content_type: head
-                    .headers
-                    .get(reqwest::header::CONTENT_TYPE)
-                    .and_then(|v| v.to_str().ok())
-                    .map(|s| s.to_string()),
-            }))
-        } else {
-            None
+        let content_type = head
+            .headers
+            .get(reqwest::header::CONTENT_TYPE)?
+            .to_str()
+            .ok()?;
+        if !["image/", "video/", "audio/"]
+            .iter()
+            .any(|prefix| content_type.starts_with(*prefix))
+        {
+            return None;
         }
+        Some(Box::new(DirectMediaSink {
+            url: head.url.clone(),
+            mime: content_type
+                .parse()
+                .unwrap_or_else(|_| "application/octet-stream".parse().unwrap()),
+        }))
     }
 }
 
 struct DirectMediaSink {
     url: Url,
-    content_type: Option<String>,
+    mime: Mime,
 }
 
 #[async_trait]
 impl HttpSink for DirectMediaSink {
     async fn push(&mut self, _chunk: Bytes) -> ControlFlow<UnfurlResult> {
+        // Don't read an entire direct GIF twice or lose it to the HTML size cap.
+        // The importer enforces the media size limit and sniffs the actual bytes.
+        if self.mime.is_gif() {
+            return ControlFlow::Break(self.result());
+        }
         ControlFlow::Continue(())
     }
 
     async fn finish(self: Box<Self>) -> UnfurlResult {
-        let ct_str = self
-            .content_type
-            .as_deref()
-            .unwrap_or("application/octet-stream");
+        self.result()
+    }
+}
 
-        let mime: Mime = ct_str
-            .parse()
-            .unwrap_or_else(|_| "application/octet-stream".parse().unwrap());
-
+impl DirectMediaSink {
+    fn result(&self) -> UnfurlResult {
         let media: EmbedMedia = EmbedMediaPending::new(self.url.clone())
-            .mime_guess(mime)
+            .mime_guess(self.mime.clone())
             .into();
 
         let embed = EmbedGeneration {

@@ -1,4 +1,5 @@
-use lamprey_common::v1::types::{Embed, EmbedId, MediaId};
+use lamprey_common::v1::types::{Embed, EmbedId, EmbedType, MediaId};
+use lamprey_common::v2::types::media::MediaStatus;
 use reqwest::{Client, ClientBuilder};
 use tracing::info;
 use url::Url;
@@ -147,15 +148,25 @@ impl EmbedGeneration {
     ///
     /// return None for pending or failed media
     pub fn into_embed(self) -> Embed {
+        let media = self
+            .embed
+            .media
+            .and_then(EmbedMedia::to_finished)
+            .filter(|m| m.status != MediaStatus::Errored);
+        // A missing/failed download must not hide the link behind an empty media view.
+        let ty = match self.embed.ty {
+            EmbedType::Media if media.is_none() => EmbedType::Link,
+            ty => ty,
+        };
         Embed {
             id: EmbedId::new(),
-            ty: self.embed.ty,
+            ty,
             url: self.embed.url,
             canonical_url: self.embed.canonical_url,
             title: self.embed.title,
             description: self.embed.description,
             color: self.embed.color,
-            media: self.embed.media.and_then(|m| m.to_finished()),
+            media,
             thumbnail: self.embed.thumbnail.and_then(|m| m.to_finished()),
             author_name: self.embed.author_name,
             author_url: self.embed.author_url,

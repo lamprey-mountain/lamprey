@@ -1,3 +1,5 @@
+mod gif;
+
 use std::{ops::ControlFlow, str::FromStr};
 
 use async_trait::async_trait;
@@ -25,6 +27,7 @@ pub struct OpengraphPlugin {
 
 #[derive(Debug)]
 struct OpengraphSink {
+    gif_page: Option<gif::Provider>,
     url: Url,
     data: ExtractedData,
 }
@@ -100,6 +103,7 @@ pub struct ExtractedData {
 
     canonical_url: Option<String>,
     og_url: Option<String>,
+    image_src: Option<String>,
     theme_color: Option<String>,
 
     og_type: Option<String>,
@@ -139,6 +143,7 @@ impl Plugin for OpengraphPlugin {
 impl PluginHtml for OpengraphPlugin {
     async fn accept(&self, _unfurler: &Unfurler, head: &Head<'_>) -> Option<Box<dyn HtmlSink>> {
         Some(Box::new(OpengraphSink {
+            gif_page: gif::Provider::page(head.url).filter(|_| head.status.is_success()),
             url: head.url.clone(),
             data: Default::default(),
         }))
@@ -218,7 +223,13 @@ impl HtmlSink for OpengraphSink {
                                             self.data.author_avatar = Some(content)
                                         }
 
-                                        // TODO: make sure image logic is correct?
+                                        // Don't replace the last og:image (often the original GIF)
+                                        // with a Twitter-specific still.
+                                        "twitter:image" | "twitter:image:src"
+                                            if self.gif_page.is_some() =>
+                                        {
+                                            self.data.images.handle_meta("", content);
+                                        }
                                         "twitter:image" => {
                                             self.data.images.last_media().url = Some(content);
                                         }
@@ -255,6 +266,7 @@ impl HtmlSink for OpengraphSink {
                                         "apple-touch-icon" => {
                                             self.data.apple_touch_icon_url = Some(href.clone());
                                         }
+                                        "image_src" => self.data.image_src = Some(href.clone()),
                                         "canonical" => self.data.canonical_url = Some(href.clone()),
                                         "author" => self.data.author_url = Some(href.clone()),
                                         "me" => self.data.rel_me.push(href.clone()),
@@ -271,6 +283,28 @@ impl HtmlSink for OpengraphSink {
                                         }
                                         _ => {}
                                     }
+                                }
+                            }
+                        }
+                        // KLIPY also links the original directly from its main image.
+                        // Match the item title so related GIFs can't become the preview.
+                        local_name!("img")
+                            if self.gif_page == Some(gif::Provider::Klipy)
+                                && self.data.image_src.is_none() =>
+                        {
+                            let alt = tag
+                                .attrs
+                                .iter()
+                                .find(|a| a.name.local == local_name!("alt"));
+                            let title = self.data.og_title.as_ref().or(self.data.title.as_ref());
+                            if let (Some(alt), Some(title)) = (alt, title) {
+                                let alt = alt.value.trim();
+                                if !alt.is_empty() && title.contains(alt) {
+                                    self.data.image_src = tag
+                                        .attrs
+                                        .iter()
+                                        .find(|a| a.name.local == local_name!("src"))
+                                        .map(|a| a.value.to_string());
                                 }
                             }
                         }
@@ -318,7 +352,8 @@ impl HtmlSink for OpengraphSink {
     async fn finish(self: Box<Self>) -> UnfurlResult {
         let data = self.data;
 
-        if !data.has_meaningful_embed() {
+        let gif = self.gif_page.and_then(|site| site.source(&self.url, &data));
+        if gif.is_none() && !data.has_meaningful_embed() {
             return UnfurlResult::skip();
         }
 
@@ -350,6 +385,18 @@ impl HtmlSink for OpengraphSink {
             // }),
         };
 
+        if let Some(url) = gif {
+            tmpl.ty = EmbedType::Media;
+            let mut media = EmbedMediaPending::new(url).mime_guess("image/gif".parse().unwrap());
+            media.alt = tmpl.title.clone();
+            tmpl.media = Some(media.into());
+            return UnfurlResult {
+                embeds: vec![EmbedGeneration { embed: tmpl }],
+                errors: vec![],
+                stop: true,
+            };
+        }
+
         // Handle nested/recursive media
         let og_type = data.og_type.as_deref().unwrap_or("website");
         let is_media = matches!(
@@ -366,7 +413,7 @@ impl HtmlSink for OpengraphSink {
         );
 
         // TODO: parse mime types from url? likely unnecessary if the media importer system autodetects mime anyways
-        if is_media && !data.videos.entries.is_empty() {
+        if self.gif_page.is_none() && is_media && !data.videos.entries.is_empty() {
             // TODO: don't only check the first video, iterate until a usable video is found
             let video_meta = data.videos.entries.first();
             if video_meta.and_then(|m| m.ty.as_deref()) == Some("text/html") {
