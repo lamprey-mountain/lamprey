@@ -10,8 +10,10 @@ use crate::{
     util::{EmbedGenerationTemplate, EmbedMediaPending},
 };
 
-#[derive(Debug)]
-pub struct YouTubePlugin;
+#[derive(Debug, Default)]
+pub struct YouTubePlugin {
+    _private: (),
+}
 
 impl Plugin for YouTubePlugin {
     fn register(self, builder: UnfurlerBuilder) -> UnfurlerBuilder {
@@ -87,7 +89,7 @@ impl PluginUrl for YouTubePlugin {
             site_avatar: None,
             author_avatar: None,
             description: None,
-            color: None,
+            color: "#ff0033".parse().ok(),
             media: None,
             thumbnail: video
                 .thumbnail_url

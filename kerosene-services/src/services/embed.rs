@@ -55,7 +55,7 @@ impl ServiceEmbed {
                         )
                 })
                 .add_plugin(WikipediaPlugin::default())
-                .add_plugin(YouTubePlugin)
+                .add_plugin(YouTubePlugin::default())
                 .add_plugin(DirectMediaPlugin::default())
                 .add_plugin(OpengraphPlugin::default())
                 .add_plugin(JsonLdPlugin::default())
