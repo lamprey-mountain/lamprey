@@ -464,6 +464,7 @@ export const ChatHeader = (props: ChatHeaderProps) => {
 						<button
 							type="button"
 							class="button icon-button"
+							aria-keyshortcuts="Control+U"
 							onClick={toggleMembers}
 							ref={membersTooltip.content}
 						>

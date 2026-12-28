@@ -35,6 +35,7 @@ export const RoomHeader = (props: RoomHeaderProps) => {
 				<button
 					type="button"
 					class="button icon-button"
+					aria-keyshortcuts="Control+U"
 					onClick={toggleMembers}
 					title="Show members"
 				>

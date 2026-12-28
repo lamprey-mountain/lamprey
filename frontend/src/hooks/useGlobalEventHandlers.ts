@@ -95,6 +95,24 @@ export function useGlobalEventHandlers() {
 			} else {
 				modalCtl.open({ type: "palette" });
 			}
+		} else if (
+			e.ctrlKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			e.key.toLowerCase() === "u" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			// Every header toggles the same preference, even in split view.
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+U"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
 		} else if (e.key === "f" && e.ctrlKey) {
 			e.preventDefault();
 			const searchInput = document.querySelector(

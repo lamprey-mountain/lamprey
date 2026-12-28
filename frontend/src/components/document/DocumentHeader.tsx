@@ -478,6 +478,7 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 				</button>
 				<button
 					type="button"
+					aria-keyshortcuts="Control+U"
 					onClick={toggleMembers}
 					ref={membersTooltip.content}
 				>

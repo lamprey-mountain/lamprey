@@ -18,6 +18,10 @@ export function Keybinds() {
 					<kbd>Ctrl+F</kbd>
 				</li>
 				<li>
+					<span>Toggle member list</span>
+					<kbd>Ctrl+U</kbd>
+				</li>
+				<li>
 					<span>foo</span>
 					<kbd>Ctrl+1</kbd>
 				</li>
