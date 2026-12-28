@@ -84,7 +84,7 @@ export const getThumbFromId = (
 	animate?: boolean,
 ) => {
 	const config = useConfig();
-	const url = new URL(`${config.cdn_url}/thumb/${media_id}`);
+	const url = new URL(`/thumb/${media_id}`, config.cdn_url);
 	if (size) url.searchParams.set("size", size.toString());
 	if (animate !== undefined) {
 		url.searchParams.set("animate", animate.toString());
