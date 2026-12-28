@@ -4,6 +4,8 @@
 // reuse them without duplicating color values
 
 @mixin palette-dark {
+	// Mirror lightness (not hue) when necessary, then keep it clear of the background.
+	--name-lightness: max(l, 1 - l, 0.72);
 	--color-fg1: 100% 0 0;
 	--color-fg2: 94.9% 0 0;
 	--color-fg3: 89.8% 0 0;
@@ -40,6 +42,7 @@
 
 // high contrast dark: widen the fg/bg range and make separators visible
 @mixin palette-dark-contrast {
+	--name-lightness: max(l, 1 - l, 0.82);
 	--color-fg1: 100% 0 0;
 	--color-fg2: 98% 0 0;
 	--color-fg3: 95.5% 0 0;
@@ -75,6 +78,7 @@
 }
 
 @mixin palette-light {
+	--name-lightness: min(l, 1 - l, 0.46);
 	--color-fg1: 18% 0.008 229.4;
 	--color-fg2: 24% 0.008 229.4;
 	--color-fg3: 30% 0.009 229.4;
@@ -110,6 +114,7 @@
 }
 
 @mixin palette-light-contrast {
+	--name-lightness: min(l, 1 - l, 0.36);
 	--color-fg1: 0% 0 0;
 	--color-fg2: 10% 0 0;
 	--color-fg3: 18% 0 0;

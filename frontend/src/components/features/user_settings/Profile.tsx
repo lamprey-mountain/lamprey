@@ -11,7 +11,7 @@ import { useAutocomplete } from "@/contexts/autocomplete";
 import { useFormattingToolbar } from "@/contexts/formatting-toolbar";
 import { useModals } from "@/contexts/modal";
 import { useImageUpload } from "@/hooks/useImageUpload";
-import { Color, userNameColor } from "@/lib/colors";
+import { Color, parseUserNameColor, userNameColor } from "@/lib/colors";
 import { getThumbFromId } from "@/media/util";
 import { Copyable } from "@/utils/general";
 import { createEditor } from "../editor/Editor";
@@ -56,10 +56,10 @@ export function Profile(props: VoidProps<{ user: User }>) {
 		setEditingDescription(serializeToMarkdown(state.doc));
 	};
 
-	const previewColor = createMemo(() => userNameColor(editingColor()));
+	const parsedColor = createMemo(() => parseUserNameColor(editingColor()));
 	// Named theme colors resolve to CSS variables the picker can't parse.
 	const pickerColor = () =>
-		previewColor()?.includes("var(") ? undefined : previewColor();
+		parsedColor()?.includes("var(") ? undefined : parsedColor();
 	const handleColorChange = (value: string) => {
 		// The picker also accepts CSS formats outside the user color schema.
 		// Achromatic colors serialize with a `none` hue, but the API needs a number.
@@ -67,7 +67,7 @@ export function Profile(props: VoidProps<{ user: User }>) {
 			.to("oklch")
 			.toString()
 			.replace(/\bnone\b/g, "0");
-		if (userNameColor(color)) setEditingColor(color);
+		if (parseUserNameColor(color)) setEditingColor(color);
 	};
 
 	const colorChanged = () => editingColor() !== (props.user.color ?? null);
@@ -211,7 +211,7 @@ export function Profile(props: VoidProps<{ user: User }>) {
 					<span class="dim">display name color</span>
 					<ColorPickerButton value={pickerColor()} onInput={handleColorChange} />
 				</label>
-				<span style={{ color: previewColor(), "overflow-wrap": "anywhere" }}>
+				<span style={{ color: userNameColor(editingColor()), "overflow-wrap": "anywhere" }}>
 					{editingName() || props.user.name}
 				</span>
 				<Show when={editingColor() !== null}>

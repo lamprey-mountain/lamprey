@@ -58,7 +58,17 @@ const nameColorTokens = new Map([
 	["success", "green"],
 ]);
 
+// Only adjust the rendered name. The picker edits the original color, and
+// theme tokens must continue to resolve in the viewer's palette.
 export function userNameColor(
+	value: string | null | undefined,
+): string | undefined {
+	const color = parseUserNameColor(value);
+	if (!color) return;
+	return `oklch(from ${color} var(--name-lightness) min(c, 0.24) h / max(alpha, 0.9))`;
+}
+
+export function parseUserNameColor(
 	value: string | null | undefined,
 ): string | undefined {
 	if (!value) return;
