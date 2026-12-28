@@ -653,6 +653,22 @@
 }
 
 .root[data-message-style="compact"] .message:not(.oneline) {
+	// Use the message's first line box, not the smaller timestamp's font size.
+	& > .aside {
+		display: grid;
+		grid-template-rows: 1lh 1fr;
+		align-items: center;
+		padding-top: 0;
+	}
+
+	& > .aside > .time {
+		justify-self: center;
+	}
+
+	& > .aside > .thread-spine {
+		align-self: stretch;
+	}
+
 	& > .content {
 		display: block;
 
@@ -697,23 +713,17 @@
 		grid-template-columns: 80px auto;
 
 		& > .aside {
-			display: grid;
 			grid-template-columns: 1fr auto;
-			grid-template-rows: auto 1fr;
-			align-items: start;
 			column-gap: 6px;
-			padding-top: 0;
 		}
 
 		& > .aside > .time {
 			justify-self: end;
-			align-self: start;
 		}
 
 		& > .aside > .thread-spine {
 			grid-column: 1 / -1;
 			grid-row: 2;
-			align-self: stretch;
 			// align with the reply spine
 			margin-left: 40px;
 		}
