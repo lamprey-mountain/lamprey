@@ -46,7 +46,7 @@ import {
 	icDelete,
 	icBranchDefault as icEdit,
 } from "@/utils/icons";
-import { icAdd, icUpload } from "@/utils/icons.ts";
+import { icAdd, icPause } from "@/utils/icons.ts";
 import { isMarkdown } from "./Message";
 import { useTimeline } from "./timeline-context.tsx";
 
@@ -737,7 +737,7 @@ export function RenderUploadItem(props: {
 							</Match>
 							<Match when={props.att.status === "uploading"}>
 								<button type="button" class="button" onClick={pause}>
-									⏸️
+									<Icon src={icPause} alt="Pause upload" />
 								</button>
 							</Match>
 						</Switch>
