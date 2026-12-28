@@ -433,10 +433,8 @@ function Email(_props: VoidProps<{ user: User }>) {
 function Oauth() {
 	const api = useApi();
 
-	// TODO: dont use debug route for this
-	// add something to sync i guess
 	const [oauthProviders] = createResource(async () => {
-		const { data } = await api.client.http.GET("/api/v1/debug/info");
+		const { data } = await api.client.http.GET("/api/v1/server/@self");
 		return data?.features?.auth?.oauth_providers;
 	});
 
