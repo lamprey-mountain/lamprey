@@ -1,5 +1,6 @@
 import type { Media } from "sdk";
 import { createEffect, createMemo, createSignal, on, Show } from "solid-js";
+import { useCtx } from "@/app/context";
 import { Icon } from "@/atoms/Icon";
 import { useMessageTabbable } from "@/contexts/message-focus";
 import { useModals } from "@/contexts/modal";
@@ -8,7 +9,8 @@ import { icDownload as iconDownload } from "@/utils/icons";
 import { icWarning } from "@/utils/icons.ts";
 import {
 	formatBytes,
-	getThumb,
+	getGifv,
+	getThumbFromId,
 	getUrl,
 	Loader,
 	type MediaProps,
@@ -26,10 +28,11 @@ type ImageViewProps = MediaProps & {
 };
 
 export const ImageView = (props: ImageViewProps) => {
+	const ctx = useCtx();
 	const [, modalctl] = useModals();
 	const tabbable = useMessageTabbable();
 	const [loaded, setLoaded] = createSignal(false);
-	const thumbUrl = () => getThumb(props.media, props.thumb_width ?? 320)!;
+	const [failedGifv, setFailedGifv] = createSignal<string>();
 
 	const height = () => {
 		const metadata = props.media.metadata as any;
@@ -56,6 +59,15 @@ export const ImageView = (props: ImageViewProps) => {
 
 	const [blurred, setBlurred] = createSignal(isNsfw() || isSpoiler());
 	const blurred2 = () => blurred() && (flags.has("nsfw_blur") || isSpoiler());
+	const animateGif = () => ctx.preferences().frontend.autoplay_gifs && !blurred2();
+	const showGifv = () =>
+		props.media.has_gifv && animateGif() && failedGifv() !== props.media.id;
+	const thumbUrl = () =>
+		getThumbFromId(
+			props.media.id,
+			props.thumb_width ?? 320,
+			props.media.has_gifv && !animateGif() ? false : undefined,
+		);
 
 	createEffect(
 		on(
@@ -98,17 +110,36 @@ export const ImageView = (props: ImageViewProps) => {
 				}}
 			>
 				<Loader loaded={loaded()} />
-				<img
-					src={thumbUrl()}
-					alt={props.media.alt ?? undefined}
-					height={height()!}
-					width={width()!}
-					ref={(el) => {
-						if (el.complete && el.naturalWidth > 0) setLoaded(true);
-					}}
-					onLoad={() => setLoaded(true)}
-					onEmptied={() => setLoaded(false)}
-				/>
+				<Show
+					when={showGifv()}
+					fallback={
+							<img
+								src={thumbUrl()}
+								alt={props.media.alt ?? undefined}
+								height={height()!}
+								width={width()!}
+								ref={(el) => {
+									if (el.complete && el.naturalWidth > 0) setLoaded(true);
+								}}
+								onLoad={() => setLoaded(true)}
+								onEmptied={() => setLoaded(false)}
+							/>
+					}
+				>
+					<video
+						src={getGifv(props.media)}
+						aria-label={props.media.alt ?? props.media.filename}
+						height={height()}
+						width={width()}
+						muted
+						loop
+						autoplay
+						playsinline
+						onEmptied={() => setLoaded(false)}
+						onLoadedData={() => setLoaded(true)}
+						onError={() => setFailedGifv(props.media.id)}
+					/>
+				</Show>
 				<Show when={blurred2()}>
 					<div class="media-overlay">
 						<Icon src={icWarning} />

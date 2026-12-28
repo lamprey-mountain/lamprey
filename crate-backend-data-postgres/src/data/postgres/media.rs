@@ -119,7 +119,11 @@ impl From<DbMediaData> for MediaV2 {
     fn from(value: DbMediaData) -> Self {
         match value {
             DbMediaData::V1(media) => media.into(),
-            DbMediaData::V2(media) => media,
+            DbMediaData::V2(mut media) => {
+                // Older uploads persisted false even for GIFs. The CDN transcodes lazily.
+                media.has_gifv = media.content_type.is_gif();
+                media
+            }
             DbMediaData::Raw(db_media_raw) => {
                 let v1: MediaV1 = db_media_raw.into();
                 v1.into()

@@ -507,6 +507,7 @@ impl ServiceMedia {
         media.hashes = hashes;
         media.scans = scans;
         media.has_thumbnail = has_thumbnail;
+        media.has_gifv = media.content_type.is_gif();
         media.size = pipe.file.metadata().await?.len();
 
         let mut txn = self.state.begin().await?;

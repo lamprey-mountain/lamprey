@@ -16,6 +16,12 @@ impl Mime {
     pub fn parse(&self) -> Result<MediaTypeBuf, MediaTypeError> {
         self.0.parse()
     }
+
+    /// The GIFV route accepts GIFs regardless of filename or MIME parameters.
+    pub fn is_gif(&self) -> bool {
+        self.parse()
+            .is_ok_and(|mime| mime.essence().to_string().eq_ignore_ascii_case("image/gif"))
+    }
 }
 
 impl FromStr for Mime {

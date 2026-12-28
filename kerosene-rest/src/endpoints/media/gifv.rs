@@ -11,20 +11,11 @@ async fn get(req: Req<routes::gifv_get::Endpoint>) -> Result<routes::gifv_get::R
     let globals = req.globals();
     let srv = req.services();
     let media_id = req.inner().media_id;
-    let query = &req.inner().query;
 
     let mut media_item = srv.media.get(media_id).await.cast_internal()?;
     let media = media_item.ready().await;
 
-    // only support transcoding gifs for now
-    if media
-        .content_type
-        .parse()
-        .map_err(Error::internal)?
-        .essence()
-        .to_string()
-        != "image/gif"
-    {
+    if !media.content_type.is_gif() {
         return Err(ApiError::from_code(ErrorCode::InvalidData).into());
     }
 

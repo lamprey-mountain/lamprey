@@ -113,7 +113,7 @@ impl From<V1Media> for Media {
             quarantine: None,
             scans: vec![],
             has_thumbnail: false,
-            has_gifv: false,
+            has_gifv: s.mime.is_gif(),
 
             // NOTE: these should probably be populated later?
             links: vec![],

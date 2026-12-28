@@ -72,6 +72,11 @@ export const getGetUrl = () => {
 	};
 };
 
+/** get the cdn url for a GIF's WebM transcode */
+export const getGifv = (media: Media) => {
+	return new URL(`/gifv/${media.id}`, useConfig().cdn_url).href;
+};
+
 /** get the cdn url for the thumbnail for a piece of media */
 export const getThumb = (media: Media, size?: number) => {
 	return getThumbFromId(media.id, size);
