@@ -27,7 +27,7 @@ use crate::{
             BackfillOutcome, BackfillResult, CursorTracker, PortalLoop, emit_backfill_event,
             finish_backfill, is_permanent_http_status, run_portal_loop, update_peer_cursor,
         },
-        lamprey::client::{ImportUrl, LampreyClient},
+        lamprey::client::{ImportUrl, LampreyClient, sync_nickname},
     },
     prelude::*,
     types::Platform,
@@ -250,6 +250,11 @@ impl LampreyPortal {
             .unwrap_or(self.channel_id);
 
         match event {
+            PortalEvent::DiscordNickname { puppet_id, nickname } => {
+                if let Some(cfg) = &self.portal.lamprey {
+                    sync_nickname(&ly.http, cfg.room_id, *puppet_id, nickname.clone()).await;
+                }
+            }
             PortalEvent::Typing(user) => {
                 ly.http
                     .for_puppet(user.lamprey_id)?
@@ -439,24 +444,29 @@ impl LampreyPortal {
                     });
                 }
 
-                // make sure the puppet is a room member, otherwise it won't be able to send any messages
-                // PERF: don't send this request for every message, cache this
-                if let Some(lamprey_cfg) = &self.portal.lamprey {
-                    if !matches!(puppet.id, AUTOMOD_USER_ID | SERVER_USER_ID) {
-                        if ly
-                            .http
-                            .room_member_get(lamprey_cfg.room_id, puppet.id.into())
-                            .await
-                            .is_err()
-                        {
+                if let Some(cfg) = &self.portal.lamprey
+                    && !matches!(puppet.id, AUTOMOD_USER_ID | SERVER_USER_ID)
+                {
+                    let room_id = cfg.room_id;
+                    let current = match ly.http.room_member_get(room_id, puppet.id.into()).await {
+                        Ok(member) => member,
+                        // A PUT replaces roles and moderation state. Never issue it
+                        // just because the membership lookup had a transient failure.
+                        Err(err) if lamprey_http_status(&err) == Some(404) => {
                             ly.http
-                                .room_member_add(
-                                    lamprey_cfg.room_id,
-                                    UserIdReq::UserId(puppet.id),
-                                    &RoomMemberPut::default(),
-                                )
-                                .await?;
+                                .room_member_add(room_id, puppet.id.into(), &RoomMemberPut::default())
+                                .await?
                         }
+                        Err(err) => return Err(err),
+                    };
+                    // First message or missed gateway update. Missing member data
+                    // is not a request to clear the nickname; a null nick is.
+                    if !envelope.backfill
+                        && dm.webhook_id.is_none()
+                        && let Some(member) = &dm.member
+                        && member.nick != current.override_name
+                    {
+                        sync_nickname(&ly.http, room_id, puppet.id, member.nick.clone()).await;
                     }
                 }
 

@@ -101,7 +101,11 @@ pub struct RoomMemberPut {
 pub struct RoomMemberUpdate {
     #[schema(min_length = 1, max_length = 64)]
     #[validate(length(min = 1, max = 64))]
-    #[serde(default, deserialize_with = "some_option")]
+    #[serde(
+        default,
+        deserialize_with = "some_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub override_name: Option<Option<String>>,
 
     // NOTE: maybe i don't want to let moderators update this?
@@ -109,21 +113,35 @@ pub struct RoomMemberUpdate {
     // moderators, but idk if it should be here or somewhere else
     #[schema(min_length = 1, max_length = 8192)]
     #[validate(length(min = 1, max = 8192))]
-    #[serde(default, deserialize_with = "some_option")]
+    #[serde(
+        default,
+        deserialize_with = "some_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub override_description: Option<Option<String>>,
 
     /// whether this user is muted by a moderator
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub mute: Option<bool>,
 
     /// whether this user is deafened by a moderator
+    #[serde(skip_serializing_if = "Option::is_none")]
     pub deaf: Option<bool>,
 
     /// the roles that this member has
-    #[serde(default, deserialize_with = "deserialize_sorted_option")]
+    #[serde(
+        default,
+        deserialize_with = "deserialize_sorted_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub roles: Option<Vec<RoleId>>,
 
     /// temporarily prevent a member from communicating
-    #[serde(default, deserialize_with = "some_option")]
+    #[serde(
+        default,
+        deserialize_with = "some_option",
+        skip_serializing_if = "Option::is_none"
+    )]
     pub timeout_until: Option<Option<Time>>,
     // TODO: room member timeout_for
     // /// timeout for server time + this in milliseconds
@@ -273,3 +291,21 @@ export_models!(
     PruneBegin,
     PruneResponse,
 );
+
+#[cfg(all(test, feature = "serde"))]
+#[test]
+fn nickname_only_patch_distinguishes_omission_from_removal() {
+    use serde_json::{json, to_value};
+
+    let mut patch = RoomMemberUpdate::default();
+    assert_eq!(to_value(&patch).unwrap(), json!({}));
+    patch.override_name = Some(Some("fishko".into()));
+    assert_eq!(to_value(&patch).unwrap(), json!({"override_name": "fishko"}));
+    patch.override_name = Some(None);
+    let body = to_value(&patch).unwrap();
+    assert_eq!(body, json!({"override_name": null}));
+    let decoded: RoomMemberUpdate = serde_json::from_value(body).unwrap();
+    assert_eq!(decoded.override_name, Some(None));
+    assert!(decoded.override_description.is_none());
+    assert!(decoded.timeout_until.is_none());
+}

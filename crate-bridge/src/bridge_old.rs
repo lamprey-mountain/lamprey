@@ -210,6 +210,12 @@ pub enum PortalEvent {
 
     Typing(User),
 
+    /// Discord guild nickname for a room linked without a realm.
+    DiscordNickname {
+        puppet_id: lamprey::UserId,
+        nickname: Option<String>,
+    },
+
     /// re-run backfill for a platform from its persisted cursor
     Backfill(Platform),
 

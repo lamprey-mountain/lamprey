@@ -478,39 +478,17 @@ impl Discord {
                     .send(Arc::new(BridgeEvent::PresenceUpdate((*presence).0)));
             }
             GatewayEvent::MemberUpdate(event) => {
-                let discord_user_id = event.user.id.to_string();
-                if let Ok(Some(puppet)) = self
+                let Ok(Some(puppet)) = self
                     .bridge
                     .db
-                    .puppet_get_by_discord_id(discord_user_id)
+                    .puppet_get_by_discord_id(event.user.id.to_string())
                     .await
-                {
-                    let guild_id = event.guild_id;
-                    let Some(realm_id) = self.realm_data.iter().find_map(|(id, realm)| {
-                        if let Some(r_discord) = &realm.discord {
-                            if r_discord.guild_id == guild_id {
-                                return Some(*id);
-                            }
-                        }
-                        None
-                    }) else {
-                        return;
-                    };
-
-                    let nickname = event.nick.clone();
-                    let member = bridge_old::RealmMember {
-                        realm_id,
-                        user_lamprey_id: puppet.lamprey_id,
-                        nickname,
-                    };
-
-                    let _ = self.bridge.db.realm_member_upsert(member.clone()).await;
-
-                    if let Some(handle) = self.realm_handles.get(&realm_id) {
-                        let _ = handle
-                            .events
-                            .send(Arc::new(RealmEvent::MemberUpdate(member)));
-                    }
+                else {
+                    return;
+                };
+                if puppet.source_platform == Platform::Discord {
+                    self.route_nickname(event.guild_id, puppet.lamprey_id, event.nick.as_deref())
+                        .await;
                 }
             }
             GatewayEvent::ChannelCreate(event) => {
@@ -1182,6 +1160,50 @@ impl Discord {
         };
 
         handle.broadcast("discord", event, thread);
+    }
+
+    async fn route_nickname(
+        &self,
+        guild_id: GuildId,
+        puppet_id: lamprey::UserId,
+        nickname: Option<&str>,
+    ) {
+        let mut rooms = HashSet::new();
+        for realm in self.realm_data.values() {
+            let (Some(dc), Some(ly)) = (&realm.discord, &realm.lamprey) else {
+                continue;
+            };
+            if dc.guild_id != guild_id || !rooms.insert(ly.room_id) {
+                continue;
+            }
+            let member = bridge_old::RealmMember {
+                realm_id: realm.id,
+                user_lamprey_id: puppet_id,
+                nickname: nickname.map(str::to_owned),
+            };
+            let _ = self.bridge.db.realm_member_upsert(member.clone()).await;
+            if let Some(handle) = self.realm_handles.get(&realm.id) {
+                let _ = handle.events.send(Arc::new(RealmEvent::MemberUpdate(member)));
+            }
+        }
+
+        // Single-channel links have no realm actor. Pick one portal per room,
+        // even if several channels (or threads) are bridged into that room.
+        for portal in self.portal_data.values() {
+            let (Some(dc), Some(ly)) = (&portal.discord, &portal.lamprey) else {
+                continue;
+            };
+            if dc.guild_id == guild_id && rooms.insert(ly.room_id) {
+                self.send_portal_event(
+                    portal.id,
+                    PortalEvent::DiscordNickname {
+                        puppet_id,
+                        nickname: nickname.map(str::to_owned),
+                    },
+                    None,
+                );
+            }
+        }
     }
 
     fn route_portal_event(&self, channel_id: ChannelId, event: PortalEvent) {

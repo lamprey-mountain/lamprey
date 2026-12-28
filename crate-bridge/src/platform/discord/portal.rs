@@ -336,11 +336,7 @@ impl DiscordPortal {
                     .and_then(|rm| rm.override_name.clone())
                     .unwrap_or_else(|| user.name.clone());
 
-                // TODO: proper url joining
-                let avatar_url = user
-                    .avatar
-                    .as_ref()
-                    .map(|media_id| format!("{}/thumb/{}", info.cdn_url, media_id));
+                let avatar_url = user.avatar.and_then(|id| avatar_url(&info.cdn_url, id));
 
                 let mut embeds = vec![];
                 if let Some(reply_id) = msg.reply_id() {
@@ -393,9 +389,10 @@ impl DiscordPortal {
                 let mut files = vec![];
                 for attachment in &msg_inner.attachments {
                     let common::v1::types::MessageAttachmentType::Media { media } = &attachment.ty;
-                    // TODO: proper url joining info.cdn_url.join(...)
-                    let url = format!("{}/media/{}", info.cdn_url, media.id);
-                    if let Ok(response) = self.http_client.get(&url).send().await {
+                    if let Ok(url) = info.cdn_url.join(&format!("/media/{}", media.id))
+                        && let Ok(response) = self.http_client.get(url).send().await
+                        && let Ok(response) = response.error_for_status()
+                    {
                         if let Ok(bytes) = response.bytes().await {
                             let id = files.len() as u64;
                             files.push(http_attachment(
@@ -442,7 +439,7 @@ impl DiscordPortal {
                     .allowed_mentions(Some(&allowed_mentions));
 
                 if let Some(ref avatar_url) = avatar_url {
-                    builder = builder.avatar_url(avatar_url);
+                    builder = builder.avatar_url(avatar_url.as_str());
                 }
 
                 if let Some(thread_id) = thread_id {
@@ -570,8 +567,10 @@ impl DiscordPortal {
                     }
 
                     // Otherwise, download and add
-                    let url = format!("{}/media/{}", info.cdn_url, media.id);
-                    if let Ok(response) = self.http_client.get(&url).send().await {
+                    if let Ok(url) = info.cdn_url.join(&format!("/media/{}", media.id))
+                        && let Ok(response) = self.http_client.get(url).send().await
+                        && let Ok(response) = response.error_for_status()
+                    {
                         if let Ok(bytes) = response.bytes().await {
                             let id = files.len() as u64;
                             files.push(http_attachment(
@@ -858,6 +857,11 @@ impl PortalLoop for DiscordPortal {
     ) -> impl Future<Output = bool> + Send {
         self.persist_lamprey_cursor(last_id)
     }
+}
+
+// Unsized /thumb serves a poster, which need not exist for a profile image.
+pub(super) fn avatar_url(cdn: &Url, id: lamprey::MediaId) -> Option<Url> {
+    cdn.join(&format!("/thumb/{id}?size=256")).ok()
 }
 
 pub(super) fn http_attachment(

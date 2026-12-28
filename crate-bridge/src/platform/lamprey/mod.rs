@@ -81,10 +81,14 @@ impl Lamprey {
         let client = sdk::Client::builder()
             .api_url(config.api_url.clone())
             .sync_url(config.ws_url.clone().unwrap_or(config.api_url.clone()))
-            .cdn_url(config.cdn_url.clone().unwrap_or(config.api_url.clone()))
             .token(config.token.load()?.to_string().into())
             .without_cache();
 
+        // Let the SDK discover the public CDN when only the API base is configured.
+        let client = match config.cdn_url {
+            Some(url) => client.cdn_url(url),
+            None => client,
+        };
         let client = client
             .presence(Presence {
                 status: Status::Online,
@@ -284,6 +288,10 @@ impl Lamprey {
                 // MessageSync::UserUpdate { user } => todo!(), // ignore updates for your own puppets
                 // MessageSync::RoomMemberCreate { member, user } => todo!(),
                 MessageSync::RoomMemberUpdate { member, user } => {
+                    // Don't feed the echo of a puppet nickname patch back into the realm.
+                    if user.puppet.is_some() {
+                        return Ok(());
+                    }
                     let Some(realm_id) = self.realm_data.iter().find_map(|(id, realm)| {
                         if let Some(r_lamprey) = &realm.lamprey {
                             if r_lamprey.room_id == member.room_id {

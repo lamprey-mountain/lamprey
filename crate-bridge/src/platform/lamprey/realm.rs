@@ -8,7 +8,7 @@ use crate::bridge_old::{
 };
 use crate::prelude::*;
 use crate::types::ChannelData;
-use common::v1::types::{ChannelCreate, ChannelType, RoomMemberPut};
+use common::v1::types::{ChannelCreate, ChannelType};
 use sdk::http::Http;
 
 pub struct LampreyRealm {
@@ -177,20 +177,13 @@ impl LampreyRealm {
                         continue;
                     };
                     if puppet.source_platform == crate::types::Platform::Discord {
-                        let room_id = self.realm.lamprey.as_ref().unwrap().room_id;
-                        let lamprey_id = member.user_lamprey_id;
-
-                        let _ = self
-                            .http
-                            .room_member_add(
-                                room_id,
-                                lamprey_id.into(),
-                                &RoomMemberPut {
-                                    override_name: member.nickname.clone(),
-                                    ..Default::default()
-                                },
-                            )
-                            .await;
+                        super::client::sync_nickname(
+                            &self.http,
+                            room_id,
+                            member.user_lamprey_id,
+                            member.nickname.clone(),
+                        )
+                        .await;
                     }
                 }
             }

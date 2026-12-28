@@ -82,6 +82,37 @@ async fn test_discord_with_db(db: Arc<dyn Database>) -> (Discord, BridgeHandle) 
     (discord, bridge)
 }
 
+#[test]
+fn webhook_avatar_is_a_sized_cdn_thumbnail() {
+    let id = lamprey::MediaId::from(Uuid::now_v7());
+    let base = "https://cdn.example.org/".parse().unwrap();
+    let url = portal::avatar_url(&base, id).unwrap();
+    assert_eq!(url.as_str(), format!("https://cdn.example.org/thumb/{id}?size=256"));
+}
+
+#[tokio::test]
+async fn standalone_channel_links_receive_nickname_removals() {
+    let (mut discord, bridge) = test_discord().await;
+    let portal = make_portal(1);
+    let guild_id = portal.discord.as_ref().unwrap().guild_id;
+    let id = portal.id;
+    let handle = bridge.create_portal_handle(id);
+    let mut rx = handle.subscribe();
+    discord.portal_handles.insert(id, handle);
+    discord.portal_data.insert(id, portal);
+    let puppet_id = lamprey::UserId::from(Uuid::now_v7());
+    discord.route_nickname(Id::new(42), puppet_id, Some("wrong guild")).await;
+    discord.route_nickname(guild_id, puppet_id, None).await;
+    let event = tokio::time::timeout(std::time::Duration::from_secs(2), rx.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        &event.event,
+        PortalEvent::DiscordNickname { puppet_id: id, nickname: None } if *id == puppet_id
+    ));
+}
+
 fn make_portal(idx: u64) -> Portal {
     Portal {
         id: PortalId::new(),

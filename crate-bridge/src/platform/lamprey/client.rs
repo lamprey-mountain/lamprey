@@ -4,7 +4,8 @@ use crate::prelude::*;
 use common::util::{Diff, replace_nul};
 use common::v1::types::misc::{ApplicationIdReq, UserIdReq};
 use common::v1::types::{
-    Message, PaginationDirection, PaginationQuery, PuppetCreate, User, UserPatch,
+    Message, PaginationDirection, PaginationQuery, PuppetCreate, RoomId, RoomMemberUpdate, User,
+    UserPatch,
 };
 use common::v2::types::media::{Media, MediaCreate, MediaCreateSource, MediaDoneParams};
 use common::v2::types::{MediaId, MessageId, UserId};
@@ -93,9 +94,6 @@ impl LampreyClient {
         // always upsert, even if nothing changed: presence/typing/nickname sync and
         // mention resolution need a row for every known user
         self.bridge.db.puppet_create(puppet_db).await?;
-
-        // TODO: sync guild member nickname -> room member override name
-        // probably need to add a new table to support this?
 
         Ok(puppet)
     }
@@ -190,6 +188,30 @@ impl LampreyClient {
             )
             .await?;
         Ok(page.items)
+    }
+}
+
+/// Use the puppet's self-nickname permission. Never replace membership or
+/// drop a message just because the room disallows nickname changes.
+pub(super) async fn sync_nickname(
+    http: &sdk::http::Http,
+    room_id: RoomId,
+    user_id: UserId,
+    nickname: Option<String>,
+) {
+    let patch = RoomMemberUpdate {
+        override_name: Some(nickname),
+        ..Default::default()
+    };
+    let Ok(puppet) = http.for_puppet(user_id) else {
+        warn!(%user_id, %room_id, "could not select puppet for nickname sync");
+        return;
+    };
+    if let Err(err) = puppet
+        .room_member_patch(room_id, UserIdReq::UserSelf, &patch)
+        .await
+    {
+        warn!(%user_id, %room_id, %err, "could not sync discord nickname");
     }
 }
 
