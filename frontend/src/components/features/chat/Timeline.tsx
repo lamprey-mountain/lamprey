@@ -191,7 +191,9 @@ export const Timeline = (props: ChatProps) => {
 		const h = scrollEl()?.clientHeight || globalThis.innerHeight;
 		return Math.min(500, Math.max(50, Math.ceil(h / 20) * 3));
 	};
-	const calculatePaginateLen = () => Math.floor(calculateSliceLen() / 3);
+	// Keep two screens in common: the current viewport plus a margin. One
+	// screen of short messages can put us straight into the opposite trigger.
+	const calculatePaginateLen = () => Math.floor((calculateSliceLen() * 2) / 3);
 
 	const anchorKey = (anchor: MessageListAnchor) =>
 		`${anchor.type}:${anchor.limit}:${anchor.message_id ?? ""}`;
@@ -212,7 +214,7 @@ export const Timeline = (props: ChatProps) => {
 
 	// handle pagination on scroll
 	// return true if pagination was triggered
-	const attemptPagination = () => {
+	const attemptPagination = (delta: number) => {
 		const el = scrollEl();
 		if (!el) return;
 
@@ -223,7 +225,7 @@ export const Timeline = (props: ChatProps) => {
 		const atBottom =
 			el.scrollHeight - el.scrollTop - el.clientHeight < PAGINATE_THRESHOLD;
 
-		if (atTop) {
+		if (atTop && delta < 0) {
 			if (msgs.has_backwards) {
 				const len = calculatePaginateLen();
 				const idx = Math.min(len, msgs.items.length - 1);
@@ -234,7 +236,7 @@ export const Timeline = (props: ChatProps) => {
 				};
 				return pushAnchor(anchor);
 			}
-		} else if (atBottom) {
+		} else if (atBottom && delta > 0) {
 			if (msgs.has_forward) {
 				const len = calculatePaginateLen();
 				const idx = Math.max(0, msgs.items.length - len);
@@ -284,6 +286,7 @@ export const Timeline = (props: ChatProps) => {
 		const el = scrollEl();
 		if (!el) return;
 
+		const delta = el.scrollTop - timeline.scrollTop;
 		timeline.scrollTop = el.scrollTop;
 
 		const position = replyPosition();
@@ -305,7 +308,7 @@ export const Timeline = (props: ChatProps) => {
 			!virt.scrollState.pending &&
 			!virt.scrollState.target
 		) {
-			attemptPagination();
+			attemptPagination(delta);
 		}
 
 		if (!redrawRequested) {

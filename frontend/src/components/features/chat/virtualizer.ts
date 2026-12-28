@@ -517,6 +517,9 @@ export const createTimelineVirtualizer = (
 					el.scrollTop = nextScrollTop;
 				}
 
+				// Prepending a page increases scrollTop even while reading upwards.
+				// Measure subsequent movement from the browser's compensated position.
+				timeline.scrollTop = el.scrollTop;
 				timeline.events.emit("paginate", task.anchor);
 
 				break;
@@ -593,6 +596,7 @@ export const createTimelineVirtualizer = (
 				} else if (nextScrollTop !== undefined) {
 					el.scrollTo({ top: nextScrollTop, behavior: "instant" });
 				}
+				timeline.scrollTop = el.scrollTop;
 
 				break;
 			}
