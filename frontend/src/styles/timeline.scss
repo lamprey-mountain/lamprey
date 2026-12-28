@@ -366,6 +366,12 @@
 	}
 }
 
+// Allow UserDisplayName to open the source author's card. The rest of the
+// preview still passes clicks through to scrollToReply.
+.message > .reply > .content > .author {
+	pointer-events: auto;
+}
+
 .message > .reply {
 	grid-area: reply;
 	display: flex;
