@@ -11,9 +11,9 @@ export function serializeToEditorHTML(ast: SerializedDocument): string {
 function serializeBlockToEditorHTML(block: SerializedBlock): string {
 	switch (block.type) {
 		case "Header":
-			return `<h${block.level}>${block.children.map(serializeInlineToEditorHTML).join("")}</h${block.level}>`;
+			return `<h${block.level}>${serializeInlines(block.children)}</h${block.level}>`;
 		case "Paragraph":
-			return `<p>${block.children.map(serializeInlineToEditorHTML).join("")}</p>`;
+			return `<p>${serializeInlines(block.children)}</p>`;
 		case "Blockquote":
 			return `<blockquote>${block.children.map(serializeBlockToEditorHTML).join("")}</blockquote>`;
 		case "Codeblock":
@@ -24,17 +24,12 @@ function serializeBlockToEditorHTML(block: SerializedBlock): string {
 			return block.items
 				.map(
 					(item, i) =>
-						`<p>${item.number ?? i + 1}. ${item.children
-							.map(serializeInlineToEditorHTML)
-							.join("")}</p>`,
+						`<p>${item.number ?? i + 1}. ${serializeInlines(item.children)}</p>`,
 				)
 				.join("");
 		case "ListUnordered":
 			return block.items
-				.map(
-					(item) =>
-						`<p>- ${item.children.map(serializeInlineToEditorHTML).join("")}</p>`,
-				)
+				.map((item) => `<p>- ${serializeInlines(item.children)}</p>`)
 				.join("");
 		case "ListTasks":
 			return block.items
@@ -42,7 +37,7 @@ function serializeBlockToEditorHTML(block: SerializedBlock): string {
 					(item) =>
 						`<p>- [${
 							(item.mark as unknown as string) === "Complete" ? "x" : " "
-						}] ${item.children.map(serializeInlineToEditorHTML).join("")}</p>`,
+						}] ${serializeInlines(item.children)}</p>`,
 				)
 				.join("");
 		case "Table":
@@ -51,25 +46,48 @@ function serializeBlockToEditorHTML(block: SerializedBlock): string {
 	}
 }
 
-function serializeInlineToEditorHTML(inline: SerializedInline): string {
+function serializeInlines(children: SerializedInline[], inLabel = false): string {
+	return children
+		.map((child) => serializeInlineToEditorHTML(child, inLabel))
+		.join("");
+}
+
+function serializeInlineToEditorHTML(
+	inline: SerializedInline,
+	inLabel: boolean,
+): string {
 	switch (inline.type) {
 		case "Strong":
-			return `**${inline.children.map(serializeInlineToEditorHTML).join("")}**`;
+			return `**${serializeInlines(inline.children, inLabel)}**`;
 		case "Emphasis":
-			return `*${inline.children.map(serializeInlineToEditorHTML).join("")}*`;
+			return `*${serializeInlines(inline.children, inLabel)}*`;
 		case "Strikethrough":
-			return `~~${inline.children.map(serializeInlineToEditorHTML).join("")}~~`;
+			return `~~${serializeInlines(inline.children, inLabel)}~~`;
 		case "Spoiler":
-			return `||${inline.children.map(serializeInlineToEditorHTML).join("")}||`;
+			return `||${serializeInlines(inline.children, inLabel)}||`;
 		case "Code":
-			return `\`${inline.children.map(serializeInlineToEditorHTML).join("")}\``;
+			return `\`${serializeInlines(inline.children)}\``;
 		case "Link": {
-			const text = inline.children.map(serializeInlineToEditorHTML).join("");
-			if (text === inline.href || !text) return inline.href;
-			return `[${text}](${inline.href})`;
+			const href = escapeHTML(inline.href);
+			const [first] = inline.children;
+			if (
+				!first ||
+				(inline.children.length === 1 &&
+					first.type === "Text" &&
+					first.content === inline.href)
+			) {
+				return href;
+			}
+			return `[${serializeInlines(inline.children, true)}](${href})`;
 		}
-		case "Text":
-			return escapeHTML(inline.content);
+		case "Text": {
+			// The parser consumed Turndown's escapes. Restore them only in label
+			// text, not in code spans, destinations or generated HTML.
+			const text = inLabel
+				? inline.content.replace(/[\\[\]]/g, "\\$&")
+				: inline.content;
+			return escapeHTML(text);
+		}
 		case "Mention": {
 			const m = inline.mention;
 			if (m.type === "User") {
