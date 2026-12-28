@@ -47,6 +47,7 @@ export function UserDisplayName(props: {
 	const user = () => api.users.cache.get(props.user_id);
 
 	const name = () => room_member()?.override_name ?? user()?.name;
+	const color = createMemo(() => userNameColor(user()?.color));
 
 	const handleClick = (e: Event) => {
 		if (!props.onClick) return;
@@ -70,8 +71,8 @@ export function UserDisplayName(props: {
 		// TODO: do i make this a <button> or role="button"?
 		<span
 			class={`user ${props.class ?? ""}`}
-			classList={{ "menu-user": props.onClick }}
-			style={{ color: userNameColor(user()?.color) }}
+			classList={{ "menu-user": props.onClick, "has-name-color": !!color() }}
+			style={{ color: color() }}
 			data-user-id={props.user_id}
 			tabIndex={props.tabIndex}
 			onClick={handleClick}
