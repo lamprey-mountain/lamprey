@@ -254,23 +254,30 @@ export const useAutocompleteData = () => {
 
 		if (type === "mention") {
 			// Combined users, roles, and @everyone search using fuzzysort
-			const users = allUsers();
+			const roomId = kind.roomId || channelForPerms()?.room_id;
+			const users = allUsers().map((user) => ({
+				user,
+				name: user.name,
+				nickname: roomId
+					? api.roomMembers.cache.get(`${roomId}:${user.id}`)?.override_name
+					: undefined,
+			}));
 			const roles = allRoles();
 
 			const results: AutocompleteMentionItem[] = [];
 
-			// Use fuzzysort for users
+			// Keep the account name searchable even when displaying a nickname.
 			const userResults = go(query, users, {
-				key: "name",
+				keys: ["nickname", "name"],
 				limit: 10,
 				all: true,
 			});
 			for (const result of userResults) {
 				results.push({
 					type: "user" as const,
-					user_id: result.obj.id,
-					name: result.obj.name,
-					user: result.obj,
+					user_id: result.obj.user.id,
+					name: result.obj.nickname ?? result.obj.name,
+					user: result.obj.user,
 				});
 			}
 

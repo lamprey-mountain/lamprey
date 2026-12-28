@@ -151,7 +151,7 @@ export const createEditor = (opts: EditorProps): Editor => {
 		schema,
 		createState: () => createState(),
 		initialState: opts.initialState,
-		nodeViews: createEditorNodeViews(),
+		nodeViews: createEditorNodeViews(opts.roomId),
 	});
 
 	return {

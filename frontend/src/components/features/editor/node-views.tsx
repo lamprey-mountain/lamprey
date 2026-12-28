@@ -44,7 +44,7 @@ export const createNodeViews = () => {
 		};
 };
 
-export const createEditorNodeViews = () => {
+export const createEditorNodeViews = (roomId?: () => string) => {
 	const nv = createNodeViews();
 
 	return (): Record<string, NodeViewConstructor> => ({
@@ -54,7 +54,17 @@ export const createEditorNodeViews = () => {
 				name: n.attrs.name ?? n.attrs.user ?? "...",
 			}),
 			(props) => {
-				return <span class="mention mention-user">@{props.name}</span>;
+				const api = useApi();
+				const name = () => {
+					const room = roomId?.();
+					const member = room && api.roomMembers.cache.get(`${room}:${props.id}`);
+					return (
+						(member && member.override_name) ||
+						api.users.cache.get(props.id)?.name ||
+						props.name
+					);
+				};
+				return <span class="mention mention-user">@{name()}</span>;
 			},
 		),
 		mentionChannel: nv(

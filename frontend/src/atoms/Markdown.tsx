@@ -46,10 +46,13 @@ function UserMention(props: { id: string }) {
 	const api = useApi();
 	const { userView, setUserView } = useUserPopout();
 	const user = api.users.use(() => props.id);
-	const room_member = createMemo(() => {
-		if (!ctx?.channel?.room_id) return null;
-		return api.roomMembers.cache.get(`${ctx.channel?.room_id!}:${props.id}`);
-	});
+	const roomId = () => ctx?.channel?.room_id ?? "";
+	const member = api.roomMembers.useMember(roomId, () => props.id);
+	const nickname = () => {
+		// Mentions can outlive a membership. Fall back to the global name.
+		if (!roomId() || member.error || member.loading) return;
+		return member()?.override_name;
+	};
 
 	return (
 		<span
@@ -73,7 +76,7 @@ function UserMention(props: { id: string }) {
 				}
 			}}
 		>
-			@{room_member()?.override_name ?? user()?.name ?? "unknown user"}
+			@{nickname() ?? (user.error ? undefined : user()?.name) ?? "unknown user"}
 		</span>
 	);
 }
@@ -666,7 +669,9 @@ export const Markdown = (props: ParentProps<MarkdownProps>) => {
 	return (
 		<MarkdownContext.Provider
 			value={{
-				channel: channel(),
+				get channel() {
+					return channel();
+				},
 				allowDiffTags: props.allowDiffFormatting,
 				allowMarkTags: props.allowMarkFormatting,
 				linksUntabbable: props.linksUntabbable,
