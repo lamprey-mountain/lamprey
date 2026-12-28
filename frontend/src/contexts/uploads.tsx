@@ -62,24 +62,19 @@ export const UploadsProvider = (props: ParentProps<{ ctx: ChatCtx }>) => {
 			},
 		]);
 
-		// Create upload
+		// <For> keys rows by object identity. Replacing the whole row on every
+		// progress event unmounts it and revokes its thumbnail URL mid-upload.
+		const update = (patch: { progress: number } | { paused: boolean }) => {
+			const idx = ch.attachments.findIndex((a) => a.local_id === local_id);
+			if (idx < 0 || ch.attachments[idx].status !== "uploading") return;
+			chUpdate("attachments", idx, patch);
+		};
+
 		createUpload({
 			file,
 			client: props.ctx.client,
 			onProgress(progress) {
-				const atts = ch.attachments;
-				const idx = atts.findIndex((i) => i.local_id === local_id);
-				if (idx === -1) return;
-				const att: Attachment = {
-					...(atts[idx] as any),
-					status: "uploading",
-					progress,
-				};
-				chUpdate("attachments", [
-					...atts.slice(0, idx),
-					att,
-					...atts.slice(idx + 1),
-				]);
+				update({ progress });
 			},
 			onFail(error) {
 				const atts = ch.attachments;
@@ -110,32 +105,10 @@ export const UploadsProvider = (props: ParentProps<{ ctx: ChatCtx }>) => {
 				]);
 			},
 			onPause() {
-				const atts = ch.attachments;
-				const idx = atts.findIndex((i) => i.local_id === local_id);
-				if (idx === -1) return;
-				const att = {
-					...atts[idx],
-					paused: true,
-				};
-				chUpdate("attachments", [
-					...atts.slice(0, idx),
-					att,
-					...atts.slice(idx + 1),
-				]);
+				update({ paused: true });
 			},
 			onResume() {
-				const atts = ch.attachments;
-				const idx = atts.findIndex((i) => i.local_id === local_id);
-				if (idx === -1) return;
-				const att = {
-					...atts[idx],
-					paused: false,
-				};
-				chUpdate("attachments", [
-					...atts.slice(0, idx),
-					att,
-					...atts.slice(idx + 1),
-				]);
+				update({ paused: false });
 			},
 		}).then((upload) => {
 			props.ctx.uploads.set(local_id, upload);

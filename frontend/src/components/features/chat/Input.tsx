@@ -127,7 +127,9 @@ export function Input(props: InputProps) {
 
 	function uploadFile(e: InputEvent) {
 		const target = e.target! as HTMLInputElement;
-		const files = Array.from(target.files!);
+		const files = Array.from(target.files ?? []);
+		// Reselecting a file after sending or removing it must fire input again.
+		target.value = "";
 		for (const file of files) {
 			handleUpload(file);
 		}
@@ -596,7 +598,7 @@ export function Input(props: InputProps) {
 						multiple
 						type="file"
 						onInput={uploadFile}
-						value="upload file"
+						aria-label="upload file"
 						disabled={locked() ?? false}
 					/>
 				</label>
