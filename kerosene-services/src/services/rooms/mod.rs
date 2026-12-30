@@ -246,7 +246,25 @@ impl ServiceRooms {
     pub async fn reload(&self, room_id: RoomId) -> Result<()> {
         let mut data = self.globals.begin_read().await?;
         let room = data.room_get(room_id).await?;
-        self.update_cache(room).await;
+
+        drop(data);
+
+        // Callers immediately read the snapshot for responses and broadcasts.
+        // A tell only queues the event; wait for the watch update to publish.
+        if let Some(handle) = self.actors.get(&room_id) {
+            if handle
+                .actor_ref
+                .ask(SyncMessage {
+                    sync: MessageSync::RoomUpdate { room },
+                })
+                .await
+                .is_err()
+            {
+                // Fall back to a fresh database load on the next read.
+                self.unload_cache(room_id).await;
+            }
+        }
+
         Ok(())
     }
 
