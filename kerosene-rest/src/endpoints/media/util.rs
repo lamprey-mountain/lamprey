@@ -25,7 +25,7 @@ pub enum MediaInfo<'a> {
     Thumb {
         media: &'a Media,
         content_length: Option<u64>,
-        animated: bool,
+        webp: bool,
     },
     Gifv {
         media: &'a Media,
@@ -53,8 +53,8 @@ impl<'a> MediaInfo<'a> {
     pub fn content_type(&self) -> ContentType {
         match self {
             MediaInfo::Media { media, .. } => media.content_type.to_string().parse().unwrap(),
-            MediaInfo::Thumb { animated, .. } => {
-                if *animated {
+            MediaInfo::Thumb { webp, .. } => {
+                if *webp {
                     "image/webp".parse().unwrap()
                 } else {
                     "image/avif".parse().unwrap()

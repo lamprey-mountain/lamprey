@@ -19,6 +19,18 @@ import {
 	Resize,
 } from "./util.tsx";
 
+const animatedImageTypes = new Set([
+	"image/gif",
+	"image/png", // APNG can also be served as image/png
+	"image/apng",
+	"image/webp",
+	"image/avif",
+	"image/avif-sequence",
+	"image/heif-sequence",
+	"image/heic-sequence",
+	"image/jxl",
+]);
+
 type ImageViewProps = MediaProps & {
 	thumb_width?: number;
 	thumb_height?: number;
@@ -62,13 +74,16 @@ export const ImageView = (props: ImageViewProps) => {
 	const animateGif = () => ctx.preferences().frontend.autoplay_gifs && !blurred2();
 	const showGifv = () =>
 		props.media.has_gifv && animateGif() && failedGifv() !== props.media.id;
-	// Use a fresh URL for JPEGs, bypassing immutable animated thumbnails.
-	const stillJpeg = () => /^image\/jpeg\s*(?:;|$)/i.test(props.media.content_type);
+	// Bypass previously cached animated responses for still image formats.
+	const stillImage = () => {
+		const mime = props.media.content_type.split(";")[0].trim().toLowerCase();
+		return !mime.startsWith("video/") && !animatedImageTypes.has(mime);
+	};
 	const thumbUrl = () =>
 		getThumbFromId(
 			props.media.id,
 			props.thumb_width ?? 320,
-			stillJpeg() || (props.media.has_gifv && !animateGif()) ? false : undefined,
+			stillImage() || (props.media.has_gifv && !animateGif()) ? false : undefined,
 		);
 
 	createEffect(

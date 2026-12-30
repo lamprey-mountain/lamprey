@@ -234,27 +234,25 @@ impl MediaItem {
 
     /// makes sure a thumbnail is available for this piece of media, generating one if not
     // TODO: add error logging
-    /// Returns the blob path and whether to serve it as WebP.
-    pub async fn generate_thumb(
-        &self,
-        width: u32,
-        height: u32,
-        animate: bool,
-    ) -> Result<(String, bool)> {
+    /// Return the generated WebP path so readers use the same cache key.
+    pub async fn generate_thumb(&self, width: u32, height: u32, animate: bool) -> Result<String> {
         let media = self.media();
-        // FFmpeg can decode an Ultra HDR JPEG's gain map as a second frame.
-        // Never loop it, and skip any previously cached flashing WebP.
-        let jpeg = media.content_type.parse().is_ok_and(|mime| {
-            mime.essence().to_string().eq_ignore_ascii_case("image/jpeg")
-        });
-        let animate = animate && !jpeg;
+        // FFmpeg can decode auxiliary still images (e.g. a JPEG gain map) as
+        // extra frames. Only loop formats that can contain a timed sequence.
+        let mime = media.content_type.split(';').next().unwrap_or_default().trim().to_ascii_lowercase();
+        let animate = animate
+            && (mime.starts_with("video/")
+                || matches!(
+                    mime.as_str(),
+                    "image/gif" | "image/png" | "image/apng" | "image/webp" | "image/avif"
+                        | "image/avif-sequence" | "image/heif-sequence" | "image/heic-sequence"
+                        | "image/jxl"
+                ));
         let paths = MediaPaths::new("media/");
         let thumb_path = if animate {
             paths.thumb(media.id, width, "webp")
-        } else if jpeg {
-            paths.thumb_static(media.id, width, "webp")
         } else {
-            paths.thumb_static(media.id, width, "avif")
+            paths.thumb_static(media.id, width, "webp")
         };
         let key = ThumbnailKey {
             media_id: media.id,
@@ -303,7 +301,7 @@ impl MediaItem {
             .await
             .map_err(|err| err.fake_clone())?;
 
-        Ok((thumb_path, animate || jpeg))
+        Ok(thumb_path)
     }
 
     /// makes sure a transcoded gifv is available for this piece of media, generating one if not

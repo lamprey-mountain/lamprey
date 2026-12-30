@@ -26,7 +26,7 @@ async fn get(req: Req<routes::emoji_get::Endpoint>) -> Result<routes::emoji_get:
     let paths = MediaPaths::new("media/");
     let thumb_sizes = &globals.config().media.thumb_sizes;
 
-    let (thumb_path, animated) = if let Some(size) = query.size {
+    let thumb_path = if let Some(size) = query.size {
         let size = if !thumb_sizes.contains(&size) {
             thumb_sizes
                 .iter()
@@ -48,7 +48,7 @@ async fn get(req: Req<routes::emoji_get::Endpoint>) -> Result<routes::emoji_get:
             .await
             .cast_internal()?
     } else {
-        (paths.poster(media.id), false)
+        paths.poster(media.id)
     };
 
     let meta = calculate_response_metadata(
@@ -57,7 +57,7 @@ async fn get(req: Req<routes::emoji_get::Endpoint>) -> Result<routes::emoji_get:
             MediaInfo::Thumb {
                 media: &media,
                 content_length: None,
-                animated,
+                webp: query.size.is_some(),
             }
         } else {
             MediaInfo::Media {
@@ -84,7 +84,7 @@ async fn get(req: Req<routes::emoji_get::Endpoint>) -> Result<routes::emoji_get:
                 MediaInfo::Thumb {
                     media: &media,
                     content_length: Some(content_length),
-                    animated,
+                    webp: query.size.is_some(),
                 }
             } else {
                 MediaInfo::Media {
