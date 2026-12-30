@@ -240,6 +240,25 @@ impl LampreyPortal {
         (is_thread && channel.parent_id == Some(self.channel_id)).then_some(channel)
     }
 
+    /// The starter of a thread can differ from the author of its source post.
+    async fn thread_client(&self, owner_id: Option<discord::UserId>) -> Result<Http> {
+        if let Some(owner_id) = owner_id
+            && let Some(puppet) = self
+                .handle
+                .bridge
+                .db
+                .puppet_get_by_discord_id(owner_id.to_string())
+                .await?
+            && puppet.source_platform == Platform::Discord
+            && !matches!(puppet.lamprey_id, AUTOMOD_USER_ID | SERVER_USER_ID)
+        {
+            return Ok(self.ly.http.for_puppet(puppet.lamprey_id)?);
+        }
+
+        // The owner may not have spoken on a bridged channel yet.
+        Ok(self.ly.http.clone())
+    }
+
     async fn handle_event(&self, envelope: &PortalEventEnvelope) -> Result<()> {
         let ly = &self.ly;
         let event = &envelope.event;
@@ -800,11 +819,10 @@ impl LampreyPortal {
                     }
                 };
 
+                let http = self.thread_client(discord_chan.owner_id).await?;
                 let channel = match source_message_id {
                     Some(message_id) => {
-                        let created = self
-                            .ly
-                            .http
+                        let created = http
                             .thread_create_from_message(self.channel_id, message_id, &create)
                             .await;
                         match created {
@@ -821,7 +839,7 @@ impl LampreyPortal {
                             },
                         }
                     }
-                    None => self.ly.http.thread_create(self.channel_id, &create).await?,
+                    None => http.thread_create(self.channel_id, &create).await?,
                 };
 
                 let portal_id = bridge::PortalId::new();
