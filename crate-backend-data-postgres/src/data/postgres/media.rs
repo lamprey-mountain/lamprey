@@ -288,14 +288,11 @@ impl DataMedia for Postgres {
 
         let mut role_map = HashMap::new();
         if !role_ids.is_empty() {
-            let rows = query_as::<_, (Uuid, Uuid)>(
-                "SELECT id, room_id FROM role WHERE id = ANY($1)",
-            )
-            .bind(&role_ids)
+            let rows = query!("SELECT id, room_id FROM role WHERE id = ANY($1)", &role_ids)
             .fetch_all(conn.ext())
             .await?;
-            for (role_id, room_id) in rows {
-                role_map.insert(role_id, room_id);
+            for row in rows {
+                role_map.insert(row.id, row.room_id);
             }
         }
 
