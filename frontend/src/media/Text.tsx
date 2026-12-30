@@ -201,7 +201,7 @@ export const TextView = (props: MediaProps) => {
 						<Show
 							when={renderMarkdown()}
 							fallback={
-								<pre classList={{ numbered: !isMarkdown() }} ref={highlightEl}>
+								<pre class="numbered" ref={highlightEl}>
 									<For each={text()?.split("\n")}>
 										{(l, i) => <code data-line-number={i() + 1}>{`${l}\n`}</code>}
 									</For>
