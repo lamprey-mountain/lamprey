@@ -62,11 +62,13 @@ export const ImageView = (props: ImageViewProps) => {
 	const animateGif = () => ctx.preferences().frontend.autoplay_gifs && !blurred2();
 	const showGifv = () =>
 		props.media.has_gifv && animateGif() && failedGifv() !== props.media.id;
+	// Use a fresh URL for JPEGs, bypassing immutable animated thumbnails.
+	const stillJpeg = () => /^image\/jpeg\s*(?:;|$)/i.test(props.media.content_type);
 	const thumbUrl = () =>
 		getThumbFromId(
 			props.media.id,
 			props.thumb_width ?? 320,
-			props.media.has_gifv && !animateGif() ? false : undefined,
+			stillJpeg() || (props.media.has_gifv && !animateGif()) ? false : undefined,
 		);
 
 	createEffect(

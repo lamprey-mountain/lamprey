@@ -43,13 +43,7 @@ async fn get(req: Req<routes::thumb_get::Endpoint>) -> Result<routes::thumb_get:
         media_item
             .generate_thumb(size, size, query.animate)
             .await
-            .cast_internal()?;
-
-        if query.animate {
-            (paths.thumb(media.id, size, "webp"), true)
-        } else {
-            (paths.thumb_static(media.id, size, "avif"), false)
-        }
+            .cast_internal()?
     } else {
         (paths.poster(media.id), false)
     };

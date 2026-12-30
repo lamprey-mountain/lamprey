@@ -234,8 +234,28 @@ impl MediaItem {
 
     /// makes sure a thumbnail is available for this piece of media, generating one if not
     // TODO: add error logging
-    pub async fn generate_thumb(&self, width: u32, height: u32, animate: bool) -> Result<()> {
+    /// Returns the blob path and whether to serve it as WebP.
+    pub async fn generate_thumb(
+        &self,
+        width: u32,
+        height: u32,
+        animate: bool,
+    ) -> Result<(String, bool)> {
         let media = self.media();
+        // FFmpeg can decode an Ultra HDR JPEG's gain map as a second frame.
+        // Never loop it, and skip any previously cached flashing WebP.
+        let jpeg = media.content_type.parse().is_ok_and(|mime| {
+            mime.essence().to_string().eq_ignore_ascii_case("image/jpeg")
+        });
+        let animate = animate && !jpeg;
+        let paths = MediaPaths::new("media/");
+        let thumb_path = if animate {
+            paths.thumb(media.id, width, "webp")
+        } else if jpeg {
+            paths.thumb_static(media.id, width, "webp")
+        } else {
+            paths.thumb_static(media.id, width, "avif")
+        };
         let key = ThumbnailKey {
             media_id: media.id,
             width,
@@ -249,15 +269,7 @@ impl MediaItem {
             .services()
             .media
             .pending_thumbnails
-            .try_get_with(key, async move {
-                let paths = MediaPaths::new("media/");
-                let ext = if animate { "webp" } else { "avif" };
-                let thumb_path = if animate {
-                    paths.thumb(media.id, width, ext)
-                } else {
-                    paths.thumb_static(media.id, width, ext)
-                };
-
+            .try_get_with(key, async {
                 if globals.blobs().exists(&thumb_path).await? {
                     return Result::Ok(());
                 }
@@ -289,7 +301,9 @@ impl MediaItem {
                 Result::Ok(())
             })
             .await
-            .map_err(|err| err.fake_clone())
+            .map_err(|err| err.fake_clone())?;
+
+        Ok((thumb_path, animate || jpeg))
     }
 
     /// makes sure a transcoded gifv is available for this piece of media, generating one if not
