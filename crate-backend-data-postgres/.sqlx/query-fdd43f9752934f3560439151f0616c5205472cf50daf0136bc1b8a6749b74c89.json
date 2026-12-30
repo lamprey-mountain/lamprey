@@ -23,7 +23,8 @@
                 "RoomBanner",
                 "Script",
                 "ScriptVersion",
-                "Repo"
+                "Repo",
+                "RoleIcon"
               ]
             }
           }

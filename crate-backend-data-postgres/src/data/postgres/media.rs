@@ -228,12 +228,14 @@ impl DataMedia for Postgres {
         let mut message_ids = Vec::new();
         let mut message_version_ids = Vec::new();
         let mut custom_emoji_ids = Vec::new();
+        let mut role_ids = Vec::new();
         for link in &links {
             use crate::types::MediaLinkType as DbMediaLinkType;
             match link.link_type {
                 DbMediaLinkType::Message => message_ids.push(link.target_id),
                 DbMediaLinkType::MessageVersion => message_version_ids.push(link.target_id),
                 DbMediaLinkType::CustomEmoji => custom_emoji_ids.push(link.target_id),
+                DbMediaLinkType::RoleIcon => role_ids.push(link.target_id),
                 _ => {}
             }
         }
@@ -281,6 +283,19 @@ impl DataMedia for Postgres {
                 if let Some(room_id) = row.room_id {
                     custom_emoji_map.insert(row.id, room_id);
                 }
+            }
+        }
+
+        let mut role_map = HashMap::new();
+        if !role_ids.is_empty() {
+            let rows = query_as::<_, (Uuid, Uuid)>(
+                "SELECT id, room_id FROM role WHERE id = ANY($1)",
+            )
+            .bind(&role_ids)
+            .fetch_all(conn.ext())
+            .await?;
+            for (role_id, room_id) in rows {
+                role_map.insert(role_id, room_id);
             }
         }
 
@@ -339,6 +354,16 @@ impl DataMedia for Postgres {
                             Some(MediaLinkTypeV2::CustomEmoji {
                                 room_id: (*room_id).into(),
                                 emoji_id: link.target_id.into(),
+                            })
+                        } else {
+                            None
+                        }
+                    }
+                    DbMediaLinkType::RoleIcon => {
+                        if let Some(room_id) = role_map.get(&link.target_id) {
+                            Some(MediaLinkTypeV2::RoleIcon {
+                                role_id: link.target_id.into(),
+                                room_id: (*room_id).into(),
                             })
                         } else {
                             None

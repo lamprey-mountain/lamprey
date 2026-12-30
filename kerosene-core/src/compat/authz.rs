@@ -370,6 +370,9 @@ impl AuthCheck {
                                 AuthCheck::Channel(*channel_id)
                             }
                             MediaLinkType::RoomIcon { room_id } => AuthCheck::Room(*room_id),
+                            MediaLinkType::RoleIcon { room_id, .. } => {
+                                AuthCheck::Room(*room_id)
+                            }
                             MediaLinkType::Embed { id: _ } => {
                                 // Embeds are linked to messages, check channel perms for embed message
                                 // For now, fall back to user who uploaded

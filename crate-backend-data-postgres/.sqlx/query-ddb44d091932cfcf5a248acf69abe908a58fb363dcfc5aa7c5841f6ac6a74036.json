@@ -1,193 +1,350 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            UPDATE role SET\n                version_id = $2,\n                name = $3,\n                description = $4,\n                allow = $5,\n                deny = $6,\n                is_mentionable = $7,\n                is_self_applicable = $8,\n                hoist = $9,\n                sticky = $10\n            WHERE id = $1\n        ",
+  "query": "\n            SELECT\n                id, version_id, room_id, name, description, icon, allow as \"allow: _\",\n                deny as \"deny: _\", is_mentionable, is_self_applicable, 0 as \"member_count!\", position, hoist, sticky\n            FROM role\n            WHERE room_id = $1 AND id = $2\n            FOR UPDATE\n        ",
   "describe": {
-    "columns": [],
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "version_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "room_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "room_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "description",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "description"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "icon",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "icon"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "allow: _",
+        "type_info": {
+          "Custom": {
+            "name": "permission[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "permission",
+                  "kind": {
+                    "Enum": [
+                      "Admin",
+                      "ApplicationCreate",
+                      "ApplicationManage",
+                      "IntegrationsManage",
+                      "IntegrationsBridge",
+                      "EmojiManage",
+                      "EmojiUseExternal",
+                      "InviteCreate",
+                      "InviteManage",
+                      "MemberBan",
+                      "MemberKick",
+                      "MemberNickname",
+                      "MemberNicknameManage",
+                      "MemberTimeout",
+                      "MessageAttachments",
+                      "MessageCreate",
+                      "MessageCreateThread",
+                      "MessageDelete",
+                      "MessageEmbeds",
+                      "MessageMassMention",
+                      "MessageMove",
+                      "MessagePin",
+                      "MessageRemove",
+                      "ReactionAdd",
+                      "ReactionManage",
+                      "RoleApply",
+                      "RoleManage",
+                      "RoomEdit",
+                      "RoomManage",
+                      "ServerMaintenance",
+                      "ServerMetrics",
+                      "ServerOversee",
+                      "ChannelSlowmodeBypass",
+                      "ChannelEdit",
+                      "ChannelManage",
+                      "ThreadCreatePrivate",
+                      "ThreadCreatePublic",
+                      "ThreadManage",
+                      "ThreadEdit",
+                      "ChannelView",
+                      "AuditLogView",
+                      "AnalyticsView",
+                      "VoiceDeafen",
+                      "VoiceMove",
+                      "VoiceMute",
+                      "VoicePriority",
+                      "VoiceSpeak",
+                      "VoiceVideo",
+                      "VoiceVad",
+                      "VoiceRequest",
+                      "VoiceBroadcast",
+                      "CalendarEventCreate",
+                      "CalendarEventRsvp",
+                      "CalendarEventManage",
+                      "DocumentCreate",
+                      "DocumentEdit",
+                      "DocumentComment",
+                      "RoomCreate",
+                      "UserManage",
+                      "UserManageSelf",
+                      "UserProfileSelf",
+                      "DmCreate",
+                      "FriendCreate",
+                      "RoomJoin",
+                      "CallUpdate",
+                      "RoomJoinForce",
+                      "RedexManage",
+                      "RedexInspect",
+                      "RedexEdit",
+                      "RedexDeploy"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "allow"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "deny: _",
+        "type_info": {
+          "Custom": {
+            "name": "permission[]",
+            "kind": {
+              "Array": {
+                "Custom": {
+                  "name": "permission",
+                  "kind": {
+                    "Enum": [
+                      "Admin",
+                      "ApplicationCreate",
+                      "ApplicationManage",
+                      "IntegrationsManage",
+                      "IntegrationsBridge",
+                      "EmojiManage",
+                      "EmojiUseExternal",
+                      "InviteCreate",
+                      "InviteManage",
+                      "MemberBan",
+                      "MemberKick",
+                      "MemberNickname",
+                      "MemberNicknameManage",
+                      "MemberTimeout",
+                      "MessageAttachments",
+                      "MessageCreate",
+                      "MessageCreateThread",
+                      "MessageDelete",
+                      "MessageEmbeds",
+                      "MessageMassMention",
+                      "MessageMove",
+                      "MessagePin",
+                      "MessageRemove",
+                      "ReactionAdd",
+                      "ReactionManage",
+                      "RoleApply",
+                      "RoleManage",
+                      "RoomEdit",
+                      "RoomManage",
+                      "ServerMaintenance",
+                      "ServerMetrics",
+                      "ServerOversee",
+                      "ChannelSlowmodeBypass",
+                      "ChannelEdit",
+                      "ChannelManage",
+                      "ThreadCreatePrivate",
+                      "ThreadCreatePublic",
+                      "ThreadManage",
+                      "ThreadEdit",
+                      "ChannelView",
+                      "AuditLogView",
+                      "AnalyticsView",
+                      "VoiceDeafen",
+                      "VoiceMove",
+                      "VoiceMute",
+                      "VoicePriority",
+                      "VoiceSpeak",
+                      "VoiceVideo",
+                      "VoiceVad",
+                      "VoiceRequest",
+                      "VoiceBroadcast",
+                      "CalendarEventCreate",
+                      "CalendarEventRsvp",
+                      "CalendarEventManage",
+                      "DocumentCreate",
+                      "DocumentEdit",
+                      "DocumentComment",
+                      "RoomCreate",
+                      "UserManage",
+                      "UserManageSelf",
+                      "UserProfileSelf",
+                      "DmCreate",
+                      "FriendCreate",
+                      "RoomJoin",
+                      "CallUpdate",
+                      "RoomJoinForce",
+                      "RedexManage",
+                      "RedexInspect",
+                      "RedexEdit",
+                      "RedexDeploy"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "deny"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "is_mentionable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "is_mentionable"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "is_self_applicable",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "is_self_applicable"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "member_count!",
+        "type_info": "Int4",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
+        "name": "position",
+        "type_info": "Int4",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "position"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "hoist",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "hoist"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "sticky",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "sticky"
+          }
+        }
+      }
+    ],
     "parameters": {
       "Left": [
         "Uuid",
-        "Uuid",
-        "Text",
-        "Text",
-        {
-          "Custom": {
-            "name": "permission[]",
-            "kind": {
-              "Array": {
-                "Custom": {
-                  "name": "permission",
-                  "kind": {
-                    "Enum": [
-                      "Admin",
-                      "ApplicationCreate",
-                      "ApplicationManage",
-                      "IntegrationsManage",
-                      "IntegrationsBridge",
-                      "EmojiManage",
-                      "EmojiUseExternal",
-                      "InviteCreate",
-                      "InviteManage",
-                      "MemberBan",
-                      "MemberKick",
-                      "MemberNickname",
-                      "MemberNicknameManage",
-                      "MemberTimeout",
-                      "MessageAttachments",
-                      "MessageCreate",
-                      "MessageCreateThread",
-                      "MessageDelete",
-                      "MessageEmbeds",
-                      "MessageMassMention",
-                      "MessageMove",
-                      "MessagePin",
-                      "MessageRemove",
-                      "ReactionAdd",
-                      "ReactionManage",
-                      "RoleApply",
-                      "RoleManage",
-                      "RoomEdit",
-                      "RoomManage",
-                      "ServerMaintenance",
-                      "ServerMetrics",
-                      "ServerOversee",
-                      "ChannelSlowmodeBypass",
-                      "ChannelEdit",
-                      "ChannelManage",
-                      "ThreadCreatePrivate",
-                      "ThreadCreatePublic",
-                      "ThreadManage",
-                      "ThreadEdit",
-                      "ChannelView",
-                      "AuditLogView",
-                      "AnalyticsView",
-                      "VoiceDeafen",
-                      "VoiceMove",
-                      "VoiceMute",
-                      "VoicePriority",
-                      "VoiceSpeak",
-                      "VoiceVideo",
-                      "VoiceVad",
-                      "VoiceRequest",
-                      "VoiceBroadcast",
-                      "CalendarEventCreate",
-                      "CalendarEventRsvp",
-                      "CalendarEventManage",
-                      "DocumentCreate",
-                      "DocumentEdit",
-                      "DocumentComment",
-                      "RoomCreate",
-                      "UserManage",
-                      "UserManageSelf",
-                      "UserProfileSelf",
-                      "DmCreate",
-                      "FriendCreate",
-                      "RoomJoin",
-                      "CallUpdate",
-                      "RoomJoinForce",
-                      "RedexManage",
-                      "RedexInspect",
-                      "RedexEdit",
-                      "RedexDeploy"
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        },
-        {
-          "Custom": {
-            "name": "permission[]",
-            "kind": {
-              "Array": {
-                "Custom": {
-                  "name": "permission",
-                  "kind": {
-                    "Enum": [
-                      "Admin",
-                      "ApplicationCreate",
-                      "ApplicationManage",
-                      "IntegrationsManage",
-                      "IntegrationsBridge",
-                      "EmojiManage",
-                      "EmojiUseExternal",
-                      "InviteCreate",
-                      "InviteManage",
-                      "MemberBan",
-                      "MemberKick",
-                      "MemberNickname",
-                      "MemberNicknameManage",
-                      "MemberTimeout",
-                      "MessageAttachments",
-                      "MessageCreate",
-                      "MessageCreateThread",
-                      "MessageDelete",
-                      "MessageEmbeds",
-                      "MessageMassMention",
-                      "MessageMove",
-                      "MessagePin",
-                      "MessageRemove",
-                      "ReactionAdd",
-                      "ReactionManage",
-                      "RoleApply",
-                      "RoleManage",
-                      "RoomEdit",
-                      "RoomManage",
-                      "ServerMaintenance",
-                      "ServerMetrics",
-                      "ServerOversee",
-                      "ChannelSlowmodeBypass",
-                      "ChannelEdit",
-                      "ChannelManage",
-                      "ThreadCreatePrivate",
-                      "ThreadCreatePublic",
-                      "ThreadManage",
-                      "ThreadEdit",
-                      "ChannelView",
-                      "AuditLogView",
-                      "AnalyticsView",
-                      "VoiceDeafen",
-                      "VoiceMove",
-                      "VoiceMute",
-                      "VoicePriority",
-                      "VoiceSpeak",
-                      "VoiceVideo",
-                      "VoiceVad",
-                      "VoiceRequest",
-                      "VoiceBroadcast",
-                      "CalendarEventCreate",
-                      "CalendarEventRsvp",
-                      "CalendarEventManage",
-                      "DocumentCreate",
-                      "DocumentEdit",
-                      "DocumentComment",
-                      "RoomCreate",
-                      "UserManage",
-                      "UserManageSelf",
-                      "UserProfileSelf",
-                      "DmCreate",
-                      "FriendCreate",
-                      "RoomJoin",
-                      "CallUpdate",
-                      "RoomJoinForce",
-                      "RedexManage",
-                      "RedexInspect",
-                      "RedexEdit",
-                      "RedexDeploy"
-                    ]
-                  }
-                }
-              }
-            }
-          }
-        },
-        "Bool",
-        "Bool",
-        "Bool",
-        "Bool"
+        "Uuid"
       ]
     },
-    "nullable": []
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      null,
+      false,
+      false,
+      false
+    ]
   },
-  "hash": "93a146a645e2c6714c6def331f9bb59a86d71a932c8ff7e5858a54b3034cd4f8"
+  "hash": "ddb44d091932cfcf5a248acf69abe908a58fb363dcfc5aa7c5841f6ac6a74036"
 }

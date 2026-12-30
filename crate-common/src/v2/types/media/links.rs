@@ -1,6 +1,6 @@
 use crate::{
     util::registry::export_models,
-    v1::types::{ChannelId, EmbedId, MessageId, MessageVerId, RepoId, RoomId, UserId},
+    v1::types::{ChannelId, EmbedId, MessageId, MessageVerId, RepoId, RoleId, RoomId, UserId},
     v2::types::EmojiId,
 };
 use lamprey_macros::record;
@@ -46,6 +46,9 @@ pub enum MediaLinkType {
 
     /// this piece of media is used as a room icon
     RoomIcon { room_id: RoomId },
+
+    /// this piece of media is used as a role icon
+    RoleIcon { role_id: RoleId, room_id: RoomId },
 
     /// this piece of media is used as a room banner
     RoomBanner { room_id: RoomId },

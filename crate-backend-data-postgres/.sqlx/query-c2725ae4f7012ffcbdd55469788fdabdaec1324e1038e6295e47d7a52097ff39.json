@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        \tSELECT\n            \tr.id,\n            \tr.description,\n            \tr.is_mentionable,\n            \tr.allow as \"allow: _\",\n            \tr.deny as \"deny: _\",\n            \tr.version_id,\n            \tr.room_id,\n            \tr.is_self_applicable,\n            \tr.name,\n                coalesce(rm.count, 0) as \"member_count!\",\n                r.position,\n                r.hoist,\n                r.sticky\n            FROM role r\n            LEFT JOIN (\n                SELECT role_id, count(*) as count\n                FROM role_member\n                GROUP BY role_id\n            ) rm ON rm.role_id = r.id\n        \tWHERE r.room_id = $1\n        \tORDER BY r.id DESC\n            ",
+  "query": "\n            SELECT\n                r.id, r.version_id, r.room_id, r.name, r.description, r.icon, r.allow as \"allow: _\",\n                r.deny as \"deny: _\", r.is_mentionable, r.is_self_applicable,\n                coalesce(rm.count, 0) as \"member_count!\",\n                r.position,\n                r.hoist,\n                r.sticky\n            FROM role r\n            LEFT JOIN (\n                SELECT role_id, count(*) as count\n                FROM role_member\n                GROUP BY role_id\n            ) rm ON rm.role_id = r.id\n            WHERE r.room_id = $1 AND r.id = $2\n        ",
   "describe": {
     "columns": [
       {
@@ -16,6 +16,39 @@
       },
       {
         "ordinal": 1,
+        "name": "version_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "version_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "room_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "room_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "role",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
         "name": "description",
         "type_info": "Text",
         "origin": {
@@ -26,18 +59,18 @@
         }
       },
       {
-        "ordinal": 2,
-        "name": "is_mentionable",
-        "type_info": "Bool",
+        "ordinal": 5,
+        "name": "icon",
+        "type_info": "Uuid",
         "origin": {
           "Table": {
             "table": "role",
-            "name": "is_mentionable"
+            "name": "icon"
           }
         }
       },
       {
-        "ordinal": 3,
+        "ordinal": 6,
         "name": "allow: _",
         "type_info": {
           "Custom": {
@@ -133,7 +166,7 @@
         }
       },
       {
-        "ordinal": 4,
+        "ordinal": 7,
         "name": "deny: _",
         "type_info": {
           "Custom": {
@@ -229,29 +262,18 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "version_id",
-        "type_info": "Uuid",
+        "ordinal": 8,
+        "name": "is_mentionable",
+        "type_info": "Bool",
         "origin": {
           "Table": {
             "table": "role",
-            "name": "version_id"
+            "name": "is_mentionable"
           }
         }
       },
       {
-        "ordinal": 6,
-        "name": "room_id",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "role",
-            "name": "room_id"
-          }
-        }
-      },
-      {
-        "ordinal": 7,
+        "ordinal": 9,
         "name": "is_self_applicable",
         "type_info": "Bool",
         "origin": {
@@ -262,24 +284,13 @@
         }
       },
       {
-        "ordinal": 8,
-        "name": "name",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "role",
-            "name": "name"
-          }
-        }
-      },
-      {
-        "ordinal": 9,
+        "ordinal": 10,
         "name": "member_count!",
         "type_info": "Int8",
         "origin": "Expression"
       },
       {
-        "ordinal": 10,
+        "ordinal": 11,
         "name": "position",
         "type_info": "Int4",
         "origin": {
@@ -290,7 +301,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 12,
         "name": "hoist",
         "type_info": "Bool",
         "origin": {
@@ -301,7 +312,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 13,
         "name": "sticky",
         "type_info": "Bool",
         "origin": {
@@ -314,15 +325,17 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
     "nullable": [
       false,
+      false,
+      false,
+      false,
       true,
-      false,
-      false,
-      false,
+      true,
       false,
       false,
       false,
@@ -333,5 +346,5 @@
       false
     ]
   },
-  "hash": "9e7295682a76dd8f13217e8089ab8182de41fd39677d3164b94ea379a475731d"
+  "hash": "c2725ae4f7012ffcbdd55469788fdabdaec1324e1038e6295e47d7a52097ff39"
 }

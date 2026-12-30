@@ -54,6 +54,9 @@ impl From<&MediaLinkType> for MediaCompatible {
                 (DbMediaLinkType::ChannelIcon, **channel_id)
             }
             MediaLinkType::RoomIcon { room_id } => (DbMediaLinkType::RoomIcon, **room_id),
+            MediaLinkType::RoleIcon { role_id, .. } => {
+                (DbMediaLinkType::RoleIcon, **role_id)
+            }
             MediaLinkType::RoomBanner { room_id } => (DbMediaLinkType::RoomBanner, **room_id),
             MediaLinkType::Embed { id } => (DbMediaLinkType::Embed, **id),
             MediaLinkType::CustomEmoji { emoji_id, .. } => {
@@ -301,6 +304,7 @@ fn link_room_id(link: &MediaLinkType) -> Option<RoomId> {
         MediaLinkType::RoomIcon { room_id }
         | MediaLinkType::RoomBanner { room_id }
         | MediaLinkType::CustomEmoji { room_id, .. } => Some(*room_id),
+        MediaLinkType::RoleIcon { room_id, .. } => Some(*room_id),
         _ => None,
     }
 }

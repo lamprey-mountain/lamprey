@@ -170,6 +170,7 @@ impl ServiceRoomTemplates {
                         room_id,
                         name: template_role.inner.name.clone(),
                         description: template_role.inner.description.clone(),
+                        icon: None,
                         allow: template_role.inner.allow.clone(),
                         deny: template_role.inner.deny.clone(),
                         is_self_applicable: template_role.inner.is_self_applicable,
@@ -332,6 +333,7 @@ impl ServiceRoomTemplates {
             let create = RoleCreate {
                 name: cr.name.to_string(),
                 description: cr.description.as_ref().map(|s| s.to_string()),
+                icon: None,
                 allow: cr.allow.to_vec(),
                 deny: cr.deny.to_vec(),
                 is_self_applicable: cr.is_self_applicable(),

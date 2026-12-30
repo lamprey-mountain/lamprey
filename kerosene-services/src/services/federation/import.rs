@@ -628,6 +628,7 @@ impl ServiceFederation {
                 let patch = RolePatch {
                     name: Some(role.name),
                     description: Some(Some(role.description.unwrap_or_default())),
+                    icon: None,
                     allow: Some(role.allow),
                     deny: Some(role.deny),
                     is_self_applicable: Some(role.is_self_applicable),
@@ -642,6 +643,7 @@ impl ServiceFederation {
                     room_id: local_room_id,
                     name: role.name,
                     description: role.description,
+                    icon: None,
                     allow: role.allow,
                     deny: role.deny,
                     is_self_applicable: role.is_self_applicable,

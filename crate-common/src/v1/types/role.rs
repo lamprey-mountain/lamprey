@@ -8,7 +8,7 @@ use crate::{
 #[cfg(feature = "serde")]
 use crate::v1::types::util::{deserialize_sorted, deserialize_sorted_option, some_option};
 
-use super::{Permission, RoleId, RoleVerId, RoomId};
+use super::{MediaId, Permission, RoleId, RoleVerId, RoomId};
 
 #[record]
 pub struct Role {
@@ -23,6 +23,8 @@ pub struct Role {
     #[schema(min_length = 1, max_length = 8192)]
     #[validate(length(min = 1, max = 8192))]
     pub description: Option<String>,
+
+    pub icon: Option<MediaId>,
 
     /// the permissions to grant for this role
     #[serde(deserialize_with = "deserialize_sorted", alias = "permissions")]
@@ -113,6 +115,9 @@ pub struct RoleCreate {
     #[serde(default)]
     pub description: Option<String>,
 
+    #[serde(default)]
+    pub icon: Option<MediaId>,
+
     #[serde(default, deserialize_with = "deserialize_sorted")]
     pub allow: Vec<Permission>,
 
@@ -157,6 +162,10 @@ pub struct RolePatch {
     #[validate(length(min = 1, max = 8192))]
     #[serde(default, deserialize_with = "some_option")]
     pub description: Option<Option<String>>,
+
+    /// Omit to keep the current icon, or send null to clear it.
+    #[serde(default, deserialize_with = "some_option", skip_serializing_if = "Option::is_none")]
+    pub icon: Option<Option<MediaId>>,
 
     #[serde(default, deserialize_with = "deserialize_sorted_option")]
     pub allow: Option<Vec<Permission>>,
@@ -215,6 +224,7 @@ impl RoleCreate {
         Self {
             name: name.into(),
             description: None,
+            icon: None,
             allow: vec![],
             deny: vec![],
             is_self_applicable: false,
@@ -227,6 +237,12 @@ impl RoleCreate {
     /// set the description for this role
     pub fn description(mut self, description: impl Into<String>) -> Self {
         self.description = Some(description.into());
+        self
+    }
+
+    /// set the icon for this role
+    pub fn icon(mut self, icon: impl Into<MediaId>) -> Self {
+        self.icon = Some(icon.into());
         self
     }
 

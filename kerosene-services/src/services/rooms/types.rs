@@ -9,8 +9,8 @@ use std::sync::Arc;
 use tracing::warn;
 
 use common::v1::types::{
-    Channel, ChannelId, MessageSync, Permission, PermissionOverwriteType, Role, RoleId, Room,
-    RoomFeature, RoomMember, ThreadMember, User, UserId,
+    Channel, ChannelId, MediaId, MessageSync, Permission, PermissionOverwriteType, Role, RoleId,
+    Room, RoomFeature, RoomMember, ThreadMember, User, UserId,
 };
 
 use crate::compat::routes::util::auth::Auth4 as Auth;
@@ -200,6 +200,7 @@ pub struct CachedRole {
     pub version_id: RoleVerId,
     pub name: EcoString,
     pub description: Option<EcoString>,
+    pub icon: Option<MediaId>,
     pub position: u16,
     pub flags: RoleFlags,
 
@@ -229,6 +230,7 @@ impl CachedRole {
             room_id,
             name: self.name.to_string(),
             description: self.description.map(|s| s.to_string()),
+            icon: self.icon,
             allow: self.allow.to_vec(),
             deny: self.deny.to_vec(),
             is_self_applicable: self.flags.contains(RoleFlags::SelfApplicable),
@@ -283,6 +285,7 @@ impl From<Role> for CachedRole {
             version_id: role.version_id,
             name: EcoString::from(role.name),
             description: role.description.map(EcoString::from),
+            icon: role.icon,
             position: role.position,
             flags,
             allow: PermissionBits::from(role.allow.as_slice()),

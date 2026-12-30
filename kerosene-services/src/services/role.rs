@@ -9,12 +9,14 @@ use common::v1::types::{
     PaginationQuery, PaginationResponse, Permission, Role, RoleCreate, RoleId, RolePatch,
     RoleReorder, RoomId, RoomMember, UserId,
 };
+use common::v2::types::media::MediaLinkType;
 use kerosene_core::types::auth::{Auth5, Auth5Ext};
 use moka::future::Cache;
 use validator::Validate;
 
 use crate::compat::routes::util::auth::Auth4 as Auth;
 use crate::prelude::*;
+use crate::services::media::MediaLinker;
 use crate::types::DbRoleCreate;
 
 pub struct ServiceRoles {
@@ -98,6 +100,17 @@ impl ServiceRoles {
             return Err(ApiError::from_code(ErrorCode::InsufficientRank).into());
         }
 
+        let icon_media = match json.icon {
+            Some(media_id) => {
+                let media = data.media_select(media_id).await?;
+                if !media.metadata.is_image() {
+                    return Err(ApiError::from_code(ErrorCode::MediaNotAnImage).into());
+                }
+                Some(media)
+            }
+            None => None,
+        };
+
         let role = data
             .role_create(
                 DbRoleCreate {
@@ -105,6 +118,7 @@ impl ServiceRoles {
                     room_id,
                     name: json.name,
                     description: json.description,
+                    icon: json.icon,
                     allow: json.allow,
                     deny: json.deny,
                     is_self_applicable: json.is_self_applicable,
@@ -116,12 +130,24 @@ impl ServiceRoles {
             )
             .await?;
 
+        if let Some(media) = &icon_media {
+            MediaLinker::new(user_id)
+                .create(MediaLinkType::RoleIcon {
+                    role_id: role.id,
+                    room_id,
+                })
+                .media(media)
+                .write(&mut *data)
+                .await?;
+        }
+
         data.room_template_mark_dirty(room_id).await?;
         data.commit().await?;
 
         let changes = Changes::new()
             .add("name", &role.name)
             .add("description", &role.description)
+            .add("icon", &role.icon)
             .add("allow", &role.allow)
             .add("deny", &role.deny)
             .add("is_self_applicable", &role.is_self_applicable)
@@ -190,7 +216,32 @@ impl ServiceRoles {
             .into_iter()
             .next()
             .ok_or(Error::ApiError(ApiError::from_code(ErrorCode::UnknownRole)))?;
+
+        let update_icon = json.icon.is_some();
+        let icon_media = match json.icon.flatten() {
+            Some(media_id) => {
+                let media = data.media_select(media_id).await?;
+                if !media.metadata.is_image() {
+                    return Err(ApiError::from_code(ErrorCode::MediaNotAnImage).into());
+                }
+                Some(media)
+            }
+            None => None,
+        };
+
+        // Serialize link replacements under the row lock taken by role_update.
         data.role_update(room_id, role_id, json).await?;
+        if update_icon {
+            let mut media_linker = MediaLinker::new(user_id);
+            media_linker.delete(MediaLinkType::RoleIcon { role_id, room_id });
+            if let Some(media) = &icon_media {
+                media_linker
+                    .create(MediaLinkType::RoleIcon { role_id, room_id })
+                    .media(media);
+            }
+            media_linker.write(&mut *data).await?;
+        }
+
         data.room_template_mark_dirty(room_id).await?;
         let role = data.role_get_many(room_id, &[role_id]).await?;
         let role = role
@@ -202,6 +253,7 @@ impl ServiceRoles {
         let changes = Changes::new()
             .change("name", &role_before.name, &role.name)
             .change("description", &role_before.description, &role.description)
+            .change("icon", &role_before.icon, &role.icon)
             .change("allow", &role_before.allow, &role.allow)
             .change("deny", &role_before.deny, &role.deny)
             .change(
@@ -266,12 +318,18 @@ impl ServiceRoles {
             .ok_or(Error::ApiError(ApiError::from_code(ErrorCode::UnknownRole)))?;
 
         data.role_delete(room_id, role_id).await?;
+        MediaLinker::new(user_id)
+            .delete(MediaLinkType::RoleIcon { role_id, room_id })
+            .write(&mut *data)
+            .await?;
+
         data.room_template_mark_dirty(room_id).await?;
         data.commit().await?;
 
         let changes = Changes::new()
             .remove("name", &role.name)
             .remove("description", &role.description)
+            .remove("icon", &role.icon)
             .remove("allow", &role.allow)
             .remove("deny", &role.deny)
             .build();
