@@ -1,11 +1,11 @@
 import { Show } from "solid-js";
-import { useApi } from "@/api";
 import { useCurrentUser } from "@/contexts/currentUser";
+import { useModals } from "@/contexts/modal";
 import { useNavigate } from "@/contexts/router";
 import { Item, Menu } from "./Parts";
 
 export const SettingsMenu = () => {
-	const api = useApi();
+	const [, modalCtl] = useModals();
 	const nav = useNavigate();
 	const user = useCurrentUser();
 
@@ -22,7 +22,10 @@ export const SettingsMenu = () => {
 				Server
 			</Item>
 			<Show when={user()}>
-				<Item onClick={() => api.logout()} color="danger">
+				<Item
+					onClick={() => modalCtl.open({ type: "logout" })}
+					color="danger"
+				>
 					Log out
 				</Item>
 			</Show>
