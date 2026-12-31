@@ -87,21 +87,17 @@ impl ServiceAuth {
         }
     }
 
-    /// hash a password with a fresh random salt, returning `(hash, salt)`
-    pub fn hash_password(&self, password: &str) -> Result<(Vec<u8>, Vec<u8>)> {
+    /// Store the parameters and fresh salt alongside the digest in one PHC string.
+    fn hash_password(password: &str) -> Result<String> {
         let salt: [u8; 32] = rand::random();
-        let config = argon2::Config::default();
-        let hash = argon2::hash_raw(password.as_bytes(), &salt, &config).map_err(|e| {
+        argon2::hash_encoded(password.as_bytes(), &salt, &argon2::Config::default()).map_err(|e| {
             tracing::error!("failed to hash password: {e}");
             Error::Internal("failed to hash password".to_owned())
-        })?;
-        Ok((hash, salt.to_vec()))
+        })
     }
 
-    /// verify a password against a stored hash and salt
-    pub fn verify_password(&self, password: &str, hash: &[u8], salt: &[u8]) -> bool {
-        let config = argon2::Config::default();
-        argon2::verify_raw(hash, salt, password.as_bytes(), &config).unwrap_or(false)
+    fn verify_password(password: &str, hash: &str) -> bool {
+        argon2::verify_encoded(hash, password.as_bytes()).unwrap_or(false)
     }
 
     /// collect the authentication state for a user
@@ -208,11 +204,11 @@ impl ServiceAuth {
         user_id: UserId,
         password: &str,
     ) -> Result<Vec<AuditLogChange>> {
-        let (hash, salt) = self.hash_password(password)?;
+        let hash = Self::hash_password(password)?;
 
         let mut txn = self.state.begin().await?;
         let had_password = txn.auth_password_get(user_id).await?.is_some();
-        txn.auth_password_set(user_id, &hash, &salt).await?;
+        txn.auth_password_set(user_id, &hash).await?;
         txn.commit().await?;
 
         Ok(Changes::new()
@@ -270,11 +266,11 @@ impl ServiceAuth {
             txn.auth_password_get(user_id).await?
         };
 
-        let Some((stored_hash, stored_salt)) = password_hash else {
+        let Some(stored_hash) = password_hash else {
             return Err(ApiError::from_code(ErrorCode::InvalidPassword).into());
         };
 
-        if !self.verify_password(password, &stored_hash, &stored_salt) {
+        if !Self::verify_password(password, &stored_hash) {
             return Err(ApiError::from_code(ErrorCode::InvalidPassword).into());
         }
 
@@ -464,5 +460,25 @@ impl ServiceAuth {
             .await?;
 
         Ok((user_id, purpose, mfa_pending))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::ServiceAuth;
+
+    #[test]
+    fn password_round_trip() {
+        let hash = ServiceAuth::hash_password("test password").unwrap();
+        assert!(ServiceAuth::verify_password("test password", &hash));
+        assert!(!ServiceAuth::verify_password("wrong password", &hash));
+        assert!(!ServiceAuth::verify_password("test password", "malformed"));
+    }
+
+    #[test]
+    fn verifies_stored_parameters_instead_of_current_defaults() {
+        let hash =
+            argon2::hash_encoded(b"example", b"example salt", &argon2::Config::owasp3()).unwrap();
+        assert!(ServiceAuth::verify_password("example", &hash));
     }
 }

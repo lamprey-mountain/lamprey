@@ -649,8 +649,8 @@ pub trait DataAuth {
         remote_id: String,
     ) -> Result<Option<UserId>>;
     async fn auth_oauth_delete(&mut self, provider: String, user_id: UserId) -> Result<()>;
-    async fn auth_password_set(&mut self, user_id: UserId, hash: &[u8], salt: &[u8]) -> Result<()>;
-    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<(Vec<u8>, Vec<u8>)>>;
+    async fn auth_password_set(&mut self, user_id: UserId, hash: &str) -> Result<()>;
+    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<String>>;
     async fn auth_password_delete(&mut self, user_id: UserId) -> Result<()>;
     async fn auth_email_create(
         &mut self,
