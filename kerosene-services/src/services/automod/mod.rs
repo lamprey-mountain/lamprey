@@ -41,10 +41,12 @@ pub struct AutomodCalculator {
 }
 
 impl AutomodCalculator {
-    // NOTE: should i make this return Result or should it always succeed?
-    // TODO: make sure to call srv.automod.enforce() after calc.scan(), check all call sites
-    pub async fn scan<S: ScannableTarget>(&self, item: &S, ctx: &AutomodContext) -> AutomodScan {
-        let relevant = self.relevant_rules(ctx).await;
+    pub async fn scan<S: ScannableTarget>(
+        &self,
+        item: &S,
+        ctx: &AutomodContext,
+    ) -> Result<AutomodScan> {
+        let relevant = self.relevant_rules(ctx).await?;
 
         let mut set = ScannableSet::new(item.target());
         item.scan(&mut set);
@@ -67,36 +69,28 @@ impl AutomodCalculator {
             }
         }
 
-        scan
+        Ok(scan)
     }
 
-    /// get which rules affect this user
-    async fn relevant_rules(&self, ctx: &AutomodContext) -> Vec<AutomodRuleId> {
+    /// Get which rules affect this author. A webhook has no member exemptions,
+    /// but is still subject to the same content rules and channel exclusions.
+    async fn relevant_rules(&self, ctx: &AutomodContext) -> Result<Vec<AutomodRuleId>> {
         let srv = self.globals.services();
-        let mut data = self
-            .globals
-            .begin_read()
-            .await
-            .expect("TODO: better error handling");
-
-        let perms = srv
-            .perms
-            .for_room(ctx.user_id, ctx.room_id)
-            .await
-            .expect("TODO: better error handling");
-
-        let member = data
-            .room_member_get(ctx.room_id, ctx.user_id)
-            .await
-            .expect("TODO: better error handling");
+        let (can_edit_room, roles) = if let Some(user_id) = ctx.member_id() {
+            let perms = srv.perms.for_room(user_id, ctx.room_id).await?;
+            let member = self
+                .globals
+                .begin_read()
+                .await?
+                .room_member_get(ctx.room_id, user_id)
+                .await?;
+            (perms.has(Permission::RoomEdit), member.roles)
+        } else {
+            (false, Vec::new())
+        };
 
         let channel = if let Some(channel_id) = ctx.channel_id {
-            let chan = srv
-                .channels
-                .get(channel_id, None)
-                .await
-                .expect("TODO: better error handling");
-            Some(chan)
+            Some(srv.channels.get(channel_id, None).await?)
         } else {
             None
         };
@@ -110,16 +104,12 @@ impl AutomodCalculator {
             }
 
             // 2. check RoomManage exemption
-            if perms.has(Permission::RoomEdit) && !rule.include_everyone {
+            if can_edit_room && !rule.include_everyone {
                 continue;
             }
 
             // 3. check role exemptions
-            if rule
-                .except_roles
-                .iter()
-                .any(|role_id| member.roles.contains(role_id))
-            {
+            if rule.except_roles.iter().any(|id| roles.contains(id)) {
                 continue;
             }
 
@@ -142,7 +132,7 @@ impl AutomodCalculator {
             rule_ids.push(rule.id);
         }
 
-        rule_ids
+        Ok(rule_ids)
     }
 
     pub fn test(&self, query: &AutomodRuleTestRequest) -> AutomodRuleTest {
@@ -256,9 +246,13 @@ impl ServiceAutomod {
         for action in &scan.actions.inner {
             match action {
                 AutomodAction::Timeout { duration } => {
+                    let Some(user_id) = ctx.member_id() else {
+                        // Only the timeout needs a member. Still run any other actions.
+                        continue;
+                    };
                     let room = srv.rooms.get(ctx.room_id, None).await?;
-                    let perms = srv.perms.for_room(ctx.user_id, ctx.room_id).await?;
-                    if room.owner_id == Some(ctx.user_id)
+                    let perms = srv.perms.for_room(user_id, ctx.room_id).await?;
+                    if room.owner_id == Some(user_id)
                         || perms.has(Permission::Admin)
                         || perms.has(Permission::RoomEdit)
                     {
@@ -270,7 +264,7 @@ impl ServiceAutomod {
                     let mut txn = self.globals.begin().await?;
                     txn.room_member_patch(
                         ctx.room_id,
-                        ctx.user_id,
+                        user_id,
                         RoomMemberUpdate {
                             timeout_until: Some(Some(timeout_until)),
                             ..Default::default()
@@ -278,18 +272,18 @@ impl ServiceAutomod {
                     )
                     .await?;
                     txn.commit().await?;
-                    srv.perms.invalidate_room(ctx.user_id, ctx.room_id).await;
+                    srv.perms.invalidate_room(user_id, ctx.room_id).await;
                     srv.perms
-                        .update_timeout_task(ctx.user_id, ctx.room_id, Some(timeout_until))
+                        .update_timeout_task(user_id, ctx.room_id, Some(timeout_until))
                         .await;
 
                     let member = self
                         .globals
                         .begin_read()
                         .await?
-                        .room_member_get(ctx.room_id, ctx.user_id)
+                        .room_member_get(ctx.room_id, user_id)
                         .await?;
-                    let user = srv.users.get(ctx.user_id, None).await?;
+                    let user = srv.users.get(user_id, None).await?;
                     self.globals
                         .messaging()
                         .broadcast_room(ctx.room_id, MessageSync::RoomMemberUpdate { member, user })

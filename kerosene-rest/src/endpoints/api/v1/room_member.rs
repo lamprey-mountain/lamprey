@@ -328,7 +328,10 @@ pub async fn add(
 
     let automod = srv.automod.load(body.room_id).await.cast_internal()?;
     let automod_ctx = AutomodContext::new(body.room_id, target_user_id);
-    let scan = automod.scan(&(&res, &target_user), &automod_ctx).await;
+    let scan = automod
+        .scan(&(&res, &target_user), &automod_ctx)
+        .await
+        .cast_internal()?;
     let has_block_action = scan.should_block();
 
     if has_block_action || res.quarantined {
@@ -546,7 +549,10 @@ pub async fn update(
 
     let automod = srv.automod.load(body.room_id).await.cast_internal()?;
     let automod_ctx = AutomodContext::new(room.id, auth_user.id);
-    let scan = automod.scan(&(&res, auth_user), &automod_ctx).await;
+    let scan = automod
+        .scan(&(&res, auth_user), &automod_ctx)
+        .await
+        .cast_internal()?;
     let has_block_action = scan.should_block();
 
     if has_block_action || res.quarantined {
