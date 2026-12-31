@@ -407,6 +407,10 @@
 			"name": "Edit profile",
 			"description": "Can edit their own profile"
 		},
+		"RoomJoinPublic": {
+			"name": "Join public rooms",
+			"description": "Can join public rooms without an invite"
+		},
 		"RoomJoinForce": {
 			"name": "Force join rooms",
 			"description": "Can forcibly make other users join and leave rooms and gdms. Can join any room and gdm."

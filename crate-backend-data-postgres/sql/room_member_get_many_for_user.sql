@@ -1,7 +1,7 @@
 with r as (
-    select user_id, role.room_id, array_agg(role_id) as roles from role_member
-    join role on role_member.role_id = role.id
-    where user_id = $1 AND role.room_id = ANY($2::uuid[])
+    select user_id, role.room_id, array_agg(role_id) as roles from effective_role_member role_member
+    join role on role_member.role_id = role.id and role_member.room_id = role.room_id
+    where user_id = $1 AND role_member.room_id = ANY($2::uuid[])
     group by user_id, role.room_id
 )
 SELECT

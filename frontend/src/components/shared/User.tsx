@@ -4,12 +4,13 @@ import {
 	type ReferenceElement,
 	shift,
 } from "@floating-ui/dom";
-import type {
-	Role,
-	RoomMember,
-	ThreadMember,
-	User,
-	UserWithRelationship,
+import {
+	type Role,
+	type RoomMember,
+	SERVER_REGISTERED_ROLE_ID,
+	type ThreadMember,
+	type User,
+	type UserWithRelationship,
 } from "sdk";
 import {
 	createEffect,
@@ -177,7 +178,10 @@ export const EditRoles = (props: {
 
 	const getRoles = () =>
 		[...api.roles.cache.values()].filter(
-			(r) => r.room_id === props.room_id && r.id !== props.room_id,
+			(r) =>
+				r.room_id === props.room_id &&
+				r.id !== props.room_id &&
+				r.id !== SERVER_REGISTERED_ROLE_ID,
 		);
 
 	const currentUser = useCurrentUser();

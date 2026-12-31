@@ -19,6 +19,7 @@ export {
 	bytesToUuid,
 	getTimestampFromUUID,
 	isUuid,
+	SERVER_REGISTERED_ROLE_ID,
 	SERVER_ROOM_ID,
 	uuidToBytes,
 } from "./core/uuid.ts";

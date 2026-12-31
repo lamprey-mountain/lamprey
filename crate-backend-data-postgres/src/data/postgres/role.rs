@@ -138,7 +138,8 @@ impl DataRole for Postgres {
             FROM role r
             LEFT JOIN (
                 SELECT role_id, count(*) as count
-                FROM role_member
+                FROM effective_role_member
+                WHERE room_id = $1
                 GROUP BY role_id
             ) rm ON rm.role_id = r.id
         	WHERE r.room_id = $1
@@ -186,7 +187,8 @@ impl DataRole for Postgres {
             FROM role r
             LEFT JOIN (
                 SELECT role_id, count(*) as count
-                FROM role_member
+                FROM effective_role_member
+                WHERE room_id = $1
                 GROUP BY role_id
             ) rm ON rm.role_id = r.id
             WHERE r.room_id = $1 AND r.id = $2
@@ -223,7 +225,8 @@ impl DataRole for Postgres {
             FROM role r
             LEFT JOIN (
                 SELECT role_id, count(*) as count
-                FROM role_member
+                FROM effective_role_member
+                WHERE room_id = $1
                 GROUP BY role_id
             ) rm ON rm.role_id = r.id
             WHERE r.room_id = $1 AND r.id = ANY($2)
@@ -358,7 +361,8 @@ impl DataRole for Postgres {
         let rank = query_scalar!(
             r#"
             select max(role.position) from room_member
-            join role_member on role_member.user_id = room_member.user_id
+            join effective_role_member role_member on role_member.user_id = room_member.user_id
+                and role_member.room_id = room_member.room_id
             join role on role_member.role_id = role.id and role.room_id = room_member.room_id
             where room_member.room_id = $1 and room_member.user_id = $2
             "#,

@@ -306,6 +306,9 @@ define_permissions! {
 
     /// can deploy and roll back redexes
     RedexDeploy,
+
+    /// can join public rooms without using an invite
+    RoomJoinPublic,
     // TODO: maybe add new EmojiCreate permission
     // like discord's expression create permission
 }
@@ -498,6 +501,7 @@ impl Permission {
                 | Permission::FriendCreate
                 | Permission::RoomJoin
                 | Permission::RoomJoinForce
+                | Permission::RoomJoinPublic
         )
     }
 

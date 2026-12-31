@@ -1,7 +1,9 @@
 use std::collections::HashSet;
 
 use common::v1::types::{
-    AuditLogEntryType, MessageSync, PaginationResponse, Permission, oauth::Scope, util::Diff,
+    AuditLogEntryType, MessageSync, PaginationResponse, Permission, SERVER_REGISTERED_ROLE_ID,
+    oauth::Scope,
+    util::Diff,
 };
 use http::StatusCode;
 use kerosene_core::types::permission::{CheckPermissions, Permissions2};
@@ -165,7 +167,9 @@ pub async fn delete(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner() {
+    if body.room_id.into_inner() == body.role_id.into_inner()
+        || body.role_id == SERVER_REGISTERED_ROLE_ID
+    {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -317,7 +321,9 @@ pub async fn member_add(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner() {
+    if body.room_id.into_inner() == body.role_id.into_inner()
+        || body.role_id == SERVER_REGISTERED_ROLE_ID
+    {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -408,7 +414,9 @@ pub async fn member_remove(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner() {
+    if body.room_id.into_inner() == body.role_id.into_inner()
+        || body.role_id == SERVER_REGISTERED_ROLE_ID
+    {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -494,7 +502,9 @@ pub async fn member_bulk_patch(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner() {
+    if body.room_id.into_inner() == body.role_id.into_inner()
+        || body.role_id == SERVER_REGISTERED_ROLE_ID
+    {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 

@@ -190,10 +190,19 @@ async fn admin_register_user(
 
     let target_user_id = req.body.user_id;
 
-    d.user_set_registered(target_user_id, Some(Time::now_utc()), None)
-        .await?;
+    if !d
+        .user_set_registered(target_user_id, Time::now_utc(), None)
+        .await?
+    {
+        return Ok(StatusCode::NO_CONTENT);
+    }
 
     srv.users.invalidate(target_user_id).await;
+    srv.perms
+        .invalidate_room(target_user_id, SERVER_ROOM_ID)
+        .await;
+    let user = srv.users.get(target_user_id, None).await?;
+    s.broadcast(MessageSync::UserUpdate { user })?;
 
     let al = auth.audit_log(SERVER_ROOM_ID);
     al.commit_success(AuditLogEntryType::UserRegistered {

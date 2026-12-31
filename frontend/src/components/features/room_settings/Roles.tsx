@@ -1,5 +1,10 @@
 import { A } from "@solidjs/router";
-import type { Permission, Role, RoomMember } from "sdk";
+import {
+	type Permission,
+	type Role,
+	type RoomMember,
+	SERVER_REGISTERED_ROLE_ID,
+} from "sdk";
 import {
 	createEffect,
 	createMemo,
@@ -509,6 +514,8 @@ const RoleEditor = (props: {
 	const roomMembers2 = useRoomMembers();
 	const [, modalCtl] = useModals();
 	const [activeTab, setActiveTab] = createSignal<"role" | "members">("role");
+	const automatic = () =>
+		props.edit.role.id === SERVER_REGISTERED_ROLE_ID;
 	const canEdit = createMemo(() => props.canEditRole(props.edit.role as Role));
 	const [memberSearch, setMemberSearch] = createSignal("");
 	const [savingRole, setSavingRole] = createSignal(false);
@@ -584,7 +591,7 @@ const RoleEditor = (props: {
 				<button
 					type="button"
 					class="button danger"
-					disabled={!canEdit()}
+					disabled={!canEdit() || automatic()}
 					onClick={deleteRole(props.edit.role.id!)}
 				>
 					delete role
@@ -660,7 +667,9 @@ const RoleEditor = (props: {
 						<CheckboxOption
 							id={`role-${props.edit.role.id}-${i.key}`}
 							checked={(props.edit.role as Role)[i.key]}
-							disabled={!canEdit()}
+							disabled={
+								!canEdit() || (automatic() && i.key === "is_self_applicable")
+							}
 							onChange={(checked) => {
 								props.edit.setRole((r) => ({
 									...r,
@@ -694,6 +703,9 @@ const RoleEditor = (props: {
 			</Show>
 			<Show when={activeTab() === "members"}>
 				<div class="members-tab">
+					<Show when={automatic()}>
+						<p>Members get this role automatically when they register.</p>
+					</Show>
 					<div class="members-header">
 						<Search
 							placeholder="search members..."
@@ -703,7 +715,7 @@ const RoleEditor = (props: {
 						<button
 							type="button"
 							class="button primary"
-							disabled={!canEdit()}
+							disabled={!canEdit() || automatic()}
 							onClick={addMember}
 						>
 							add member
@@ -723,7 +735,7 @@ const RoleEditor = (props: {
 										<button
 											type="button"
 											class="button"
-											disabled={!canEdit()}
+											disabled={!canEdit() || automatic()}
 											onClick={() => removeMember(member.user_id)}
 										>
 											remove

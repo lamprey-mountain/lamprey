@@ -53,6 +53,7 @@ pub const ADMIN_ROOM: &[Permission] = &[
     Permission::CallUpdate,
     Permission::RoomJoin,
     Permission::RoomJoinForce,
+    Permission::RoomJoinPublic,
     Permission::UserManage,
     Permission::UserManageSelf,
     Permission::UserProfileSelf,
@@ -118,6 +119,7 @@ pub const ADMIN_THREAD: &[Permission] = &[
     Permission::CallUpdate,
     Permission::RoomJoin,
     Permission::RoomJoinForce,
+    Permission::RoomJoinPublic,
     Permission::UserManage,
     Permission::UserManageSelf,
     Permission::UserProfileSelf,
@@ -248,7 +250,6 @@ pub const MODERATOR: &[Permission] = &[
 pub const SERVER_EVERYONE: &[Permission] = &[
     Permission::DmCreate,
     Permission::FriendCreate,
-    Permission::RoomCreate,
     Permission::RoomJoin,
     Permission::UserManageSelf,
     Permission::UserProfileSelf,
@@ -257,5 +258,7 @@ pub const SERVER_EVERYONE: &[Permission] = &[
 /// Default permissions for registered users on a server
 pub const SERVER_REGISTERED: &[Permission] = &[
     Permission::ApplicationCreate,
-    // NOTE: should i restrict more permissions?
+    Permission::RoomCreate,
+    Permission::RoomJoinPublic,
+    Permission::InviteCreate,
 ];

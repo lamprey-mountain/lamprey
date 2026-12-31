@@ -479,21 +479,21 @@ impl DataUser for Postgres {
     async fn user_set_registered(
         &mut self,
         user_id: UserId,
-        registered_at: Option<Time>,
+        registered_at: Time,
         parent_invite: Option<String>,
-    ) -> Result<UserVerId> {
+    ) -> Result<bool> {
         let mut conn = self.acquire().await?;
         let version_id = UserVerId::new();
-        query!(
-            "UPDATE usr SET version_id = $2, registered_at = $3, parent_invite = $4 WHERE id = $1",
+        let result = query!(
+            "UPDATE usr SET version_id = $2, registered_at = $3, parent_invite = $4 WHERE id = $1 AND registered_at IS NULL",
             *user_id,
             *version_id,
-            registered_at.map(|t| time::PrimitiveDateTime::from(t)),
+            time::PrimitiveDateTime::from(registered_at),
             parent_invite,
         )
         .execute(conn.ext())
         .await?;
-        Ok(version_id)
+        Ok(result.rows_affected() == 1)
     }
 
     async fn user_suspended(

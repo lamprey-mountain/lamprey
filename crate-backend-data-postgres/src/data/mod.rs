@@ -621,12 +621,13 @@ pub trait DataUser {
         owner_id: UserId,
         external_id: &str,
     ) -> Result<Option<UserId>>;
+    /// Set the registration time and invite once. True only on transition.
     async fn user_set_registered(
         &mut self,
         user_id: UserId,
-        registered_at: Option<Time>,
+        registered_at: Time,
         parent_invite: Option<String>,
-    ) -> Result<UserVerId>;
+    ) -> Result<bool>;
     async fn user_suspended(
         &mut self,
         user_id: UserId,

@@ -7,7 +7,7 @@ use common::v1::types::sync::MessageSync;
 use common::v1::types::util::Changes;
 use common::v1::types::{
     PaginationQuery, PaginationResponse, Permission, Role, RoleCreate, RoleId, RolePatch,
-    RoleReorder, RoomId, RoomMember, UserId,
+    RoleReorder, RoomId, RoomMember, SERVER_REGISTERED_ROLE_ID, UserId,
 };
 use common::v2::types::media::MediaLinkType;
 use kerosene_core::types::auth::{Auth5, Auth5Ext};
@@ -190,6 +190,9 @@ impl ServiceRoles {
         auth: &mut A,
         json: RolePatch,
     ) -> Result<Role> {
+        if role_id == SERVER_REGISTERED_ROLE_ID && json.is_self_applicable == Some(true) {
+            return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
+        }
         let mut data = self.state.begin().await?;
         let srv = self.state.services();
 
@@ -290,6 +293,9 @@ impl ServiceRoles {
         role_id: RoleId,
         auth: &mut A,
     ) -> Result<()> {
+        if role_id == SERVER_REGISTERED_ROLE_ID {
+            return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
+        }
         let mut data = self.state.begin().await?;
         let srv = self.state.services();
 
@@ -369,6 +375,9 @@ impl ServiceRoles {
         remove_user_ids: &[UserId],
         auth: &Auth,
     ) -> Result<()> {
+        if role_id == SERVER_REGISTERED_ROLE_ID {
+            return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
+        }
         let mut data = self.state.begin().await?;
         let srv = self.state.services();
 
