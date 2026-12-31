@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update usr set password_hash = null where id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4e2125c96b377d01cfc79efc51413c3d3f9bbda1223ea5bbbaef4979c9b46835"
+}

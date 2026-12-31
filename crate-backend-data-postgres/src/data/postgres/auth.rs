@@ -4,6 +4,7 @@ use common::v1::types::email::EmailAddr;
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::util::Time;
 use common::v1::types::{ApplicationId, SessionId};
+use lamprey_backend_core::types::auth::PasswordHash;
 use sqlx::{query, query_as, query_scalar};
 use uuid::Uuid;
 
@@ -73,39 +74,31 @@ impl DataAuth for Postgres {
         Ok(())
     }
 
-    async fn auth_password_set(&mut self, user_id: UserId, hash: &[u8], salt: &[u8]) -> Result<()> {
+    async fn auth_password_set(&mut self, user_id: UserId, hash: &PasswordHash) -> Result<()> {
         let mut conn = self.acquire().await?;
         query!(
-            "update usr set password_hash = $2, password_salt = $3 where id = $1",
+            "update usr set password_hash = $2 where id = $1",
             *user_id,
-            hash,
-            salt
+            hash.expose()
         )
         .execute(conn.ext())
         .await?;
         Ok(())
     }
 
-    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<(Vec<u8>, Vec<u8>)>> {
+    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<PasswordHash>> {
         let mut conn = self.acquire().await?;
-        let row = query!(
-            "select password_hash, password_salt from usr where id = $1",
-            *user_id,
-        )
-        .fetch_optional(conn.ext())
-        .await?;
-        let Some(row) = row else { return Ok(None) };
-        match (row.password_hash, row.password_salt) {
-            (Some(hash), Some(salt)) => Ok(Some((hash, salt))),
-            _ => Ok(None),
-        }
+        let hash = query_scalar!("select password_hash from usr where id = $1", *user_id)
+            .fetch_optional(conn.ext())
+            .await?;
+        Ok(hash.flatten().map(PasswordHash::new))
     }
 
     async fn auth_password_delete(&mut self, user_id: UserId) -> Result<()> {
         let mut conn = self.acquire().await?;
         query!(
-            "update usr set password_hash = null, password_salt = null where id = $1",
-            *user_id,
+            "update usr set password_hash = null where id = $1",
+            *user_id
         )
         .execute(conn.ext())
         .await?;
