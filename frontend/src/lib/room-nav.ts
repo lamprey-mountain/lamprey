@@ -1,8 +1,56 @@
-import type { api } from "sdk";
-import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
+import type { api, Preferences } from "sdk";
+import type { RoomNavEntry, RoomNavItem, RoomNavView } from "@/types/room-nav";
 
 type ViewChannel = api["ViewChannel"];
 type ViewCategory = api["ViewCategory"];
+
+// Rust's Toplevel::Item is untagged. The generated Toplevel type instead
+// intersects { type: "Item" } with { type: "Room" | "View" } (never).
+// Keep that mismatch here; the rail and its drag targets use lowercase tags.
+type SidebarEntry =
+	| api["Item"]
+	| (api["Folder"] & { type: "Folder"; color?: string | null });
+
+const readEntry = (item: api["Item"]): RoomNavEntry =>
+	item.type === "Room" ? { ...item, type: "room" } : { ...item, type: "view" };
+
+export const readRoomNav = (prefs: Preferences): RoomNavItem[] => {
+	const sidebar: SidebarEntry[] = prefs.frontend.room_sidebar ?? [];
+	return sidebar.map((item): RoomNavItem => {
+		if (item.type !== "Folder") return readEntry(item);
+		return {
+			...item,
+			type: "folder",
+			color: item.color ?? undefined,
+			items: item.items.map(readEntry),
+		};
+	});
+};
+
+const writeEntry = (item: RoomNavEntry): api["Item"] => {
+	if (item.type === "room") return { ...item, type: "Room" };
+	return {
+		...item,
+		type: "View",
+		uncategorized_channels: item.uncategorized_channels ?? [],
+		categories: item.categories ?? [],
+	};
+};
+
+/** Return a copy with the new rail; the caller decides when to save it. */
+export const createRoomNavPreferences = (
+	prefs: Preferences,
+	config: RoomNavItem[],
+): Preferences => {
+	const sidebar = config.map((item): SidebarEntry => {
+		if (item.type !== "folder") return writeEntry(item);
+		return { ...item, type: "Folder", items: item.items.map(writeEntry) };
+	});
+	return {
+		...prefs,
+		frontend: { ...prefs.frontend, room_sidebar: sidebar as api["Sidebar"] },
+	};
+};
 
 export const VIEW_UNCATEGORIZED_KEY = "__view_uncategorized__";
 
@@ -26,26 +74,43 @@ export const viewCategoryIndex = (key: string | null) => {
 	return Number.isInteger(index) ? index : null;
 };
 
+export const findRoomNavView = (
+	config: RoomNavItem[],
+	viewId: string,
+): RoomNavView | null => {
+	for (const item of config) {
+		const entries = item.type === "folder" ? item.items : [item];
+		for (const entry of entries) {
+			if (entry.type === "view" && entry.id === viewId) return entry;
+		}
+	}
+	return null;
+};
+
 export const updateRoomNavView = (
 	config: RoomNavItem[] | undefined,
 	viewId: string,
 	update: (view: RoomNavView) => RoomNavView | null,
 ): RoomNavItem[] | null => {
 	if (!config) return null;
+	const view = findRoomNavView(config, viewId);
+	if (!view) return null;
 
-	let changed = false;
+	const updated = update(view);
 	const next: RoomNavItem[] = [];
 	for (const item of config) {
-		if (item.type !== "view" || item.id !== viewId) {
+		if (item === view) {
+			if (updated) next.push(updated);
+		} else if (item.type === "folder" && item.items.includes(view)) {
+			const items = item.items
+				.map((child) => (child === view ? updated : child))
+				.filter((child) => child !== null);
+			if (items.length) next.push({ ...item, items });
+		} else {
 			next.push(item);
-			continue;
 		}
-		changed = true;
-		const updated = update(item);
-		if (updated) next.push(updated);
 	}
-
-	return changed ? next : null;
+	return next;
 };
 
 export const getViewChannels = (view: RoomNavView) => {

@@ -1,12 +1,15 @@
 import { debounce } from "@solid-primitives/scheduled";
 import type { Room } from "sdk";
 import { createMemo, createSignal } from "solid-js";
-import type { RoomNavItem, RoomNavMappedItem } from "@/types/room-nav";
+import type {
+	RoomNavEntry,
+	RoomNavItem,
+	RoomNavMappedEntry,
+	RoomNavMappedItem,
+} from "@/types/room-nav";
 
 // TODO: verify llm generated code
 // (i'm too lazy to manually implement dnd and this seems to work ¯\_(ツ)_/¯)
-
-type AnyRoomNavItem = RoomNavItem;
 
 type DndItem = { type: RoomNavItem["type"]; id: string };
 
@@ -16,8 +19,8 @@ type DndTarget = {
 };
 
 type ItemLocation = {
-	item: AnyRoomNavItem;
-	container: AnyRoomNavItem[];
+	item: RoomNavItem;
+	container: RoomNavItem[];
 	index: number;
 	parent: (RoomNavItem & { type: "folder" }) | null;
 };
@@ -29,7 +32,7 @@ export interface RoomDndProps {
 	rooms: () => Room[];
 }
 
-const itemId = (item: AnyRoomNavItem) =>
+const itemId = (item: RoomNavItem) =>
 	item.type === "room" ? item.room_id : item.id;
 
 const findItem = (items: RoomNavItem[], id: string): ItemLocation | null => {
@@ -81,8 +84,8 @@ const simulateDrop = (
 
 	if (target.position === "create-folder") {
 		if (
-			from.item.type !== "room" ||
-			to.item.type !== "room" ||
+			from.item.type === "folder" ||
+			to.item.type === "folder" ||
 			to.parent !== null
 		) {
 			return source;
@@ -100,7 +103,7 @@ const simulateDrop = (
 	}
 
 	if (target.position === "inside") {
-		if (from.item.type !== "room" || to.item.type !== "folder") {
+		if (from.item.type === "folder" || to.item.type !== "folder") {
 			return source;
 		}
 
@@ -111,11 +114,10 @@ const simulateDrop = (
 	const insertAfter = target.position === "after" ? 1 : 0;
 
 	if (to.parent) {
-		if (from.item.type === "room") {
+		if (from.item.type !== "folder") {
 			to.container.splice(to.index + insertAfter, 0, from.item);
 		} else {
-			// Folders and views cannot go inside folders; anchor them to the
-			// parent folder instead.
+			// Folders cannot nest. Anchor to the parent instead.
 			const parent = findItem(config, to.parent.id);
 			if (!parent) return source;
 			parent.container.splice(parent.index + insertAfter, 0, from.item);
@@ -146,7 +148,9 @@ export const useRoomDnd = (props: RoomDndProps) => {
 			if (item.type === "room") {
 				placed.add(item.room_id);
 			} else if (item.type === "folder") {
-				for (const child of item.items) placed.add(child.room_id);
+				for (const child of item.items) {
+					if (child.type === "room") placed.add(child.room_id);
+				}
 			}
 		}
 
@@ -170,7 +174,7 @@ export const useRoomDnd = (props: RoomDndProps) => {
 		const roomMap = new Map(props.rooms().map((room) => [room.id, room]));
 		const result: RoomNavMappedItem[] = [];
 
-		const mapRoom = (roomId: string): RoomNavMappedItem | null => {
+		const mapRoom = (roomId: string): RoomNavMappedEntry | null => {
 			const room = roomMap.get(roomId);
 			if (!room) return null;
 
@@ -178,12 +182,13 @@ export const useRoomDnd = (props: RoomDndProps) => {
 			const cached = itemCache.get(key);
 			if (cached?.type === "room" && cached.room === room) return cached;
 
-			const mapped: RoomNavMappedItem = { type: "room", room };
+			const mapped: RoomNavMappedEntry = { type: "room", room };
 			itemCache.set(key, mapped);
 			return mapped;
 		};
 
-		const mapView = (item: Extract<RoomNavItem, { type: "view" }>) => {
+		const mapEntry = (item: RoomNavEntry): RoomNavMappedEntry | null => {
+			if (item.type === "room") return mapRoom(item.room_id);
 			const key = `view:${item.id}`;
 			const cached = itemCache.get(key);
 			if (
@@ -195,22 +200,20 @@ export const useRoomDnd = (props: RoomDndProps) => {
 				return cached;
 			}
 
-			const mapped: RoomNavMappedItem = { ...item };
-			itemCache.set(key, mapped);
-			return mapped;
+			itemCache.set(key, item);
+			return item;
 		};
 
 		for (const item of previewedConfig()) {
-			if (item.type === "room" || item.type === "view") {
-				const mapped =
-					item.type === "room" ? mapRoom(item.room_id) : mapView(item);
+			if (item.type !== "folder") {
+				const mapped = mapEntry(item);
 				if (mapped) result.push(mapped);
 				continue;
 			}
 
 			const items = item.items
-				.map((child) => roomMap.get(child.room_id))
-				.filter((room): room is Room => !!room);
+				.map(mapEntry)
+				.filter((entry) => entry !== null);
 
 			if (items.length === 0) continue;
 
@@ -219,7 +222,7 @@ export const useRoomDnd = (props: RoomDndProps) => {
 			const sameItems =
 				cached?.type === "folder" &&
 				cached.items.length === items.length &&
-				cached.items.every((room, index) => room === items[index]);
+				cached.items.every((entry, index) => entry === items[index]);
 
 			if (
 				cached?.type === "folder" &&
@@ -290,7 +293,7 @@ export const useRoomDnd = (props: RoomDndProps) => {
 		const rect = el.getBoundingClientRect();
 		const relY = e.clientY - rect.top;
 
-		if (dragged.type === "room" && type === "folder") {
+		if (dragged.type !== "folder" && type === "folder") {
 			const inside = relY > rect.height * 0.25 && relY < rect.height * 0.75;
 			if (inside) {
 				intoCreateFolder.clear();
@@ -304,7 +307,11 @@ export const useRoomDnd = (props: RoomDndProps) => {
 			position: relY < rect.height / 2 ? "before" : "after",
 		});
 
-		if (dragged.type === "room" && type === "room" && !folderId) {
+		if (
+			dragged.type !== "folder" &&
+			(type === "room" || type === "view") &&
+			!folderId
+		) {
 			intoCreateFolder();
 		} else {
 			intoCreateFolder.clear();

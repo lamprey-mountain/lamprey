@@ -4,8 +4,14 @@ import { useCtx } from "@/app/context";
 import { useModals } from "@/contexts/modal";
 import { useReadTracking } from "@/contexts/read-tracking";
 import { useNavigate, useRouter } from "@/contexts/router";
-import { getViewChannels, updateRoomNavView } from "@/lib/room-nav";
-import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
+import {
+	createRoomNavPreferences,
+	findRoomNavView,
+	getViewChannels,
+	readRoomNav,
+	updateRoomNavView,
+} from "@/lib/room-nav";
+import type { RoomNavView } from "@/types/room-nav";
 import { Item, Menu, Separator } from "./Parts.tsx";
 
 type ViewMenuProps = {
@@ -20,29 +26,16 @@ export function ViewMenu(props: ViewMenuProps) {
 	const nav = useNavigate();
 	const router = useRouter();
 
-	const getConfig = () =>
-		(ctx.preferences().frontend.roomNav ?? []) as RoomNavItem[];
-
-	const getView = createMemo<RoomNavView | null>(
-		() =>
-			getConfig().find(
-				(item): item is RoomNavView =>
-					item.type === "view" && item.id === props.view_id,
-			) ?? null,
+	const getView = createMemo(() =>
+		findRoomNavView(readRoomNav(ctx.preferences()), props.view_id),
 	);
 
 	const updateView = (update: (view: RoomNavView) => RoomNavView | null) => {
 		const prefs = ctx.preferences();
-		const roomNav = updateRoomNavView(getConfig(), props.view_id, update);
+		const roomNav = updateRoomNavView(readRoomNav(prefs), props.view_id, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences({
-			...prefs,
-			frontend: {
-				...prefs.frontend,
-				roomNav,
-			},
-		});
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 	};
 
 	const markAsRead = async () => {

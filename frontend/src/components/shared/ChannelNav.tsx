@@ -33,14 +33,17 @@ import { useViewDnd } from "@/hooks/useViewDnd";
 import { colors } from "@/lib/colors";
 import { flags } from "@/lib/flags";
 import {
+	createRoomNavPreferences,
+	findRoomNavView,
 	getLastViewedChannel,
+	readRoomNav,
 	setLastViewedChannel,
 	updateRoomNavView,
 	VIEW_UNCATEGORIZED_KEY,
 	viewCategoryKey,
 } from "@/lib/room-nav";
 import type { ChannelReadState } from "@/types/chat";
-import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
+import type { RoomNavView } from "@/types/room-nav";
 import { channelDisplayName } from "@/utils/channel";
 import { getDate } from "@/utils/general";
 import {
@@ -101,21 +104,9 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 	const user = useCurrentUser();
 	const currentUserId = () => user()?.id;
 
-	const view = createMemo<RoomNavView | null>(() => {
+	const view = createMemo(() => {
 		const viewId = props.view_id;
-		if (!viewId) return null;
-
-		const config = ctx.preferences().frontend.roomNav as
-			| RoomNavItem[]
-			| undefined;
-		if (!config) return null;
-
-		return (
-			config.find(
-				(item): item is RoomNavView =>
-					item.type === "view" && item.id === viewId,
-			) ?? null
-		);
+		return viewId ? findRoomNavView(readRoomNav(ctx.preferences()), viewId) : null;
 	});
 
 	const updateView = (update: (view: RoomNavView) => RoomNavView) => {
@@ -123,17 +114,11 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 		if (!viewId) return;
 
 		const prefs = ctx.preferences();
-		const config = (prefs.frontend.roomNav ?? []) as RoomNavItem[];
+		const config = readRoomNav(prefs);
 		const roomNav = updateRoomNavView(config, viewId, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences({
-			...prefs,
-			frontend: {
-				...prefs.frontend,
-				roomNav,
-			},
-		});
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 	};
 
 	const viewDnd = useViewDnd({ view, updateView });
