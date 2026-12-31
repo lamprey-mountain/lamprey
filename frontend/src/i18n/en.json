@@ -31,7 +31,8 @@
 		"settings_room": "{{name}} settings",
 		"settings_user": "user settings",
 		"home": "Home",
-		"search": "Search"
+		"search": "Search",
+		"credits": "Credits"
 	},
 	"user_settings": {
 		"theme": "Theme",

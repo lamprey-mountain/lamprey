@@ -7,7 +7,6 @@ import {
 	AuditLog,
 	Authentication,
 	Blocked,
-	BuildInfo,
 	Chat,
 	Connections,
 	EmbedDebugger,
@@ -79,11 +78,6 @@ const tabs: TabItem[] = [
 		name: "embed debugger",
 		path: "embeds",
 		component: EmbedDebugger,
-	},
-	{
-		name: "build info",
-		path: "metadata",
-		component: BuildInfo,
 	},
 ];
 
@@ -165,6 +159,17 @@ export const UserSettings = (props: { user: User; page: string }) => {
 							</>
 						)}
 					</For>
+					<li>
+						<a
+							href="/credits"
+							onClick={(e) => {
+								e.preventDefault();
+								nav("/credits");
+							}}
+						>
+							credits
+						</a>
+					</li>
 				</ul>
 				<button
 					type="button"

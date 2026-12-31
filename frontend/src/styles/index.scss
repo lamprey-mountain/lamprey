@@ -967,6 +967,182 @@
 	}
 }
 
+.modal-credits {
+	& > .content {
+		width: 100%;
+		height: 100%;
+
+		& > .base {
+			display: none;
+		}
+
+		& > .inner {
+			position: relative;
+			background-color: $bg-100;
+			max-width: none;
+			max-height: none;
+			width: 100%;
+			height: 100%;
+			min-height: 0;
+			overflow-y: auto;
+			padding-top: 50vh;
+			padding-bottom: 50vh;
+
+			& > .header {
+				text-align: center;
+				font-size: 4rem;
+				display: flex;
+				flex-direction: column;
+				align-items: center;
+				justify-content: center;
+				margin-top: min(128px, 33%);
+
+				& > .credits-meta {
+					font-size: 1rem;
+					margin-top: 4px;
+				}
+			}
+			
+			& > .header > h1 {
+				font-size: 4rem;
+				/* text-shadow: */
+				/* -3px 3px red, */
+				/* -2px 3px red, */
+				/* -1px 3px red, */
+				/* 0 3px red, */
+				/* 1px 3px red, */
+				/* 2px 3px red, */
+				/* 3px 3px red */
+				/* ; */
+
+				/* &::before { */
+					/* content: "Credits"; */
+					/* font-size: .99em; */
+					/* color: red; */
+					/* position: absolute; */
+				/* } */
+			}
+
+			& > .credits-page {
+				display: grid;
+				grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+				max-width: 968px;
+				margin: 4em auto;
+				gap: 4px;
+
+				& > .credits-section {
+					background: $bg-200;
+					padding: 8px;
+
+					& > ul {
+						display: flex;
+						flex-direction: column;
+						gap: 2px;
+						font-size: 0.8rem;
+
+						& > li {
+							display: flex;
+							justify-content: space-between;
+							gap: 8px;
+
+							&.credits-contributor {
+								padding: 2px 4px;
+							}
+
+							& > a {
+								flex: 1;
+								display: flex;
+								justify-content: space-between;
+								gap: 8px;
+								padding: 2px 4px;
+								border-radius: 2px;
+								color: inherit;
+								text-decoration: none;
+
+								&:hover,
+								&:focus-visible {
+									background-color: $bg-300;
+
+									& > span:first-child {
+										color: $link-300;
+										text-decoration: underline;
+									}
+
+									& > .dim {
+										color: $fg-300;
+									}
+								}
+							}
+						}
+					}
+				}
+			}
+
+			& > footer {
+				text-align: center;
+				padding: 16px 0 24px;
+			}
+
+			& > .header,
+			& > .credits-page,
+			& > footer {
+				animation: credits-fade-in 700ms ease-out both;
+			}
+		}
+
+		& > .credits-action {
+			position: absolute;
+			z-index: 2;
+			display: flex;
+			align-items: center;
+			gap: 6px;
+			padding: 4px 8px;
+			background-color: oklch(var(--color-bg1) / 0.75);
+			backdrop-filter: blur(4px);
+			border: none;
+			border-radius: 4px;
+			transition: background-color 100ms;
+
+			& > .icon2 {
+				height: 16px;
+				width: 16px;
+				transition: background-color 100ms;
+			}
+
+			& > .dim {
+				transition: color 100ms;
+			}
+
+			&:hover,
+			&:focus-visible {
+				background-color: $bg-400;
+
+				& > .icon2 {
+					background: $fg-100;
+				}
+
+				& > .dim {
+					color: $fg-100;
+				}
+			}
+
+			&:active {
+				translate: 0 1px;
+			}
+		}
+
+		& > .credits-back {
+			top: 12px;
+			left: 12px;
+		}
+
+		& > .credits-copy {
+			bottom: 12px;
+			left: 12px;
+		}
+	}
+}
+
 .modal-settings {
 	& > .content > .base {
 		display: none;

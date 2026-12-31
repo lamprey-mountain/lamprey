@@ -3,7 +3,6 @@ export * from "./Applications.tsx";
 export * from "./AuditLog.tsx";
 export * from "./Authentication.tsx";
 export * from "./Blocked.tsx";
-export * from "./BuildInfo.tsx";
 export * from "./Chat.tsx";
 export * from "./Connections.tsx";
 export * from "./EmbedDebugger.tsx";
