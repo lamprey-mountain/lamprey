@@ -176,6 +176,13 @@ impl Ffmpeg {
             ]);
         }
 
+        if animate
+            && matches!(mime, "image/avif" | "image/avif-sequence")
+            && let Ok(meta) = self.extract_metadata(in_path).await
+            && let Some(sequence) = meta.avif_sequence()
+        {
+            cmd.args(["-map", &format!("0:{}", sequence.index)]);
+        }
         cmd.arg(out_path);
 
         let output = cmd
