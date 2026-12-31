@@ -5,21 +5,46 @@ import type {
 } from "@lamprey/markdown";
 
 export function serializeToEditorHTML(ast: SerializedDocument): string {
-	return ast.blocks.map(serializeBlockToEditorHTML).join("");
+	return serializeBlocks(ast.blocks);
+}
+
+function serializeBlocks(blocks: SerializedBlock[]): string {
+	return blocks
+		.map((block, index) => {
+			// The parser leaves the newline after a closing fence as an
+			// empty paragraph. The block boundary already supplies that newline.
+			if (
+				block.type === "Paragraph" &&
+				!block.children.length &&
+				blocks[index - 1]?.type === "Codeblock"
+			) {
+				return "";
+			}
+			return serializeBlockToEditorHTML(block);
+		})
+		.join("");
 }
 
 function serializeBlockToEditorHTML(block: SerializedBlock): string {
 	switch (block.type) {
 		case "Header":
-			return `<h${block.level}>${serializeInlines(block.children)}</h${block.level}>`;
+			return `<p>${"#".repeat(block.level)} ${serializeInlines(block.children)}</p>`;
 		case "Paragraph":
 			return `<p>${serializeInlines(block.children)}</p>`;
 		case "Blockquote":
-			return `<blockquote>${block.children.map(serializeBlockToEditorHTML).join("")}</blockquote>`;
-		case "Codeblock":
-			return `<pre><code data-language="${escapeHTML(
-				block.language || "",
-			)}">${escapeHTML(block.content)}</code></pre>`;
+			return `<blockquote>${serializeBlocks(block.children)}</blockquote>`;
+		case "Codeblock": {
+			// Like the typing rule, keep the fences editable inside <code>.
+			let length = 3;
+			for (const [run] of block.content.matchAll(/`{3,}/g)) {
+				length = Math.max(length, run.length + 1);
+			}
+			const fence = "`".repeat(length);
+			const language = block.language ?? "";
+			const attr = escapeHTML(language).replace(/"/g, "&quot;");
+			const text = `${fence}${language}\n${block.content}\n${fence}`;
+			return `<pre><code data-language="${attr}">${escapeHTML(text)}</code></pre>`;
+		}
 		case "ListOrdered":
 			return block.items
 				.map(

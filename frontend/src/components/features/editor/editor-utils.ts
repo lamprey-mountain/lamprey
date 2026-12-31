@@ -1,4 +1,9 @@
-import { type Command, TextSelection } from "prosemirror-state";
+import {
+	AllSelection,
+	type Command,
+	Selection,
+	TextSelection,
+} from "prosemirror-state";
 import * as Y from "yjs";
 
 /** create a command that wraps or unwraps selected text with some characters */
@@ -6,16 +11,16 @@ export function createWrapCommand(wrap: string): Command {
 	const len = wrap.length;
 
 	return (state, dispatch) => {
-		const { from, to } = state.selection;
 		const tr = state.tr;
-
+		// Insert delimiters inside the first and last textblocks, never at the root.
+		const all = state.selection instanceof AllSelection;
+		const from = all ? Selection.atStart(tr.doc).from : state.selection.from;
+		const to = all ? Selection.atEnd(tr.doc).to : state.selection.to;
 		const isWrapped =
-			(tr.doc.textBetween(from - len, from) === wrap &&
-				tr.doc.textBetween(to, to + len) === wrap) ||
-			false;
-		// FIXME: fails?
-		// tr.doc.textBetween(from, from + len) === wrap &&
-		// tr.doc.textBetween(to - len, to) === wrap
+			from >= len &&
+			to + len <= tr.doc.content.size &&
+			tr.doc.textBetween(from - len, from) === wrap &&
+			tr.doc.textBetween(to, to + len) === wrap;
 
 		if (isWrapped) {
 			tr.delete(to, to + len);

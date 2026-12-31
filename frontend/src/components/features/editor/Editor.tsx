@@ -4,13 +4,14 @@ import {
 	deleteSelection,
 	joinBackward,
 	joinForward,
+	selectAll,
 	selectNodeBackward,
 	selectNodeForward,
 } from "prosemirror-commands";
 import { history, redo, undo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { DOMParser } from "prosemirror-model";
-import { type Command, EditorState, TextSelection } from "prosemirror-state";
+import { type Command, EditorState, Selection } from "prosemirror-state";
 import type { AutocompleteContext } from "@/contexts/autocomplete.tsx";
 import type { FormattingToolbarContextT } from "@/contexts/formatting-toolbar.tsx";
 import type { SlashCommands } from "@/lib/commands/registry";
@@ -97,11 +98,10 @@ export const createEditor = (opts: EditorProps): Editor => {
 
 		let selection;
 		if (doc && opts.initialSelection) {
-			let pos = 1;
-			if (opts.initialSelection === "end") {
-				pos = doc.content.size - 1;
-			}
-			selection = TextSelection.create(doc, pos);
+			selection =
+				opts.initialSelection === "end"
+					? Selection.atEnd(doc)
+					: Selection.atStart(doc);
 		}
 
 		return EditorState.create({
@@ -120,6 +120,8 @@ export const createEditor = (opts: EditorProps): Editor => {
 				createPastePlugin(),
 				createSubmitPlugin(),
 				keymap({
+					// Include the wrappers, not just the text inside the first/last block.
+					"Mod-a": selectAll,
 					"Ctrl-z": undo,
 					"Ctrl-Shift-z": redo,
 					"Ctrl-y": redo,

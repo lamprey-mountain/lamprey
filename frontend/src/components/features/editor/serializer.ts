@@ -5,26 +5,23 @@ import type { Fragment, Node } from "prosemirror-model";
  * converting mention nodes back to their <@uuid> syntax.
  */
 export function serializeToMarkdown(doc: Node | Fragment): string {
-	console.log("DOC", doc);
-	let result = "";
-
-	doc.forEach((blockNode) => {
-		result += serializeBlock(blockNode);
-		result += "\n";
-	});
-
-	return result.trim();
+	return serializeMarkdownFragment(doc).trim();
 }
 
-function serializeBlock(node: Node): string {
-	switch (node.type.name) {
-		case "blockquote": {
-			return "> " + node.children.map((n) => serializeInline(n)).join("");
+// A clipboard selection can deliberately start or end with whitespace.
+export function serializeMarkdownFragment(content: Node | Fragment): string {
+	const blocks: string[] = [];
+	content.forEach((node) => {
+		if (node.type.name === "blockquote") {
+			const body = serializeMarkdownFragment(node.content);
+			blocks.push(body.replace(/^/gm, "> "));
+		} else {
+			const prefix =
+				node.type.name === "heading" ? `${"#".repeat(node.attrs.level)} ` : "";
+			blocks.push(prefix + node.children.map(serializeInline).join(""));
 		}
-		default: {
-			return node.children.map((n) => serializeInline(n)).join("");
-		}
-	}
+	});
+	return blocks.join("\n");
 }
 
 function serializeInline(node: Node): string {
