@@ -398,13 +398,13 @@
 		&:not(:disabled):hover { background: $bg-200; }
 		&:disabled { opacity: 1; }
 		.disclosure {
-			width: 7px;
-			height: 7px;
-			border-top: 2px solid $fg-500;
-			border-right: 2px solid $fg-500;
-			rotate: 45deg;
+			align-self: start;
+			width: 12px;
+			height: 12px;
+			margin-block-start: calc((1lh - 12px) / 2);
+			background: $fg-500;
 		}
-		&[aria-expanded="true"] .disclosure { rotate: 135deg; }
+		&[aria-expanded="true"] .disclosure { rotate: 90deg; }
 		.action { grid-column: 2; font-weight: bold; }
 		.failed { color: $error-500; }
 	}

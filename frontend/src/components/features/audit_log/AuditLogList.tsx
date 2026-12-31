@@ -10,7 +10,9 @@ import {
 	formatChanges,
 	useAuditLogOptions,
 } from "@/lib/audit-log-util";
+import { iconMask } from "@/lib/sprites";
 import { getDate } from "@/utils/general";
+import { icChevron } from "@/utils/icons";
 import { AuditLogSkeleton } from "./AuditLogSkeleton";
 
 type AuditSource = { id: string } & (
@@ -137,7 +139,11 @@ export function AuditLogList(props: AuditSource) {
 										}
 									>
 										<Show when={expandable}>
-											<span class="disclosure" aria-hidden="true" />
+											<span
+												class="disclosure"
+												aria-hidden="true"
+												style={iconMask(icChevron)}
+											/>
 										</Show>
 										<span class="action">
 											<Show when={first.status !== "Success"}>
