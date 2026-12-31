@@ -52,6 +52,8 @@ export const UUID_MAX = "ffffffff-ffff-ffff-ffff-ffffffffffff" as Uuid;
 // TODO: export more uuid consts
 // see crate-common/src/v1/types/ids.rs
 export const SERVER_ROOM_ID = "00000000-0000-7000-0000-736572766572" as Uuid;
+export const SERVER_REGISTERED_ROLE_ID =
+	"00000000-0000-7265-6769-737465726564" as Uuid;
 
 // NOTE: how would this interact with UUID?
 export type Uuid = string & { readonly __uuid: "Uuid" };

@@ -270,7 +270,7 @@ pub mod invite_server_create {
     path = "/server/invite",
     tags = ["invite"],
     scopes = [Full],
-    permissions_optional = [InviteManage],
+    permissions_optional = [InviteCreate, InviteManage],
     response(OK, body = PaginationResponse<Invite>, description = "success"),
 )]
 pub mod invite_server_list {

@@ -128,7 +128,8 @@
                       "RedexManage",
                       "RedexInspect",
                       "RedexEdit",
-                      "RedexDeploy"
+                      "RedexDeploy",
+                      "RoomJoinPublic"
                     ]
                   }
                 }
@@ -224,7 +225,8 @@
                       "RedexManage",
                       "RedexInspect",
                       "RedexEdit",
-                      "RedexDeploy"
+                      "RedexDeploy",
+                      "RoomJoinPublic"
                     ]
                   }
                 }

@@ -139,9 +139,13 @@ pub async fn add(
     let is_public_join = target_user_id == auth_user.id && room.public;
     let is_new_join = existing.is_err();
     let origin = if is_public_join {
-        if auth_user.registered_at.is_none() {
-            return Err(ApiError::from_code(ErrorCode::GuestsCannotJoinPublicRooms).into());
-        }
+        srv.perms
+            .for_room3(Some(auth_user.id), SERVER_ROOM_ID)
+            .await
+            .cast_internal()?
+            .ensure_view()?
+            .needs(Permission::RoomJoinPublic)
+            .check()?;
 
         if let Ok(ban) = read.room_ban_get(body.room_id, target_user_id).await {
             if let Some(expires_at) = ban.expires_at {

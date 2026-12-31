@@ -146,6 +146,7 @@ export const ADMIN_PERMS: Permission[] = [
 	"CallUpdate",
 	"RoomJoin",
 	"RoomJoinForce",
+	"RoomJoinPublic",
 	"UserManage",
 	"UserManageSelf",
 	"UserProfileSelf",

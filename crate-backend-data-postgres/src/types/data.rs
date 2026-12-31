@@ -731,6 +731,7 @@ impl_perms!(
     RedexInspect,
     RedexEdit,
     RedexDeploy,
+    RoomJoinPublic,
 );
 
 pub struct DbInvite {

@@ -410,8 +410,9 @@ async fn puppet_ensure(
         let user = data.user_get(id).await?;
         return Ok((StatusCode::OK, Json(user)));
     }
-    let user = data
-        .user_create(DbUserCreate {
+    let mut txn = s.acquire_data().await?;
+    let user = txn
+        .user_create_on_server(DbUserCreate {
             id: None,
             parent_id,
             name: req.puppet.name,
@@ -428,8 +429,7 @@ async fn puppet_ensure(
             remote: None,
         })
         .await?;
-    data.room_member_put(SERVER_ROOM_ID, user.id, None, RoomMemberPut::default())
-        .await?;
+    txn.commit().await?;
     srv.perms.invalidate_room(user.id, SERVER_ROOM_ID).await;
     Ok((StatusCode::CREATED, Json(user)))
 }

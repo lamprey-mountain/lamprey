@@ -78,10 +78,13 @@ pub fn server_room() -> RoomTemplateSnapshot {
                     .allow(MODERATOR),
                 position: 2,
             },
-            // TODO: rework how "guest"/"registered" users work. it's kind of confusing and error prone.
             RoomTemplateRole {
                 id: *SERVER_REGISTERED_ROLE_ID,
-                inner: RoleCreate::new("registered").allow(SERVER_REGISTERED),
+                inner: RoleCreate::new("registered")
+                    .description(
+                        "A role for people who can log back in and are trusted by other members.",
+                    )
+                    .allow(SERVER_REGISTERED),
                 position: 1,
             },
             RoomTemplateRole {

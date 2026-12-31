@@ -75,6 +75,7 @@ export const permissions: Array<Perm> = [
 		group: "members",
 		overwrite_group: "members",
 		types: [
+			"Server",
 			"Room",
 			"Text",
 			"Forum",
@@ -100,6 +101,7 @@ export const permissions: Array<Perm> = [
 		group: "members",
 		overwrite_group: "members",
 		types: [
+			"Server",
 			"Room",
 			"Text",
 			"Forum",
@@ -616,6 +618,12 @@ export const permissions: Array<Perm> = [
 	},
 	{
 		id: "RoomJoin",
+		group: "room",
+		types: ["Server"],
+		moderator: false,
+	},
+	{
+		id: "RoomJoinPublic",
 		group: "room",
 		types: ["Server"],
 		moderator: false,

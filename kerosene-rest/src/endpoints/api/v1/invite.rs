@@ -643,15 +643,21 @@ async fn invite_use(request: Req<routes::invite_use::Endpoint>) -> Result<impl I
                 return Err(ApiError::from_code(ErrorCode::AddAuthMethodFirst).into());
             }
             let mut d = globals.begin().await.cast_internal()?;
-            d.user_set_registered(user.id, Some(Time::now_utc()), Some(invite.invite.code.0))
+            if !d
+                .user_register(user.id, Time::now_utc(), Some(invite.invite.code.0))
                 .await
-                .cast_internal()?;
+                .cast_internal()?
+            {
+                d.rollback().await.cast_internal()?;
+                return Err(ApiError::from_code(ErrorCode::UserIsNotAGuestAccount).into());
+            }
             d.room_member_put(SERVER_ROOM_ID, user.id, None, RoomMemberPut::default())
                 .await
                 .cast_internal()?;
             d.invite_incr_use(invite_code).await.cast_internal()?;
             d.commit().await.cast_internal()?;
             srv.users.invalidate(user.id).await;
+            srv.perms.invalidate_room(user.id, SERVER_ROOM_ID).await;
             let updated_user = srv.users.get(user.id, None).await.cast_internal()?;
             audit
                 .push(
@@ -1225,14 +1231,10 @@ async fn invite_server_create(
     let actor_id = actor.id;
     let audit = request.audit_log();
     let req = request.into_inner();
-    let user = srv.users.get(actor_id, None).await.cast_internal()?;
-    if user.registered_at.is_none() {
-        return Err(ApiError::from_code(ErrorCode::GuestsCannotCreateServerInvites).into());
-    }
 
     let mut perms: Permissions2<CheckPermissions> = srv
         .perms
-        .for_room3(Some(user.id), SERVER_ROOM_ID)
+        .for_room3(Some(actor_id), SERVER_ROOM_ID)
         .await
         .cast_internal()?
         .ensure_view()?;
@@ -1242,7 +1244,7 @@ async fn invite_server_create(
     let code = generate_code();
     let mut d = globals.begin().await.cast_internal()?;
     d.invite_insert_server(
-        user.id,
+        actor_id,
         code.clone(),
         req.invite.expires_at,
         req.invite.max_uses,
@@ -1290,24 +1292,19 @@ async fn invite_server_list(
     let actor_id = actor.id;
     let req = request.into_inner();
     let mut d = globals.begin_read().await.cast_internal()?;
-    let user = srv.users.get(actor_id, None).await.cast_internal()?;
-    if user.registered_at.is_none() {
-        return Err(ApiError::from_code(ErrorCode::GuestsCannotListServerInvites).into());
-    }
 
-    let has_manage = srv
+    let mut server = srv
         .perms
-        .for_room3(Some(user.id), SERVER_ROOM_ID)
+        .for_room3(Some(actor_id), SERVER_ROOM_ID)
         .await
         .cast_internal()?
-        .ensure_view()?
-        .needs(Permission::InviteManage)
-        .check()
-        .is_ok();
-    let res = if has_manage {
+        .ensure_view()?;
+    let res = if server.has(Permission::InviteManage) {
         d.invite_list_server(req.pagination).await.cast_internal()?
     } else {
-        d.invite_list_server_by_creator(user.id, req.pagination)
+        server.needs(Permission::InviteCreate);
+        server.check()?;
+        d.invite_list_server_by_creator(actor_id, req.pagination)
             .await
             .cast_internal()?
     };

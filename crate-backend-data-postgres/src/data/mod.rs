@@ -26,7 +26,7 @@ use common::v1::types::{
     RoomCreate, RoomId, RoomPatch, RoomVerId, Session, SessionId, SessionImprint, SessionPatch,
     SessionStatus, SessionToken, Suspended, User, UserId, UserListFilter,
 };
-use common::v1::types::{ChannelSeq, RoomFeature};
+use common::v1::types::{ChannelSeq, RoomFeature, SERVER_REGISTERED_ROLE_ID, SERVER_ROOM_ID};
 use common::v2::types::HarvestId;
 use common::v2::types::media::{Media, MediaPatch, MediaQuarantine};
 use lamprey_backend_core::data::DataRedex;
@@ -98,6 +98,38 @@ pub trait Data:
     + Send
     + Sync
 {
+    /// Create a local server member in the current transaction. Applications,
+    /// remote users and bootstrap accounts use `user_create` without joining.
+    async fn user_create_on_server(&mut self, patch: DbUserCreate) -> Result<User> {
+        let user = self.user_create(patch).await?;
+        self.room_member_put(SERVER_ROOM_ID, user.id, None, Default::default())
+            .await?;
+        if user.registered_at.is_some() {
+            self.role_member_put(SERVER_ROOM_ID, user.id, SERVER_REGISTERED_ROLE_ID)
+                .await?;
+        }
+        Ok(user)
+    }
+
+    /// Register a guest and grant the server role in the same transaction.
+    /// Retries must not restore a role that was later removed by a moderator.
+    async fn user_register(
+        &mut self,
+        user_id: UserId,
+        registered_at: Time,
+        parent_invite: Option<String>,
+    ) -> Result<bool> {
+        if !self
+            .user_set_registered(user_id, registered_at, parent_invite)
+            .await?
+        {
+            return Ok(false);
+        }
+        self.role_member_put(SERVER_ROOM_ID, user_id, SERVER_REGISTERED_ROLE_ID)
+            .await?;
+        Ok(true)
+    }
+
     // PERF: dont require awaiting for rollback
     async fn rollback(self: Box<Self>) -> Result<()>;
     async fn commit(self: Box<Self>) -> Result<()>;
@@ -621,12 +653,13 @@ pub trait DataUser {
         owner_id: UserId,
         external_id: &str,
     ) -> Result<Option<UserId>>;
+    /// Register a guest without changing their roles.
     async fn user_set_registered(
         &mut self,
         user_id: UserId,
-        registered_at: Option<Time>,
+        registered_at: Time,
         parent_invite: Option<String>,
-    ) -> Result<UserVerId>;
+    ) -> Result<bool>;
     async fn user_suspended(
         &mut self,
         user_id: UserId,

@@ -57,7 +57,7 @@ pub mod room_member_get {
     path = "/room/{room_id}/member/{user_id}",
     tags = ["room_member"],
     scopes = [Full],
-    permissions_optional = [IntegrationsBridge, VoiceMute, VoiceDeafen, MemberKick, RoleApply],
+    permissions_optional = [RoomJoinPublic, IntegrationsBridge, VoiceMute, VoiceDeafen, MemberKick, RoleApply],
     response(OK, body = RoomMember, description = "success"),
     response(NOT_MODIFIED, description = "not modified"),
 )]

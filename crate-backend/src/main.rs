@@ -1,7 +1,7 @@
 use clap::Parser;
 use common::{
     v1::types::{AuditLogEntry, AuditLogEntryType, util::Time},
-    v2::types::{AuditLogEntryId, SERVER_USER_ID},
+    v2::types::{AuditLogEntryId, SERVER_ADMIN_ROLE_ID, SERVER_USER_ID},
 };
 use figment::providers::{Env, Format, Toml};
 use kerosene_core::types::admin::{AdminCollectGarbage, AdminCollectGarbageMode};
@@ -86,8 +86,14 @@ async fn main() -> Result<()> {
         cli::Command::Register { user_id, reason } => {
             // TODO: move this into services
             let mut txn = globals.begin().await?;
-            txn.user_set_registered(*user_id, Some(Time::now_utc()), None)
-                .await?;
+            if !txn
+                .user_register(*user_id, Time::now_utc(), None)
+                .await?
+            {
+                txn.rollback().await?;
+                info!(%user_id, "no guest account to register");
+                return Ok(());
+            }
             txn.room_member_put(SERVER_ROOM_ID, *user_id, None, RoomMemberPut::default())
                 .await?;
             // TODO: append audit log in same txn
@@ -126,8 +132,7 @@ async fn main() -> Result<()> {
                 types::RoomMemberPut::default(),
             )
             .await?;
-            let roles = txn.role_list(SERVER_ROOM_ID).await?;
-            txn.role_member_put(SERVER_ROOM_ID, *user_id, roles[1].id)
+            txn.role_member_put(SERVER_ROOM_ID, *user_id, SERVER_ADMIN_ROLE_ID)
                 .await?;
             txn.commit().await?;
         }
