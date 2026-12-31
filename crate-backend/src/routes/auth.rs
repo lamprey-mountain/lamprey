@@ -95,11 +95,13 @@ async fn auth_oauth_redirect(
     {
         Some(user_id) => {
             let user = srv.users.get(user_id, None).await?;
-            data.room_member_put(SERVER_ROOM_ID, user.id, None, RoomMemberPut::default())
+            let mut txn = s.acquire_data().await?;
+            txn.room_member_put(SERVER_ROOM_ID, user.id, None, RoomMemberPut::default())
                 .await?;
             let registered = provider_config.autoregister
                 && user.registered_at.is_none()
-                && data.user_set_registered(user.id, Time::now_utc(), None).await?;
+                && txn.user_register(user.id, Time::now_utc(), None).await?;
+            txn.commit().await?;
             if registered {
                 srv.users.invalidate(user.id).await;
             }
@@ -139,8 +141,9 @@ async fn auth_oauth_redirect(
             } else {
                 None
             };
-            let user = data
-                .user_create(DbUserCreate {
+            let mut txn = s.acquire_data().await?;
+            let user = txn
+                .user_create_on_server(DbUserCreate {
                     id: None,
                     parent_id: None,
                     name: profile.name,
@@ -152,8 +155,9 @@ async fn auth_oauth_redirect(
                     remote: None,
                 })
                 .await?;
-            data.room_member_put(SERVER_ROOM_ID, user.id, None, RoomMemberPut::default())
+            txn.auth_oauth_put(req.provider.clone(), user.id, profile.remote_id, true)
                 .await?;
+            txn.commit().await?;
             srv.perms.invalidate_room(user.id, SERVER_ROOM_ID).await;
 
             if provider_config.autoregister {
@@ -180,8 +184,6 @@ async fn auth_oauth_redirect(
                 )
                 .await?;
             }
-            data.auth_oauth_put(req.provider.clone(), user.id, profile.remote_id, true)
-                .await?;
             user.id
         }
     };

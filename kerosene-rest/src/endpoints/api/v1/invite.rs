@@ -644,7 +644,7 @@ async fn invite_use(request: Req<routes::invite_use::Endpoint>) -> Result<impl I
             }
             let mut d = globals.begin().await.cast_internal()?;
             if !d
-                .user_set_registered(user.id, Time::now_utc(), Some(invite.invite.code.0))
+                .user_register(user.id, Time::now_utc(), Some(invite.invite.code.0))
                 .await
                 .cast_internal()?
             {

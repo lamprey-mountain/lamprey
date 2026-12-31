@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT count(*) FROM effective_role_member WHERE role_id = $1",
+  "query": "SELECT count(*) FROM role_member WHERE room_id = $1 AND role_id = $2",
   "describe": {
     "columns": [
       {
@@ -12,6 +12,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -19,5 +20,5 @@
       null
     ]
   },
-  "hash": "669443d3e05cde73e2599f57dac3ed45228b210638a4dad7c68f87b463c50fdd"
+  "hash": "612c61dc1ea7b2f7a08801ef02d754dec3d226ea06d06ae735101243f60901ca"
 }

@@ -5,7 +5,7 @@ use common::v1::types::search::{
 };
 use common::v1::types::{
     AuditLogEntryType, MessageSync, PaginationResponse, Permission, RoleId, RoomMemberOrigin,
-    SERVER_REGISTERED_ROLE_ID, SERVER_ROOM_ID,
+    SERVER_ROOM_ID,
     oauth::Scope,
     util::Changes,
     util::{Diff, Time},
@@ -214,9 +214,6 @@ pub async fn add(
             perms.needs(Permission::RoleApply);
             let old = HashSet::<RoleId>::from_iter(start.roles.iter().copied());
             let new = HashSet::<RoleId>::from_iter(m.roles.iter().copied());
-            if old.contains(&SERVER_REGISTERED_ROLE_ID) != new.contains(&SERVER_REGISTERED_ROLE_ID) {
-                return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
-            }
             let rank = srv
                 .perms
                 .get_user_rank(body.room_id, target_user_id)
@@ -267,9 +264,6 @@ pub async fn add(
         }
         if m.override_description.is_some() {
             changes = changes.add("override_description", &m.override_description);
-        }
-        if m.roles.contains(&SERVER_REGISTERED_ROLE_ID) {
-            return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
         }
         if !m.roles.is_empty() {
             perms.needs(Permission::RoleApply);
@@ -506,9 +500,6 @@ pub async fn update(
         perms.needs(Permission::RoleApply);
         let old = HashSet::<RoleId>::from_iter(start.roles.iter().copied());
         let new = HashSet::<RoleId>::from_iter(r.iter().copied());
-        if old.contains(&SERVER_REGISTERED_ROLE_ID) != new.contains(&SERVER_REGISTERED_ROLE_ID) {
-            return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
-        }
         let rank = srv
             .perms
             .get_user_rank(body.room_id, auth_user.id)

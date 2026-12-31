@@ -179,7 +179,6 @@ async fn admin_register_user(
     auth.user.ensure_unsuspended()?;
 
     let srv = s.services();
-    let mut d = s.data();
 
     srv.perms
         .for_room3(Some(auth.user.id), SERVER_ROOM_ID)
@@ -190,12 +189,12 @@ async fn admin_register_user(
 
     let target_user_id = req.body.user_id;
 
-    if !d
-        .user_set_registered(target_user_id, Time::now_utc(), None)
-        .await?
-    {
+    let mut d = s.acquire_data().await?;
+    if !d.user_register(target_user_id, Time::now_utc(), None).await? {
+        d.rollback().await?;
         return Ok(StatusCode::NO_CONTENT);
     }
+    d.commit().await?;
 
     srv.users.invalidate(target_user_id).await;
     srv.perms

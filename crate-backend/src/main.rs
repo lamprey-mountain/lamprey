@@ -87,7 +87,7 @@ async fn main() -> Result<()> {
             // TODO: move this into services
             let mut txn = globals.begin().await?;
             if !txn
-                .user_set_registered(*user_id, Time::now_utc(), None)
+                .user_register(*user_id, Time::now_utc(), None)
                 .await?
             {
                 txn.rollback().await?;

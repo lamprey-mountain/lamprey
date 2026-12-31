@@ -1,5 +1,5 @@
 import { type ReferenceElement, shift } from "@floating-ui/dom";
-import { type Role, type RoomMember, SERVER_REGISTERED_ROLE_ID } from "sdk";
+import type { Role, RoomMember } from "sdk";
 import { useFloating } from "solid-floating-ui";
 import {
 	createEffect,
@@ -166,7 +166,7 @@ const EditRoles = (props: {
 	const getRoles = () => {
 		const r = roles();
 		if (!r || !Array.isArray(r)) return [] as Role[];
-		return r.filter((r) => r.id !== r.room_id && r.id !== SERVER_REGISTERED_ROLE_ID);
+		return r.filter((r) => r.id !== r.room_id);
 	};
 
 	const u = useCurrentUser();

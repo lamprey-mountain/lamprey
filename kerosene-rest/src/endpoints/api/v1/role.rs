@@ -2,8 +2,9 @@ use std::collections::HashSet;
 
 use common::v1::types::{
     AuditLogEntryType, MessageSync, PaginationResponse, Permission, SERVER_REGISTERED_ROLE_ID,
+    SERVER_ROOM_ID, User,
     oauth::Scope,
-    util::Diff,
+    util::{Diff, Time},
 };
 use http::StatusCode;
 use kerosene_core::types::permission::{CheckPermissions, Permissions2};
@@ -167,9 +168,7 @@ pub async fn delete(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner()
-        || body.role_id == SERVER_REGISTERED_ROLE_ID
-    {
+    if body.room_id.into_inner() == body.role_id.into_inner() {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -308,6 +307,22 @@ pub async fn member_list(
     Ok(routes::role_member_list::Response { members })
 }
 
+/// Notify the client only after the grant and the new registration have committed.
+async fn notify_registered<E: Endpoint>(req: &Req<E>, user: &User) -> Result<()> {
+    req.audit_log()
+        .push(
+            SERVER_ROOM_ID,
+            AuditLogEntryType::UserRegistered { user_id: user.id },
+        )
+        .success();
+    req.globals()
+        .messaging()
+        .broadcast_global(MessageSync::UserUpdate { user: user.clone() })
+        .await
+        .cast_internal()?;
+    Ok(())
+}
+
 #[handler(routes::role_member_add)]
 pub async fn member_add(
     req: Req<routes::role_member_add::Endpoint>,
@@ -321,9 +336,7 @@ pub async fn member_add(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner()
-        || body.role_id == SERVER_REGISTERED_ROLE_ID
-    {
+    if body.room_id.into_inner() == body.role_id.into_inner() {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -362,6 +375,11 @@ pub async fn member_add(
         return Err(ApiError::from_code(ErrorCode::InsufficientRank).into());
     }
 
+    let registered = body.role_id == SERVER_REGISTERED_ROLE_ID
+        && data
+            .user_set_registered(body.user_id, Time::now_utc(), None)
+            .await
+            .cast_internal()?;
     data.role_member_put(body.room_id, body.user_id, body.role_id)
         .await
         .cast_internal()?;
@@ -371,7 +389,14 @@ pub async fn member_add(
         .cast_internal()?;
     data.commit().await.cast_internal()?;
 
+    srv.perms.invalidate_room(body.user_id, body.room_id).await;
+    if registered {
+        srv.users.invalidate(body.user_id).await;
+    }
     let target_user = srv.users.get(body.user_id, None).await.cast_internal()?;
+    if registered {
+        notify_registered(&req, &target_user).await?;
+    }
     req.audit_log()
         .push(
             body.room_id,
@@ -381,7 +406,6 @@ pub async fn member_add(
             },
         )
         .success();
-    srv.perms.invalidate_room(body.user_id, body.room_id).await;
     globals
         .messaging()
         .broadcast_room(
@@ -414,9 +438,7 @@ pub async fn member_remove(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner()
-        || body.role_id == SERVER_REGISTERED_ROLE_ID
-    {
+    if body.room_id.into_inner() == body.role_id.into_inner() {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -502,9 +524,7 @@ pub async fn member_bulk_patch(
     let srv = req.services();
     let body = req.inner();
 
-    if body.room_id.into_inner() == body.role_id.into_inner()
-        || body.role_id == SERVER_REGISTERED_ROLE_ID
-    {
+    if body.room_id.into_inner() == body.role_id.into_inner() {
         return Err(ApiError::from_code(ErrorCode::CannotModifyDefaultRole).into());
     }
 
@@ -563,6 +583,20 @@ pub async fn member_bulk_patch(
         }
     }
 
+    let mut registered = HashSet::new();
+    if body.role_id == SERVER_REGISTERED_ROLE_ID {
+        // Bulk edits remove last, so an id in both lists is not a grant.
+        for &user_id in &body.patch.apply {
+            if !body.patch.remove.contains(&user_id)
+                && data
+                    .user_set_registered(user_id, Time::now_utc(), None)
+                    .await
+                    .cast_internal()?
+            {
+                registered.insert(user_id);
+            }
+        }
+    }
     data.role_member_bulk_edit(
         body.room_id,
         body.role_id,
@@ -586,12 +620,21 @@ pub async fn member_bulk_patch(
             .room_member_get(body.room_id, user_id)
             .await
             .cast_internal()?;
-        let target_user = srv.users.get(user_id, None).await.cast_internal()?;
-        updated.push((user_id, member, target_user));
+        updated.push((user_id, member));
     }
     data.commit().await.cast_internal()?;
 
-    for (user_id, member, target_user) in updated {
+    for &(user_id, _) in &updated {
+        srv.perms.invalidate_room(user_id, body.room_id).await;
+        if registered.contains(&user_id) {
+            srv.users.invalidate(user_id).await;
+        }
+    }
+    for (user_id, member) in updated {
+        let target_user = srv.users.get(user_id, None).await.cast_internal()?;
+        if registered.remove(&user_id) {
+            notify_registered(&req, &target_user).await?;
+        }
         if body.patch.apply.contains(&user_id) {
             req.audit_log()
                 .push(
@@ -615,7 +658,6 @@ pub async fn member_bulk_patch(
                 .success();
         }
 
-        srv.perms.invalidate_room(user_id, body.room_id).await;
         globals
             .messaging()
             .broadcast_room(

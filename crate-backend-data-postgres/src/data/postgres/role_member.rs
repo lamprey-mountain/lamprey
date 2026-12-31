@@ -62,7 +62,7 @@ impl DataRoleMember for Postgres {
             DbRoomMember,
             r#"
             with ro as (
-                select user_id, array_agg(role_id) as roles from effective_role_member role_member
+                select user_id, array_agg(role_id) as roles from role_member
                 where role_member.room_id = (select room_id from role where id = $1)
                 group by user_id
             )
@@ -79,7 +79,7 @@ impl DataRoleMember for Postgres {
                 r.timeout_until,
                 r.quarantined,
             	coalesce(ro.roles, '{}') as "roles!"
-            FROM effective_role_member AS m
+            FROM role_member AS m
             JOIN room_member r ON r.room_id = m.room_id AND r.user_id = m.user_id
             left join ro on ro.user_id = m.user_id
         	WHERE m.role_id = $1 AND r.user_id > $2 AND r.user_id < $3
@@ -94,7 +94,7 @@ impl DataRoleMember for Postgres {
         .fetch_all(tx.ext())
         .await?;
         let total = query_scalar!(
-            "SELECT count(*) FROM effective_role_member WHERE role_id = $1",
+            "SELECT count(*) FROM role_member WHERE role_id = $1",
             role_id.into_inner()
         )
         .fetch_one(tx.ext())
@@ -121,7 +121,7 @@ impl DataRoleMember for Postgres {
     async fn role_member_count(&mut self, room_id: RoomId, role_id: RoleId) -> Result<u64> {
         let mut conn = self.acquire().await?;
         let total = query_scalar!(
-            "SELECT count(*) FROM effective_role_member WHERE room_id = $1 AND role_id = $2",
+            "SELECT count(*) FROM role_member WHERE room_id = $1 AND role_id = $2",
             room_id.into_inner(),
             role_id.into_inner()
         )

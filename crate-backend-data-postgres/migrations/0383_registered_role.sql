@@ -41,18 +41,16 @@ BEGIN
       AND allow @> prev_everyone AND allow <@ prev_everyone
       AND EXISTS (SELECT FROM role WHERE room_id = server_id AND id = registered_id
                   AND 'RoomCreate'::permission = ANY(allow));
-END $$;
 
--- Keep explicit grants separate from effective membership. Ignore old manual
--- assignments, including any made to guests; never infer registration from them.
-CREATE VIEW effective_role_member AS
-    SELECT user_id, role_id, room_id FROM role_member
-    WHERE role_id <> '00000000-0000-7265-6769-737465726564'
-    UNION ALL
-    SELECT m.user_id, '00000000-0000-7265-6769-737465726564'::uuid, m.room_id
+    -- An old manual grant counts as registration. Keep existing dates and invites.
+    UPDATE usr u SET registered_at = now() AT TIME ZONE 'UTC', version_id = gen_random_uuid()
+    FROM role_member rm
+    WHERE rm.room_id = server_id AND rm.role_id = registered_id
+      AND rm.user_id = u.id AND u.registered_at IS NULL;
+
+    INSERT INTO role_member (user_id, role_id, room_id)
+    SELECT m.user_id, registered_id, server_id
     FROM room_member m JOIN usr u ON u.id = m.user_id
-    WHERE m.room_id = '00000000-0000-7000-0000-736572766572'
-      AND m.membership = 'Join' AND u.registered_at IS NOT NULL;
-
-ALTER TABLE role_member ADD CONSTRAINT registered_role_is_automatic
-    CHECK (role_id <> '00000000-0000-7265-6769-737465726564') NOT VALID;
+    WHERE m.room_id = server_id AND m.membership = 'Join' AND u.registered_at IS NOT NULL
+    ON CONFLICT DO NOTHING;
+END $$;

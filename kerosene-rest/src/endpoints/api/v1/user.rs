@@ -9,7 +9,7 @@ use common::{
     v2::types::media::MediaLinkType,
 };
 use lamprey_backend_services::{
-    compat::types::{DbUserCreate, RoomMemberPut, UserIdReq},
+    compat::types::{DbUserCreate, UserIdReq},
     services::media::MediaLinker,
 };
 
@@ -372,7 +372,7 @@ pub async fn create(
 
     let mut data = globals.begin().await.cast_internal()?;
     let mut user = data
-        .user_create(DbUserCreate {
+        .user_create_on_server(DbUserCreate {
             id: None,
             parent_id,
             name: create.name,
@@ -390,9 +390,6 @@ pub async fn create(
     // or i could make it more restricted, ie. don't let people see who created an application?
     user.parent_id = None;
 
-    data.room_member_put(SERVER_ROOM_ID, user.id, None, RoomMemberPut::default())
-        .await
-        .cast_internal()?;
     data.session_set_status(session.id, SessionStatus::Authorized { user_id: user.id })
         .await
         .cast_internal()?;

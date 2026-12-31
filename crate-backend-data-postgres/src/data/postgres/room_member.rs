@@ -262,9 +262,8 @@ impl DataRoomMember for Postgres {
                 DbRoomMember,
                 r#"
                 with r as (
-                    select user_id, array_agg(role_id) as roles from effective_role_member role_member
-                    join role on role.room_id = role_member.room_id and role_member.role_id = role.id
-                    where role_member.room_id = $1
+                    select user_id, array_agg(role_id) as roles from role_member
+                    join role on role.room_id = $1 and role_member.role_id = role.id
                     group by user_id
                 )
             	SELECT
@@ -305,9 +304,8 @@ impl DataRoomMember for Postgres {
             DbRoomMember,
             r#"
             with r as (
-                select user_id, array_agg(role_id) as roles from effective_role_member role_member
-                join role on role.room_id = role_member.room_id and role_member.role_id = role.id
-                where role_member.room_id = $1
+                select user_id, array_agg(role_id) as roles from role_member
+                join role on role.room_id = $1 and role_member.role_id = role.id
                 group by user_id
             )
         	SELECT
@@ -352,9 +350,8 @@ impl DataRoomMember for Postgres {
             DbRoomMember,
             r#"
             with r as (
-                select user_id, array_agg(role_id) as roles from effective_role_member role_member
-                join role on role.room_id = role_member.room_id and role_member.role_id = role.id
-                where role_member.room_id = $1
+                select user_id, array_agg(role_id) as roles from role_member
+                join role on role.room_id = $1 and role_member.role_id = role.id
                 group by user_id
             )
         	SELECT
@@ -393,9 +390,8 @@ impl DataRoomMember for Postgres {
             DbRoomMember,
             r#"
             with r as (
-                select user_id, array_agg(role_id) as roles from effective_role_member role_member
-                join role on role.room_id = role_member.room_id and role_member.role_id = role.id
-                where role_member.room_id = $1
+                select user_id, array_agg(role_id) as roles from role_member
+                join role on role.room_id = $1 and role_member.role_id = role.id
                 group by user_id
             )
         	SELECT
@@ -697,9 +693,8 @@ impl DataRoomMember for Postgres {
             DbRoomMember,
             r#"
             with r as (
-                select user_id, array_agg(role_id) as roles from effective_role_member role_member
-                join role on role.room_id = role_member.room_id and role_member.role_id = role.id
-                where role_member.room_id = $1
+                select user_id, array_agg(role_id) as roles from role_member
+                join role on role.room_id = $1 and role_member.role_id = role.id
                 group by user_id
             )
             SELECT

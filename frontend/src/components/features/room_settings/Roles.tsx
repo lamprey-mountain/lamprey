@@ -514,8 +514,7 @@ const RoleEditor = (props: {
 	const roomMembers2 = useRoomMembers();
 	const [, modalCtl] = useModals();
 	const [activeTab, setActiveTab] = createSignal<"role" | "members">("role");
-	const automatic = () =>
-		props.edit.role.id === SERVER_REGISTERED_ROLE_ID;
+	const isRegisteredRole = () => props.edit.role.id === SERVER_REGISTERED_ROLE_ID;
 	const canEdit = createMemo(() => props.canEditRole(props.edit.role as Role));
 	const [memberSearch, setMemberSearch] = createSignal("");
 	const [savingRole, setSavingRole] = createSignal(false);
@@ -591,7 +590,7 @@ const RoleEditor = (props: {
 				<button
 					type="button"
 					class="button danger"
-					disabled={!canEdit() || automatic()}
+					disabled={!canEdit() || isRegisteredRole()}
 					onClick={deleteRole(props.edit.role.id!)}
 				>
 					delete role
@@ -668,7 +667,7 @@ const RoleEditor = (props: {
 							id={`role-${props.edit.role.id}-${i.key}`}
 							checked={(props.edit.role as Role)[i.key]}
 							disabled={
-								!canEdit() || (automatic() && i.key === "is_self_applicable")
+								!canEdit() || (isRegisteredRole() && i.key === "is_self_applicable")
 							}
 							onChange={(checked) => {
 								props.edit.setRole((r) => ({
@@ -703,8 +702,8 @@ const RoleEditor = (props: {
 			</Show>
 			<Show when={activeTab() === "members"}>
 				<div class="members-tab">
-					<Show when={automatic()}>
-						<p>Members get this role automatically when they register.</p>
+					<Show when={isRegisteredRole()}>
+						<p>Granting this role registers a guest permanently. Removing it only revokes the role.</p>
 					</Show>
 					<div class="members-header">
 						<Search
@@ -715,7 +714,7 @@ const RoleEditor = (props: {
 						<button
 							type="button"
 							class="button primary"
-							disabled={!canEdit() || automatic()}
+							disabled={!canEdit()}
 							onClick={addMember}
 						>
 							add member
@@ -735,7 +734,7 @@ const RoleEditor = (props: {
 										<button
 											type="button"
 											class="button"
-											disabled={!canEdit() || automatic()}
+											disabled={!canEdit()}
 											onClick={() => removeMember(member.user_id)}
 										>
 											remove

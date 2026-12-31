@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            with r as (\n                select user_id, array_agg(role_id) as roles from effective_role_member role_member\n                join role on role.room_id = role_member.room_id and role_member.role_id = role.id\n                where role_member.room_id = $1\n                group by user_id\n            )\n            SELECT\n                room_id,\n                m.user_id,\n                membership as \"membership: _\",\n                override_name,\n                override_description,\n                joined_at,\n                origin,\n                mute,\n                deaf,\n                timeout_until,\n                quarantined,\n                coalesce(r.roles, '{}') as \"roles!\"\n            FROM room_member m\n            left join r on r.user_id = m.user_id\n            WHERE room_id = $1 AND membership = 'Join'\n            ",
+  "query": "with r as (\n    select user_id, role.room_id, array_agg(role_id) as roles from role_member\n    join role on role_member.role_id = role.id\n    where user_id = $1 AND role.room_id = ANY($2::uuid[])\n    group by user_id, role.room_id\n)\nSELECT\n    m.room_id,\n    m.user_id,\n    membership as \"membership: _\",\n    override_name,\n    override_description,\n    joined_at,\n    origin,\n    mute,\n    deaf,\n    timeout_until,\n    coalesce(r.roles, '{}') as \"roles!\",\n    quarantined\nFROM room_member m\nleft join r on r.room_id = m.room_id AND r.user_id = m.user_id\nWHERE m.user_id = $1 AND m.room_id = ANY($2::uuid[]) AND m.membership = 'Join'",
   "describe": {
     "columns": [
       {
@@ -126,6 +126,12 @@
       },
       {
         "ordinal": 10,
+        "name": "roles!",
+        "type_info": "UuidArray",
+        "origin": "Expression"
+      },
+      {
+        "ordinal": 11,
         "name": "quarantined",
         "type_info": "Bool",
         "origin": {
@@ -134,17 +140,12 @@
             "name": "quarantined"
           }
         }
-      },
-      {
-        "ordinal": 11,
-        "name": "roles!",
-        "type_info": "UuidArray",
-        "origin": "Expression"
       }
     ],
     "parameters": {
       "Left": [
-        "Uuid"
+        "Uuid",
+        "UuidArray"
       ]
     },
     "nullable": [
@@ -158,9 +159,9 @@
       false,
       false,
       true,
-      false,
-      null
+      null,
+      false
     ]
   },
-  "hash": "15d97722830d798fc32fec606a702f2a9a825c3b4d2043533b7cc7de8091e952"
+  "hash": "6a70b9a0c1a8d5dd27678460485a17511363eceed5deeba17a609b21843e76e0"
 }
