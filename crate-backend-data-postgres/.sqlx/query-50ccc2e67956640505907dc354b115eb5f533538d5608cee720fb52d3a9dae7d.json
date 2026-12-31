@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n            \tSELECT\n                    a.id, a.owner_id, a.name, a.description, a.public, a.oauth_secret, a.oauth_redirect_uris, a.oauth_confidential,\n                    a.url_homepage, a.url_terms_of_service, a.url_privacy_policy,\n                    b.application_id as \"bridge_id?\", b.platform_name, b.platform_url, b.platform_description\n                FROM application a\n                LEFT JOIN application_bridge b ON a.id = b.application_id\n                WHERE a.owner_id = $1 AND a.deleted_at IS NULL AND a.id > $2 AND a.id < $3\n            \tORDER BY (CASE WHEN $4 = 'f' THEN a.id END), a.id DESC LIMIT $5\n                ",
+  "query": "\n        \tSELECT\n                a.id, a.owner_id, a.name, a.description, a.public, a.oauth_redirect_uris, a.oauth_confidential,\n                a.url_homepage, a.url_terms_of_service, a.url_privacy_policy,\n                b.application_id as \"bridge_id?\", b.platform_name, b.platform_url, b.platform_description\n            FROM application a\n            LEFT JOIN application_bridge b ON a.id = b.application_id\n            WHERE a.id = $1 AND a.deleted_at IS NULL\n            ",
   "describe": {
     "columns": [
       {
@@ -60,17 +60,6 @@
       },
       {
         "ordinal": 5,
-        "name": "oauth_secret",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "application",
-            "name": "oauth_secret"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
         "name": "oauth_redirect_uris",
         "type_info": "Jsonb",
         "origin": {
@@ -81,7 +70,7 @@
         }
       },
       {
-        "ordinal": 7,
+        "ordinal": 6,
         "name": "oauth_confidential",
         "type_info": "Bool",
         "origin": {
@@ -92,7 +81,7 @@
         }
       },
       {
-        "ordinal": 8,
+        "ordinal": 7,
         "name": "url_homepage",
         "type_info": "Text",
         "origin": {
@@ -103,7 +92,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "url_terms_of_service",
         "type_info": "Text",
         "origin": {
@@ -114,7 +103,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 9,
         "name": "url_privacy_policy",
         "type_info": "Text",
         "origin": {
@@ -125,7 +114,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "bridge_id?",
         "type_info": "Uuid",
         "origin": {
@@ -136,7 +125,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 11,
         "name": "platform_name",
         "type_info": "Text",
         "origin": {
@@ -147,7 +136,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 12,
         "name": "platform_url",
         "type_info": "Text",
         "origin": {
@@ -158,7 +147,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 13,
         "name": "platform_description",
         "type_info": "Text",
         "origin": {
@@ -171,11 +160,7 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
-        "Uuid",
-        "Uuid",
-        "Text",
-        "Int8"
+        "Uuid"
       ]
     },
     "nullable": [
@@ -184,17 +169,16 @@
       false,
       true,
       false,
-      true,
       false,
       false,
       true,
       true,
       true,
-      false,
+      true,
       true,
       true,
       true
     ]
   },
-  "hash": "e99c9bcb97b8ce3e62253abbf8f98544fe9ca0a76891aed756e2a3049406c561"
+  "hash": "50ccc2e67956640505907dc354b115eb5f533538d5608cee720fb52d3a9dae7d"
 }

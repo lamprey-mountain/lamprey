@@ -1,22 +1,44 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n        \tSELECT\n                a.id, a.owner_id, a.name, a.description, a.public, a.oauth_secret, a.oauth_redirect_uris, a.oauth_confidential,\n                a.url_homepage, a.url_terms_of_service, a.url_privacy_policy,\n                b.application_id as \"bridge_id?\", b.platform_name, b.platform_url, b.platform_description\n            FROM application a\n            LEFT JOIN application_bridge b ON a.id = b.application_id\n            WHERE a.id = $1 AND a.deleted_at IS NULL\n            ",
+  "query": "\n            select\n                c.application_id, c.scopes as scopes, c.created_at,\n                a.owner_id as app_owner_id, a.name as app_name, a.description as app_description,\n                a.public as app_public,\n                a.oauth_redirect_uris as app_oauth_redirect_uris, a.oauth_confidential as app_oauth_confidential,\n                a.url_homepage as app_url_homepage, a.url_terms_of_service as app_url_terms_of_service, a.url_privacy_policy as app_url_privacy_policy,\n                b.platform_name as \"bridge_platform_name?\", b.platform_url as \"bridge_platform_url?\", b.platform_description as \"bridge_platform_description?\"\n            from connection c\n            join application a on c.application_id = a.id\n            left join application_bridge b on a.id = b.application_id\n            where c.user_id = $1 and c.application_id = $2\n            ",
   "describe": {
     "columns": [
       {
         "ordinal": 0,
-        "name": "id",
+        "name": "application_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
-            "table": "application",
-            "name": "id"
+            "table": "connection",
+            "name": "application_id"
           }
         }
       },
       {
         "ordinal": 1,
-        "name": "owner_id",
+        "name": "scopes",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "connection",
+            "name": "scopes"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "connection",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "app_owner_id",
         "type_info": "Uuid",
         "origin": {
           "Table": {
@@ -26,8 +48,8 @@
         }
       },
       {
-        "ordinal": 2,
-        "name": "name",
+        "ordinal": 4,
+        "name": "app_name",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -37,8 +59,8 @@
         }
       },
       {
-        "ordinal": 3,
-        "name": "description",
+        "ordinal": 5,
+        "name": "app_description",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -48,8 +70,8 @@
         }
       },
       {
-        "ordinal": 4,
-        "name": "public",
+        "ordinal": 6,
+        "name": "app_public",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -59,19 +81,8 @@
         }
       },
       {
-        "ordinal": 5,
-        "name": "oauth_secret",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "application",
-            "name": "oauth_secret"
-          }
-        }
-      },
-      {
-        "ordinal": 6,
-        "name": "oauth_redirect_uris",
+        "ordinal": 7,
+        "name": "app_oauth_redirect_uris",
         "type_info": "Jsonb",
         "origin": {
           "Table": {
@@ -81,8 +92,8 @@
         }
       },
       {
-        "ordinal": 7,
-        "name": "oauth_confidential",
+        "ordinal": 8,
+        "name": "app_oauth_confidential",
         "type_info": "Bool",
         "origin": {
           "Table": {
@@ -92,8 +103,8 @@
         }
       },
       {
-        "ordinal": 8,
-        "name": "url_homepage",
+        "ordinal": 9,
+        "name": "app_url_homepage",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -103,8 +114,8 @@
         }
       },
       {
-        "ordinal": 9,
-        "name": "url_terms_of_service",
+        "ordinal": 10,
+        "name": "app_url_terms_of_service",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -114,8 +125,8 @@
         }
       },
       {
-        "ordinal": 10,
-        "name": "url_privacy_policy",
+        "ordinal": 11,
+        "name": "app_url_privacy_policy",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -125,19 +136,8 @@
         }
       },
       {
-        "ordinal": 11,
-        "name": "bridge_id?",
-        "type_info": "Uuid",
-        "origin": {
-          "Table": {
-            "table": "application_bridge",
-            "name": "application_id"
-          }
-        }
-      },
-      {
         "ordinal": 12,
-        "name": "platform_name",
+        "name": "bridge_platform_name?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -148,7 +148,7 @@
       },
       {
         "ordinal": 13,
-        "name": "platform_url",
+        "name": "bridge_platform_url?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -159,7 +159,7 @@
       },
       {
         "ordinal": 14,
-        "name": "platform_description",
+        "name": "bridge_platform_description?",
         "type_info": "Text",
         "origin": {
           "Table": {
@@ -171,6 +171,7 @@
     ],
     "parameters": {
       "Left": [
+        "Uuid",
         "Uuid"
       ]
     },
@@ -178,12 +179,12 @@
       false,
       false,
       false,
-      true,
-      false,
-      true,
       false,
       false,
       true,
+      false,
+      false,
+      false,
       true,
       true,
       true,
@@ -192,5 +193,5 @@
       true
     ]
   },
-  "hash": "1f939152abfd3f6089f4ebecbe84cd7c7521715503cca6346afa8dff99ce0daa"
+  "hash": "c469451783a5248b97b500997b8a9bf96377ce9d926b969d3b758792a50d73cd"
 }
