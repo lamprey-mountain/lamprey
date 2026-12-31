@@ -51,6 +51,8 @@ pub enum Toplevel {
 pub struct Folder {
     pub id: Uuid,
     pub name: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
     // TODO: validate length
     pub items: Vec<Item>,
 }
