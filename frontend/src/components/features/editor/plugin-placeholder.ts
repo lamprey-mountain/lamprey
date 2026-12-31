@@ -18,7 +18,12 @@ export function createPlaceholderPlugin() {
 			decorations(state) {
 				const text = placeholderPluginKey.getState(state);
 				if (!text) return DecorationSet.empty;
-				const isEmpty = !state.doc.firstChild?.content.size;
+				const { doc } = state;
+				const isEmpty =
+					!doc.content.size ||
+					(doc.childCount === 1 &&
+						doc.firstChild?.type.name === "paragraph" &&
+						!doc.firstChild.content.size);
 				if (!isEmpty) return DecorationSet.empty;
 
 				const widget = Decoration.widget(0, () => {

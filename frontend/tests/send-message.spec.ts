@@ -1,3 +1,4 @@
+import type { Locator } from "@playwright/test";
 import { expect, test } from "./fixtures";
 
 /**
@@ -73,6 +74,84 @@ async function setupTestEnvironment(page: any) {
 function getMessageInput(page: any) {
 	return page.locator(".message-input .text .ProseMirror");
 }
+
+// Exercise ProseMirror's actual copy/paste handlers without sharing the OS
+// clipboard between Playwright workers.
+function copy(input: Locator) {
+	return input.evaluate((element) => {
+		const clipboardData = new DataTransfer();
+		element.dispatchEvent(
+			new ClipboardEvent("copy", { clipboardData, bubbles: true, cancelable: true }),
+		);
+		return {
+			text: clipboardData.getData("text/plain"),
+			html: clipboardData.getData("text/html"),
+		};
+	});
+}
+
+function paste(input: Locator, data: { text: string; html?: string }) {
+	return input.evaluate((element, { text, html }) => {
+		const clipboardData = new DataTransfer();
+		clipboardData.setData("text/plain", text);
+		if (html) clipboardData.setData("text/html", html);
+		element.dispatchEvent(
+			new ClipboardEvent("paste", { clipboardData, bubbles: true, cancelable: true }),
+		);
+	}, data);
+}
+
+test("paste a fence and clear the whole block", async ({ navigateTo, page }) => {
+	await navigateTo("/");
+	await setupTestEnvironment(page);
+	const input: Locator = getMessageInput(page);
+	await input.click();
+	const text = "```ts\n  a < b\n```";
+	await paste(input, { text });
+	const code = input.locator(":scope > pre > code");
+	await expect(code).toHaveAttribute("data-language", "ts");
+	expect(await code.textContent()).toBe(text);
+	await page.keyboard.press("ControlOrMeta+a");
+	expect((await copy(input)).text).toBe(text);
+	await page.keyboard.press("Backspace");
+	await expect(input.locator("pre")).toHaveCount(0);
+	await page.keyboard.type("plain");
+	await expect(input.locator(":scope > p")).toHaveText("plain");
+});
+
+test("pasting over a quote or clearing it first keeps the same blocks", async ({
+	navigateTo,
+	page,
+}) => {
+	await navigateTo("/");
+	await setupTestEnvironment(page);
+	const input: Locator = getMessageInput(page);
+	await input.click();
+	const text = "> foo\nbar";
+	await paste(input, { text });
+	for (const clear of [false, true]) {
+		await page.keyboard.press("ControlOrMeta+a");
+		const data = await copy(input);
+		expect(data.text).toBe(text);
+		expect(data.html).toContain("data-pm-slice=");
+		if (clear) await page.keyboard.press("Backspace");
+		await paste(input, data);
+		await expect(input.locator(":scope > blockquote > p")).toHaveText("foo");
+		await expect(input.locator(":scope > p")).toHaveText(["bar"]);
+	}
+	await page.keyboard.press("ControlOrMeta+a");
+	expect((await copy(input)).text).toBe(text);
+});
+
+test("paste an HTML heading as editable markdown", async ({ navigateTo, page }) => {
+	await navigateTo("/");
+	await setupTestEnvironment(page);
+	const input: Locator = getMessageInput(page);
+	await input.click();
+	await paste(input, { text: "test", html: "<h1>test</h1>" });
+	await expect(input.locator(":scope > p")).toHaveText("# test");
+	await expect(input.locator("h1")).toHaveCount(0);
+});
 
 test.describe("Message Sending", () => {
 	test("basic message sending with is_local echo", async ({

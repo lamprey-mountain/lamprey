@@ -8,7 +8,7 @@ import {
 } from "prosemirror-state";
 import { liftTarget } from "prosemirror-transform";
 import { schema } from "./schema.ts";
-import { serializeToMarkdown } from "./serializer.ts";
+import { serializeMarkdownFragment } from "./serializer.ts";
 
 interface LineBounds {
 	start: number;
@@ -54,10 +54,6 @@ function isolateLine(tr: Transaction, bounds: LineBounds): number {
 	return tr.mapping.map(bounds.start);
 }
 
-// FIXME: always convert "> foo" into blockquotes
-// FIXME: always convert "```" into codeblocks
-// right now some things, like pasting, fails
-// i probably need to refactor this from being like input rules into something else entirely?
 export function createMarkdownInputRulesPlugin() {
 	return new Plugin({
 		key: new PluginKey("markdownHybrid"),
@@ -199,7 +195,8 @@ export function createMarkdownInputRulesPlugin() {
 				return false;
 			},
 
-			clipboardTextSerializer: (slice) => serializeToMarkdown(slice.content),
+			clipboardTextSerializer: (slice) =>
+				serializeMarkdownFragment(slice.content),
 			clipboardSerializer: DOMSerializer.fromSchema(schema),
 		},
 	});

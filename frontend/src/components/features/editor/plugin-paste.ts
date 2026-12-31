@@ -1,6 +1,11 @@
-import { Parser } from "@lamprey/markdown";
-import { DOMParser } from "prosemirror-model";
-import { Plugin, PluginKey, TextSelection } from "prosemirror-state";
+import { DOMParser, Slice } from "prosemirror-model";
+import {
+	AllSelection,
+	Plugin,
+	PluginKey,
+	TextSelection,
+} from "prosemirror-state";
+import { parserResource } from "@/lib/markdown";
 import { initTurndownService } from "@/lib/markdown/turndown";
 import { serializeToEditorHTML } from "./editor-html.ts";
 import { schema } from "./schema.ts";
@@ -35,16 +40,30 @@ export function createPastePlugin() {
 				const html = event.clipboardData?.getData("text/html");
 				const plainText = event.clipboardData?.getData("text/plain");
 
-				// TODO: return false if this is prosemirror data?
+				// ProseMirror already decoded the slice (including open edges and
+				// context). It also knows to insert literal text inside a code block.
+				const { selection } = view.state;
+				if (
+					selection.$from.parent.type.spec.code ||
+					html?.includes("data-pm-slice=")
+				) {
+					return false;
+				}
 
-				const str = html
-					? turndown.turndown(html)
-					: (plainText ??
-						slice.content.textBetween(0, slice.content.size, "\n"));
+				// Code editors often put highlighted spans alongside the source on
+				// the clipboard. Turndown would escape the backticks in those spans.
+				const fenced = plainText && /^`{3,}[^\r\n]*\r?\n/.test(plainText);
+				const str =
+					html && !fenced
+						? turndown.turndown(html)
+						: (plainText ??
+							slice.content.textBetween(0, slice.content.size, "\n"));
 
 				const tr = view.state.tr;
 				if (
-					!tr.selection.empty &&
+					selection instanceof TextSelection &&
+					!selection.empty &&
+					selection.$from.sameParent(selection.$to) &&
 					/^(https?:\/\/|mailto:)\S+$/i.test(str.trim())
 				) {
 					const url = str.trim();
@@ -61,15 +80,32 @@ export function createPastePlugin() {
 					return true;
 				}
 
-				// TODO: handle if Parser isn't loaded yet, cache a single Parser for everything
-				const parser = new Parser();
-				const parsed = parser.parse(str);
+				const parser = parserResource();
+				if (!parser || !str) return false;
+				const parsed = parser.parse(str.replace(/\r\n?/g, "\n"));
 				const div = document.createElement("div");
-				div.innerHTML = serializeToEditorHTML(parsed.ast());
-				const parsedSlice = DOMParser.fromSchema(schema).parseSlice(div);
+				try {
+					div.innerHTML = serializeToEditorHTML(parsed.ast());
+				} finally {
+					parsed.free();
+				}
+				if (!div.hasChildNodes()) return false;
+
+				// parseSlice opens *every* wrapper at either end, so the first
+				// quote can disappear into the paragraph at the cursor. Only
+				// ordinary paragraph edges should merge into surrounding text.
+				const { content } = DOMParser.fromSchema(schema).parse(div, {
+					preserveWhitespace: "full",
+				});
+				const merge = !(selection instanceof AllSelection);
+				const parsedSlice = new Slice(
+					content,
+					merge && content.firstChild?.type === schema.nodes.paragraph ? 1 : 0,
+					merge && content.lastChild?.type === schema.nodes.paragraph ? 1 : 0,
+				);
 
 				view.dispatch(
-					view.state.tr
+					tr
 						.replaceSelection(parsedSlice)
 						.scrollIntoView()
 						.setMeta("paste", true)
