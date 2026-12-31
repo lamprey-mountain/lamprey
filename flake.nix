@@ -81,7 +81,7 @@
           buildInputs = with pkgs; [
             openssl
             onnxruntime
-          ] ++ lib.optionals pkgs.stdenv.isDarwin [
+          ] ++ lib.optionals pkgs.stdenv.hostPlatform.isDarwin [
             pkgs.libiconv
           ];
 
