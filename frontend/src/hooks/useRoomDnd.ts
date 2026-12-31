@@ -8,9 +8,6 @@ import type {
 	RoomNavMappedItem,
 } from "@/types/room-nav";
 
-// TODO: verify llm generated code
-// (i'm too lazy to manually implement dnd and this seems to work ¯\_(ツ)_/¯)
-
 type DndItem = { type: RoomNavItem["type"]; id: string };
 
 type DndTarget = {
