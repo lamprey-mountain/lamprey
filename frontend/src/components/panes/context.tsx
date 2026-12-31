@@ -568,6 +568,7 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 					<Match when={templates.get(paneType())}>
 						{(template) => {
 							const pane = nodeProps.node as PaneNode<P> & { data: P };
+							let mousePress: PointerEvent | undefined;
 							const [headerExtra, setHeaderExtra] =
 								createSignal<JSX.Element>(null);
 							const meta = () => getMeta(paneType());
@@ -657,7 +658,20 @@ export function createPanes<P extends { type: string }>(props: PanesProps<P>) {
 											</button>
 										</div>
 									</header>
-									<div class="pane-content">
+									<div
+										class="pane-content"
+										onPointerDown={(e) => {
+											// Only mousedown has the click count; pointerdown has the id.
+											mousePress = e.pointerType === "mouse" ? e : undefined;
+										}}
+										onMouseDown={(e) => {
+											const press = mousePress;
+											mousePress = undefined;
+											if (!press || e.detail !== 2 || e.defaultPrevented) return;
+											if (isMaximized() || leafCount() <= 1) return;
+											paneDrag.start(nodeProps.node.id, press);
+										}}
+									>
 										{template()({ pane, setHeaderExtra })}
 									</div>
 									<Show when={dropZone()}>
