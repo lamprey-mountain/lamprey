@@ -253,7 +253,7 @@ impl MediaPipeline {
                 ff.extract_stream(path, out_path, thumb.index).await?;
             } else if thumb.codec_type == MediaType::Video {
                 debug!("generate thumb from video");
-                ff.extract_or_generate_video_thumbnail(path, out_path)
+                ff.extract_or_generate_video_thumbnail(path, out_path, thumb)
                     .await?;
             } else {
                 debug!("no suitable thumbnail codec");
