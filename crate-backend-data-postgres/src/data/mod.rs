@@ -653,8 +653,7 @@ pub trait DataUser {
         owner_id: UserId,
         external_id: &str,
     ) -> Result<Option<UserId>>;
-    /// Record the first registration only. Used directly when the caller is
-    /// already granting the role; otherwise use `Data::user_register`.
+    /// Register a guest without changing their roles.
     async fn user_set_registered(
         &mut self,
         user_id: UserId,

@@ -1,12 +1,13 @@
 -- Fresh installs create these roles later, in the builtin server template.
--- On upgrade, keep custom grants: they now apply to ALL registered accounts.
+-- Keep existing permissions. They now apply to all registered server members.
 DO $$
 DECLARE
     server_id CONSTANT uuid := '00000000-0000-7000-0000-736572766572';
     registered_id CONSTANT uuid := '00000000-0000-7265-6769-737465726564';
-    prev_everyone CONSTANT permission[] := ARRAY[
-        'DmCreate', 'FriendCreate', 'RoomCreate', 'RoomJoin', 'UserManageSelf', 'UserProfileSelf'
-    ]::permission[];
+    registered_time CONSTANT timestamp := now() AT TIME ZONE 'UTC';
+    -- PostgreSQL < 18 has no uuidv7(). Use the registration time in milliseconds.
+    unix_ms CONSTANT bigint := floor(extract(epoch FROM registered_time) * 1000)::bigint;
+    v7_prefix CONSTANT text := lpad(to_hex(unix_ms), 12, '0') || '7';
     registered_defaults CONSTANT permission[] := ARRAY[
         'ApplicationCreate', 'RoomCreate', 'RoomJoinPublic', 'InviteCreate'
     ]::permission[];
@@ -19,31 +20,19 @@ BEGIN
         INSERT INTO role (id, version_id, room_id, name, description, allow, deny,
                           is_mentionable, is_self_applicable, position, hoist, sticky)
         VALUES (registered_id, registered_id, server_id, 'registered',
-                'Automatically granted to registered users', registered_defaults,
+                'A role for people who can log back in and are trusted by other members.',
+                registered_defaults,
                 '{}'::permission[], false, false, 1, false, false);
     ELSE
-        -- Public joins previously checked the account's registration date.
-        -- Carry this ability forward even if the other grants were customized.
-        UPDATE role SET is_self_applicable = false,
-            allow = CASE
-                WHEN allow = ARRAY['ApplicationCreate']::permission[] AND cardinality(deny) = 0
-                    THEN registered_defaults
-                WHEN NOT ('RoomJoinPublic'::permission = ANY(deny))
-                 AND NOT ('RoomJoinPublic'::permission = ANY(allow))
-                    THEN array_append(allow, 'RoomJoinPublic'::permission)
-                ELSE allow END
-        WHERE room_id = server_id AND id = registered_id;
+        -- Self-assignment would let guests register themselves.
+        UPDATE role SET is_self_applicable = false
+        WHERE room_id = server_id AND id = registered_id AND is_self_applicable;
     END IF;
 
-    -- Only move RoomCreate off a stock everyone role if registered grants it.
-    UPDATE role SET allow = array_remove(allow, 'RoomCreate'::permission)
-    WHERE room_id = server_id AND id = server_id AND cardinality(deny) = 0
-      AND allow @> prev_everyone AND allow <@ prev_everyone
-      AND EXISTS (SELECT FROM role WHERE room_id = server_id AND id = registered_id
-                  AND 'RoomCreate'::permission = ANY(allow));
-
     -- An old manual grant counts as registration. Keep existing dates and invites.
-    UPDATE usr u SET registered_at = now() AT TIME ZONE 'UTC', version_id = gen_random_uuid()
+    UPDATE usr u SET registered_at = registered_time,
+        -- Keep the random suffix and UUID variant, replacing the timestamp and version.
+        version_id = (v7_prefix || right(replace(gen_random_uuid()::text, '-', ''), 19))::uuid
     FROM role_member rm
     WHERE rm.room_id = server_id AND rm.role_id = registered_id
       AND rm.user_id = u.id AND u.registered_at IS NULL;

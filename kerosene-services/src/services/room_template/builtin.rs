@@ -81,7 +81,9 @@ pub fn server_room() -> RoomTemplateSnapshot {
             RoomTemplateRole {
                 id: *SERVER_REGISTERED_ROLE_ID,
                 inner: RoleCreate::new("registered")
-                    .description("Granted on registration. Assigning this role registers a guest.")
+                    .description(
+                        "A role for people who can log back in and are trusted by other members.",
+                    )
                     .allow(SERVER_REGISTERED),
                 position: 1,
             },
