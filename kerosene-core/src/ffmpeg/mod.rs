@@ -128,10 +128,18 @@ impl Ffmpeg {
         &self,
         in_path: &Path,
         out_path: &Path,
+        mime: &str,
         size: u32,
         animate: bool,
     ) -> Result<(), FfmpegError> {
         let mut cmd = Command::new(self.resolved_ffmpeg_path());
+        if matches!(mime, "video/webm" | "video/x-matroska" | "video/matroska")
+            && let Ok(meta) = self.extract_metadata(in_path).await
+        {
+            for stream in &meta.streams {
+                set_vp9_alpha_decoder(&mut cmd, stream);
+            }
+        }
         cmd.args(["-y", "-i"]).arg(in_path);
 
         if animate {
@@ -255,10 +263,13 @@ impl Ffmpeg {
         &self,
         in_path: &Path,
         out_path: &Path,
+        stream: &metadata::Stream,
     ) -> Result<(), FfmpegError> {
         // TODO: better thumbnail generation logic for videos
         // eg. skip solid black/white frames at start of video, get thumb x% of the way through the video
-        let output = Command::new(self.resolved_ffmpeg_path())
+        let mut cmd = Command::new(self.resolved_ffmpeg_path());
+        set_vp9_alpha_decoder(&mut cmd, stream);
+        let output = cmd
             .args(["-y", "-i"])
             .arg(in_path)
             .args(["-vf", "thumbnail", "-frames:v", "1", "-f", "webp"])
@@ -333,5 +344,19 @@ impl Ffmpeg {
         } else {
             Err(FfmpegError::Other)
         }
+    }
+}
+
+/// The native VP9 decoder drops WebM's separate alpha plane. Select libvpx
+/// before `-i`, scoped to the tagged stream so other tracks keep their decoder.
+fn set_vp9_alpha_decoder(cmd: &mut Command, stream: &metadata::Stream) {
+    if stream.codec_type == metadata::MediaType::Video
+        && stream.codec_name.as_deref() == Some("vp9")
+        && stream
+            .tags
+            .iter()
+            .any(|(key, value)| key.eq_ignore_ascii_case("alpha_mode") && value == "1")
+    {
+        cmd.arg(format!("-c:{}", stream.index)).arg("libvpx-vp9");
     }
 }
