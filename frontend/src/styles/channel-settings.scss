@@ -55,6 +55,7 @@
 }
 
 .channel-settings-permissions {
+	position: relative;
 	height: 100%;
 	overflow: hidden;
 
@@ -75,11 +76,12 @@
 	}
 
 	.savebar-sizer {
-		margin: 0 16px;
+		margin-inline: 8px;
 	}
 
 	.savebar {
-		left: 8px;
+		position: absolute;
+		inset-inline-start: 8px;
 	}
 
 	.permissions-header {
