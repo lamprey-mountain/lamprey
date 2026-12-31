@@ -128,6 +128,7 @@ impl Ffmpeg {
         &self,
         in_path: &Path,
         out_path: &Path,
+        mime: &str,
         size: u32,
         animate: bool,
     ) -> Result<(), FfmpegError> {
@@ -135,7 +136,18 @@ impl Ffmpeg {
         cmd.args(["-y", "-i"]).arg(in_path);
 
         if animate {
-            // Generate animated WebP for thumbnails
+            // Let the WebP muxer keep each frame's delay, including the final hold
+            // that libwebp_anim would estimate from the preceding frames.
+            if matches!(mime, "image/gif" | "image/png" | "image/apng" | "image/webp") {
+                cmd.args([
+                    "-c:v",
+                    "libwebp",
+                    "-fps_mode",
+                    "passthrough",
+                    "-enc_time_base",
+                    "1:1000",
+                ]);
+            }
             cmd.args([
                 "-vf",
                 &format!("scale={size}:{size}:force_original_aspect_ratio=decrease"),

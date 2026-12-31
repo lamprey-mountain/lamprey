@@ -282,6 +282,7 @@ impl MediaItem {
                     .generate_thumbnail(
                         source_tempfile.file_path(),
                         output_tempfile.file_path(),
+                        &mime,
                         width,
                         animate,
                     )
