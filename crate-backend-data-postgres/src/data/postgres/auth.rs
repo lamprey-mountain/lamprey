@@ -4,6 +4,7 @@ use common::v1::types::email::EmailAddr;
 use common::v1::types::error::{ApiError, ErrorCode};
 use common::v1::types::util::Time;
 use common::v1::types::{ApplicationId, SessionId};
+use lamprey_backend_core::types::auth::PasswordHash;
 use sqlx::{query, query_as, query_scalar};
 use uuid::Uuid;
 
@@ -73,24 +74,24 @@ impl DataAuth for Postgres {
         Ok(())
     }
 
-    async fn auth_password_set(&mut self, user_id: UserId, hash: &str) -> Result<()> {
+    async fn auth_password_set(&mut self, user_id: UserId, hash: &PasswordHash) -> Result<()> {
         let mut conn = self.acquire().await?;
         query!(
             "update usr set password_hash = $2 where id = $1",
             *user_id,
-            hash
+            hash.expose()
         )
         .execute(conn.ext())
         .await?;
         Ok(())
     }
 
-    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<String>> {
+    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<PasswordHash>> {
         let mut conn = self.acquire().await?;
         let hash = query_scalar!("select password_hash from usr where id = $1", *user_id)
             .fetch_optional(conn.ext())
             .await?;
-        Ok(hash.flatten())
+        Ok(hash.flatten().map(PasswordHash::new))
     }
 
     async fn auth_password_delete(&mut self, user_id: UserId) -> Result<()> {

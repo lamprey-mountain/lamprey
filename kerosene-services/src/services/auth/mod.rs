@@ -11,6 +11,7 @@ use common::v1::types::misc::binary::Binary;
 use common::v1::types::util::{Changes, Time};
 use common::v1::types::{MessageSync, Session, SessionId, SessionStatus};
 use dashmap::DashMap;
+use kerosene_core::types::auth::PasswordHash;
 use lamprey_backend_data_postgres::types::EmailPurpose;
 use time::Duration;
 use uuid::Uuid;
@@ -88,16 +89,18 @@ impl ServiceAuth {
     }
 
     /// Store the parameters and fresh salt alongside the digest in one PHC string.
-    fn hash_password(password: &str) -> Result<String> {
+    fn hash_password(password: &str) -> Result<PasswordHash> {
         let salt: [u8; 32] = rand::random();
-        argon2::hash_encoded(password.as_bytes(), &salt, &argon2::Config::default()).map_err(|e| {
-            tracing::error!("failed to hash password: {e}");
-            Error::Internal("failed to hash password".to_owned())
-        })
+        argon2::hash_encoded(password.as_bytes(), &salt, &argon2::Config::default())
+            .map(PasswordHash::new)
+            .map_err(|e| {
+                tracing::error!("failed to hash password: {e}");
+                Error::Internal("failed to hash password".to_owned())
+            })
     }
 
-    fn verify_password(password: &str, hash: &str) -> bool {
-        argon2::verify_encoded(hash, password.as_bytes()).unwrap_or(false)
+    fn verify_password(password: &str, hash: &PasswordHash) -> bool {
+        argon2::verify_encoded(hash.expose(), password.as_bytes()).unwrap_or(false)
     }
 
     /// collect the authentication state for a user
@@ -465,20 +468,23 @@ impl ServiceAuth {
 
 #[cfg(test)]
 mod tests {
-    use super::ServiceAuth;
+    use super::{PasswordHash, ServiceAuth};
 
     #[test]
     fn password_round_trip() {
         let hash = ServiceAuth::hash_password("test password").unwrap();
         assert!(ServiceAuth::verify_password("test password", &hash));
         assert!(!ServiceAuth::verify_password("wrong password", &hash));
-        assert!(!ServiceAuth::verify_password("test password", "malformed"));
+        assert_eq!(format!("{hash:?}"), "PasswordHash([REDACTED])");
+        let malformed = PasswordHash::new("malformed".into());
+        assert!(!ServiceAuth::verify_password("test password", &malformed));
     }
 
     #[test]
     fn verifies_stored_parameters_instead_of_current_defaults() {
         let hash =
             argon2::hash_encoded(b"example", b"example salt", &argon2::Config::owasp3()).unwrap();
+        let hash = PasswordHash::new(hash);
         assert!(ServiceAuth::verify_password("example", &hash));
     }
 }

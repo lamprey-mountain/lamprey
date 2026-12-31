@@ -37,6 +37,7 @@ pub use lamprey_backend_core::data::{
     DataSearchQueue, DataTag, DataThread, DataThreadMember, DataUnread, DataUserEmail,
     DataUserRelationship, DataWebhook, DbReadState,
 };
+use lamprey_backend_core::types::auth::PasswordHash;
 use uuid::Uuid;
 
 use crate::error::Result;
@@ -649,8 +650,8 @@ pub trait DataAuth {
         remote_id: String,
     ) -> Result<Option<UserId>>;
     async fn auth_oauth_delete(&mut self, provider: String, user_id: UserId) -> Result<()>;
-    async fn auth_password_set(&mut self, user_id: UserId, hash: &str) -> Result<()>;
-    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<String>>;
+    async fn auth_password_set(&mut self, user_id: UserId, hash: &PasswordHash) -> Result<()>;
+    async fn auth_password_get(&mut self, user_id: UserId) -> Result<Option<PasswordHash>>;
     async fn auth_password_delete(&mut self, user_id: UserId) -> Result<()>;
     async fn auth_email_create(
         &mut self,

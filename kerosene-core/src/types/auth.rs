@@ -9,6 +9,25 @@ use lamprey::{
     v2::types::{RoomId, UserId},
 };
 
+/// A stored password verifier. Only expose the PHC string to the verifier or database.
+pub struct PasswordHash(zeroize::Zeroizing<String>);
+
+impl PasswordHash {
+    pub fn new(encoded: String) -> Self {
+        Self(zeroize::Zeroizing::new(encoded))
+    }
+
+    pub fn expose(&self) -> &str {
+        self.0.as_str()
+    }
+}
+
+impl std::fmt::Debug for PasswordHash {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("PasswordHash([REDACTED])")
+    }
+}
+
 /// the identity of someone making a request
 // TODO: use Arc<Session>
 #[derive(Debug, Clone)]

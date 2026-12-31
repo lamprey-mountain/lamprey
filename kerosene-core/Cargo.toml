@@ -37,3 +37,4 @@ unicode-segmentation = { workspace = true }
 url = { workspace = true }
 utoipa = { workspace = true, features = ["axum_extras", "url", "uuid"] }
 uuid = { workspace = true }
+zeroize = "1"
