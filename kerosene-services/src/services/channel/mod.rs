@@ -706,12 +706,10 @@ impl ServiceChannels {
         if let Some(room_id) = room_id {
             let automod = srv.automod.load(room_id).await?;
             let ctx = AutomodContext {
-                room_id,
-                user_id,
                 channel_id: json.parent_id,
-                message_id: None,
+                ..AutomodContext::new(room_id, user_id)
             };
-            let scan = automod.scan(&json, &ctx).await;
+            let scan = automod.scan(&json, &ctx).await?;
             if scan.is_triggered() {
                 srv.automod.enforce(&scan, &ctx).await?;
                 scan.ensure_unblocked()?;
@@ -727,7 +725,7 @@ impl ServiceChannels {
             // scan the starter message before creating the thread so a blocked starter message
             // doesn't leave an orphaned thread behind. other actions are enforced on message creation.
             if let Some(starter_message) = &json.starter_message {
-                let scan = automod.scan(starter_message, &ctx).await;
+                let scan = automod.scan(starter_message, &ctx).await?;
                 if scan.is_triggered() && scan.should_block() {
                     srv.automod.enforce(&scan, &ctx).await?;
                     scan.ensure_unblocked()?;
@@ -1455,12 +1453,10 @@ impl ServiceChannels {
         if let Some(room_id) = chan_old.room_id {
             let automod = srv.automod.load(room_id).await?;
             let ctx = AutomodContext {
-                room_id,
-                user_id,
                 channel_id: Some(thread_id),
-                message_id: None,
+                ..AutomodContext::new(room_id, user_id)
             };
-            let scan = automod.scan(&patch, &ctx).await;
+            let scan = automod.scan(&patch, &ctx).await?;
             if scan.is_triggered() {
                 srv.automod.enforce(&scan, &ctx).await?;
                 scan.ensure_unblocked()?;

@@ -464,13 +464,12 @@ impl ServiceMessages {
 
             let automod = srv.automod.load(room_id).await?;
             let ctx = AutomodContext {
-                room_id,
-                user_id: create.user_id,
                 channel_id: Some(create.channel_id),
                 message_id: Some(create.id),
+                ..AutomodContext::new(room_id, create.user_id)
             };
 
-            let scan = automod.scan(json, &ctx).await;
+            let scan = automod.scan(json, &ctx).await?;
             if scan.is_triggered() {
                 srv.automod.enforce(&scan, &ctx).await?;
                 scan.ensure_unblocked()?;

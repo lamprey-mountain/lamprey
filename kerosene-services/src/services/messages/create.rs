@@ -947,11 +947,12 @@ impl ServiceMessages {
             user_id,
             channel_id: Some(op.channel.id),
             message_id: Some(op.message_id),
+            is_webhook: matches!(&op.author, Author::Webhook { .. }),
         };
 
         let scan = match &op.kind {
-            MessageOperationKind::MessageCreate(o) => automod.scan(&o.json, &ctx).await,
-            MessageOperationKind::MessageEdit(o) => automod.scan(&o.json, &ctx).await,
+            MessageOperationKind::MessageCreate(o) => automod.scan(&o.json, &ctx).await?,
+            MessageOperationKind::MessageEdit(o) => automod.scan(&o.json, &ctx).await?,
         };
 
         if scan.is_triggered() {

@@ -41,6 +41,7 @@ pub struct AutomodContext {
     pub user_id: UserId,
     pub channel_id: Option<ChannelId>,
     pub message_id: Option<MessageId>,
+    pub(crate) is_webhook: bool,
 }
 
 // TODO: maybe use this instead of AutomodContext?
@@ -50,6 +51,7 @@ pub struct AutomodContext {
 //     pub room_member: &'a RoomMember,
 //     pub channel: Option<&'a Channel>,
 //     pub message_id: Option<MessageId>,
+    pub(crate) is_webhook: bool,
 // }
 
 impl AutomodScan {
@@ -190,6 +192,12 @@ impl AutomodContext {
             user_id,
             channel_id: None,
             message_id: None,
+            is_webhook: false,
         }
+    }
+
+    /// Webhook users identify the author of an alert, not a joined room member.
+    pub(super) fn member_id(&self) -> Option<UserId> {
+        (!self.is_webhook).then_some(self.user_id)
     }
 }

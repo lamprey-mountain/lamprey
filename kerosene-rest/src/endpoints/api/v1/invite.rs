@@ -509,7 +509,10 @@ async fn invite_use(request: Req<routes::invite_use::Endpoint>) -> Result<impl I
             // scan member with automod
             let automod = srv.automod.load(room.id).await.cast_internal()?;
             let automod_ctx = AutomodContext::new(room.id, actor_id);
-            let scan = automod.scan(&(&member, &actor), &automod_ctx).await;
+            let scan = automod
+                .scan(&(&member, &actor), &automod_ctx)
+                .await
+                .cast_internal()?;
 
             let has_block_action = scan.should_block();
 
