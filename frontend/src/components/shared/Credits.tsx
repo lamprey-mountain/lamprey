@@ -35,6 +35,7 @@ export type CreditsServerInfo = {
 
 type DiagnosticsInfo = {
 	serverInfo?: CreditsServerInfo | null;
+	sessionId?: string;
 	config?: {
 		api_url: string;
 		cdn_url: string;
@@ -240,6 +241,7 @@ export const buildCreditsDiagnostics = (info: DiagnosticsInfo) => {
 		`Permissions: microphone=${permissions.microphone} camera=${permissions.camera} notifications=${permissions.notifications}`,
 		`Context: isSecureContext=${window.isSecureContext} crossOriginIsolated=${window.crossOriginIsolated}`,
 		`Flags: ${[...flags].join(" ") || "(none)"}`,
+		`Session: ${info.sessionId ?? "(no session!)"}`,
 	].join("\n");
 };
 

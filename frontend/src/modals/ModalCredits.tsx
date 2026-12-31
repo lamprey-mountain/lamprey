@@ -78,6 +78,7 @@ export const ModalCredits = () => {
 		]);
 		const text = buildCreditsDiagnostics({
 			serverInfo: serverInfo(),
+			sessionId: api.session()?.id,
 			config,
 			permissions: { microphone, camera, notifications },
 		});
