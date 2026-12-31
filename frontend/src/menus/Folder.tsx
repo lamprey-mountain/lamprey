@@ -1,6 +1,7 @@
 import { useRooms } from "@/api";
 import { useCtx } from "@/app/context";
 import { useModals } from "@/contexts/modal";
+import { readRoomNav } from "@/lib/room-nav";
 import type { RoomNavItem } from "@/types/room-nav";
 import { Item, Menu, Separator } from "./Parts.tsx";
 
@@ -13,8 +14,7 @@ export function FolderMenu(props: FolderMenuProps) {
 	const [, modalctl] = useModals();
 
 	const getFolder = () => {
-		const config = ctx.preferences().frontend.roomNav as RoomNavItem[];
-		if (!config) return null;
+		const config = readRoomNav(ctx.preferences());
 
 		return config.find(
 			(item: RoomNavItem) =>

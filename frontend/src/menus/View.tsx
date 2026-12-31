@@ -4,8 +4,8 @@ import { useCtx } from "@/app/context";
 import { useModals } from "@/contexts/modal";
 import { useReadTracking } from "@/contexts/read-tracking";
 import { useNavigate, useRouter } from "@/contexts/router";
-import { getViewChannels, updateRoomNavView } from "@/lib/room-nav";
-import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
+import { readRoomNav, withRoomNav, getViewChannels, updateRoomNavView } from "@/lib/room-nav";
+import type { RoomNavView } from "@/types/room-nav";
 import { Item, Menu, Separator } from "./Parts.tsx";
 
 type ViewMenuProps = {
@@ -20,8 +20,7 @@ export function ViewMenu(props: ViewMenuProps) {
 	const nav = useNavigate();
 	const router = useRouter();
 
-	const getConfig = () =>
-		(ctx.preferences().frontend.roomNav ?? []) as RoomNavItem[];
+	const getConfig = () => readRoomNav(ctx.preferences());
 
 	const getView = createMemo<RoomNavView | null>(
 		() =>
@@ -36,13 +35,7 @@ export function ViewMenu(props: ViewMenuProps) {
 		const roomNav = updateRoomNavView(getConfig(), props.view_id, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences({
-			...prefs,
-			frontend: {
-				...prefs.frontend,
-				roomNav,
-			},
-		});
+		ctx.setPreferences(withRoomNav(prefs, roomNav));
 	};
 
 	const markAsRead = async () => {

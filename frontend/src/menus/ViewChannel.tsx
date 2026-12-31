@@ -5,11 +5,13 @@ import { useModals } from "@/contexts/modal";
 import { useReadTracking } from "@/contexts/read-tracking";
 import { useNavigate } from "@/contexts/router";
 import {
+	readRoomNav,
+	withRoomNav,
 	getViewChannels,
 	updateRoomNavView,
 	updateViewChannel,
 } from "@/lib/room-nav";
-import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
+import type { RoomNavView } from "@/types/room-nav";
 import { ChannelNotificationMenu } from "./Channel.tsx";
 import { Item, Menu, Separator } from "./Parts.tsx";
 
@@ -26,8 +28,7 @@ export function ViewChannelMenu(props: ViewChannelMenuProps) {
 	const nav = useNavigate();
 	const [, modalCtl] = useModals();
 
-	const getConfig = () =>
-		(ctx.preferences().frontend.roomNav ?? []) as RoomNavItem[];
+	const getConfig = () => readRoomNav(ctx.preferences());
 
 	const getView = createMemo<RoomNavView | null>(
 		() =>
@@ -54,13 +55,7 @@ export function ViewChannelMenu(props: ViewChannelMenuProps) {
 		const roomNav = updateRoomNavView(getConfig(), props.view_id, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences({
-			...prefs,
-			frontend: {
-				...prefs.frontend,
-				roomNav,
-			},
-		});
+		ctx.setPreferences(withRoomNav(prefs, roomNav));
 	};
 
 	const copyId = () => navigator.clipboard.writeText(props.channel_id);

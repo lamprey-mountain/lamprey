@@ -5,8 +5,8 @@ import { useCtx } from "@/app/context";
 import { useCurrentUser } from "@/contexts/currentUser.tsx";
 import { useModals } from "@/contexts/modal.tsx";
 import { usePermissions } from "@/hooks/usePermissions.ts";
-import { getViewChannels, updateRoomNavView } from "@/lib/room-nav";
-import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
+import { readRoomNav, withRoomNav, getViewChannels, updateRoomNavView } from "@/lib/room-nav";
+import type { RoomNavView } from "@/types/room-nav";
 import { Item, Menu } from "./Parts.tsx";
 
 export type ChannelNavMenuProps = {
@@ -33,17 +33,11 @@ export function ChannelNavMenu(props: ChannelNavMenuProps) {
 		if (!viewId) return;
 
 		const prefs = ctx.preferences();
-		const config = (prefs.frontend.roomNav ?? []) as RoomNavItem[];
+		const config = readRoomNav(prefs);
 		const roomNav = updateRoomNavView(config, viewId, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences({
-			...prefs,
-			frontend: {
-				...prefs.frontend,
-				roomNav,
-			},
-		});
+		ctx.setPreferences(withRoomNav(prefs, roomNav));
 	};
 
 	const addChannel = () => {

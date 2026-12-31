@@ -23,7 +23,7 @@ import {
 	useRoomNavKeybinds,
 } from "@/hooks/useRoomNavKeybinds";
 import { flags } from "@/lib/flags";
-import { getLastViewedChannel } from "@/lib/room-nav";
+import { readRoomNav, withRoomNav, getLastViewedChannel } from "@/lib/room-nav";
 import type { RoomNavConfig } from "@/types/room-nav";
 import { icFolder as icFolder1, icHome } from "@/utils/icons";
 import { RoomIcon } from "./User";
@@ -76,13 +76,8 @@ export const RoomNav = () => {
 		);
 	};
 
-	const getConfig = (): RoomNavConfig => {
-		const config = ctx.preferences().frontend.roomNav as RoomNavConfig;
-		if (config && Array.isArray(config)) {
-			return JSON.parse(JSON.stringify(config)); // Deep copy
-		}
-		return [];
-	};
+	const getConfig = (): RoomNavConfig =>
+		JSON.parse(JSON.stringify(readRoomNav(ctx.preferences())));
 
 	const updateRoomOrder = (newConfig: RoomNavConfig) => {
 		for (const item of newConfig) {
@@ -90,14 +85,7 @@ export const RoomNav = () => {
 				item.id = crypto.randomUUID();
 			}
 		}
-		const c = ctx.preferences();
-		ctx.setPreferences({
-			...c,
-			frontend: {
-				...c.frontend,
-				roomNav: newConfig,
-			},
-		});
+		ctx.setPreferences(withRoomNav(ctx.preferences(), newConfig));
 	};
 
 	const dnd = useRoomDnd({

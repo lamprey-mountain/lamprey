@@ -1,8 +1,76 @@
-import type { api } from "sdk";
+import type { api, Preferences } from "sdk";
 import type { RoomNavItem, RoomNavView } from "@/types/room-nav";
 
 type ViewChannel = api["ViewChannel"];
 type ViewCategory = api["ViewCategory"];
+
+// Rust's Toplevel::Item is untagged. The generated Toplevel type instead
+// intersects { type: "Item" } with { type: "Room" | "View" } (never).
+// Keep that mismatch here; the rail and its drag targets use lowercase tags.
+type SidebarEntry =
+	| api["Item"]
+	| (api["Folder"] & { type: "Folder"; color?: string | null });
+
+export const readRoomNav = (prefs: Preferences): RoomNavItem[] => {
+	const sidebar: SidebarEntry[] = prefs.frontend.room_sidebar ?? [];
+	const result: RoomNavItem[] = [];
+	for (const item of sidebar) {
+		switch (item.type) {
+			case "Room":
+				result.push({ ...item, type: "room" });
+				break;
+			case "View":
+				result.push({ ...item, type: "view" });
+				break;
+			case "Folder": {
+				// The rail only supports rooms inside folders. Surface any
+				// nested views next to their folder rather than losing them.
+				const rooms: { type: "room"; room_id: string }[] = [];
+				result.push({
+					...item,
+					type: "folder",
+					color: item.color ?? undefined,
+					items: rooms,
+				});
+				for (const child of item.items) {
+					if (child.type === "View") result.push({ ...child, type: "view" });
+					else rooms.push({ ...child, type: "room" });
+				}
+				break;
+			}
+		}
+	}
+	return result;
+};
+
+export const withRoomNav = (
+	prefs: Preferences,
+	config: RoomNavItem[],
+): Preferences => {
+	const sidebar = config.map((item): SidebarEntry => {
+		switch (item.type) {
+			case "room":
+				return { ...item, type: "Room" };
+			case "view":
+				return {
+					...item,
+					type: "View",
+					uncategorized_channels: item.uncategorized_channels ?? [],
+					categories: item.categories ?? [],
+				};
+			case "folder":
+				return {
+					...item,
+					type: "Folder",
+					items: item.items.map((room) => ({ ...room, type: "Room" as const })),
+				};
+		}
+	});
+	return {
+		...prefs,
+		frontend: { ...prefs.frontend, room_sidebar: sidebar as api["Sidebar"] },
+	};
+};
 
 export const VIEW_UNCATEGORIZED_KEY = "__view_uncategorized__";
 
