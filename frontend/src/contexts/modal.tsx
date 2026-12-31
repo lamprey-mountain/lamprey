@@ -29,6 +29,9 @@ export type Modal =
 			page?: string;
 	  }
 	| {
+			type: "credits";
+	  }
+	| {
 			type: "alert";
 			text: string;
 	  }
@@ -209,7 +212,9 @@ export const ModalsProvider = (p: ParentProps) => {
 				closingModal?.type === "room_settings" ||
 				closingModal?.type === "channel_settings";
 
-			if (wasSettings) {
+			if (closingModal?.type === "credits") {
+				window.history.back();
+			} else if (wasSettings) {
 				window.history.pushState(null, "", router.main);
 			}
 

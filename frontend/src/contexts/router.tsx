@@ -27,6 +27,10 @@ const getMainPath = (path: string) => {
 		return "/";
 	}
 
+	if (path.match(/^\/credits(\/|$)/)) {
+		return "/";
+	}
+
 	const roomMatch = path.match(/^\/room\/([^/]+)\/settings(\/([^/]+))?/);
 	if (roomMatch) {
 		const [, room_id] = roomMatch;
@@ -51,7 +55,8 @@ export const useSettingsModals = () => {
 		return (
 			lastModal?.type === "user_settings" ||
 			lastModal?.type === "room_settings" ||
-			lastModal?.type === "channel_settings"
+			lastModal?.type === "channel_settings" ||
+			lastModal?.type === "credits"
 		);
 	});
 
@@ -67,6 +72,10 @@ export const useSettingsModals = () => {
 		on(
 			() => router.overlay,
 			(path) => {
+				if (path.match(/^\/credits(\/|$)/)) {
+					return openSettings({ type: "credits" });
+				}
+
 				const userMatch = path.match(/^\/settings(\/([^/]+))?/);
 				if (userMatch) {
 					const [, , page] = userMatch;
@@ -123,7 +132,7 @@ export const createRouter = (): Router => {
 		setLocation(p);
 
 		// TODO: more robust parsing logic
-		if (p.match(/\/settings/)) {
+		if (p.match(/\/settings/) || p.match(/^\/credits(\/|$)/)) {
 			setOverlay(p);
 		} else {
 			setMain(p);

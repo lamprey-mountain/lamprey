@@ -1,4 +1,4 @@
-import { onMount, type ParentProps, type Ref } from "solid-js";
+import { type JSX, onMount, type ParentProps, type Ref } from "solid-js";
 import { useApi } from "@/api";
 import type { Modal as ModalType } from "@/app/context";
 import { useModals } from "@/contexts/modal.tsx";
@@ -8,6 +8,7 @@ import { ModalCameraPreview } from "./ModalCameraPreview.tsx";
 import { ModalChannelCreate } from "./ModalChannelCreate";
 import { ModalChannelSettings } from "./ModalChannelSettings.tsx";
 import { ModalChannelTopic } from "./ModalChannelTopic.tsx";
+import { ModalCredits } from "./ModalCredits.tsx";
 import { ModalEmojiUpload } from "./ModalEmojiUpload.tsx";
 import { ModalExportData } from "./ModalExportData.tsx";
 import { ModalFolderEdit } from "./ModalFolderEdit.tsx";
@@ -41,6 +42,8 @@ export const Modal = (
 		onKeyDown?: (e: KeyboardEvent) => void;
 		class?: string;
 		contentRef?: Ref<HTMLDivElement>;
+		/** rendered inside .content, outside the scrollable .inner */
+		overlay?: JSX.Element;
 		/** clicking the backdrop closes the modal, defaults to true */
 		closeOnBackdrop?: boolean;
 	}>,
@@ -84,6 +87,7 @@ export const Modal = (
 				<div class="inner" role="dialog" aria-modal>
 					{props.children}
 				</div>
+				{props.overlay}
 			</div>
 		</div>
 	);
@@ -258,6 +262,12 @@ function isViewChannelNickname(
 	return modal.type === "view_channel_nickname";
 }
 
+function isCredits(
+	modal: ModalType,
+): modal is Extract<ModalType, { type: "credits" }> {
+	return modal.type === "credits";
+}
+
 function isUserSettings(
 	modal: ModalType,
 ): modal is Extract<ModalType, { type: "user_settings" }> {
@@ -430,6 +440,9 @@ export function getModal(modal: ModalType) {
 	}
 	if (isRoleMembers(modal)) {
 		return <ModalRoleMembers room_id={modal.room_id} role_id={modal.role_id} />;
+	}
+	if (isCredits(modal)) {
+		return <ModalCredits />;
 	}
 	if (isUserSettings(modal)) {
 		return <ModalUserSettings page={modal.page} />;

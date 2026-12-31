@@ -1,6 +1,7 @@
 import { execSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import path from "node:path";
+import { parse } from "smol-toml";
 import { defineConfig, searchForWorkspaceRoot } from "vite";
 import solid from "vite-plugin-solid";
 import pkg from "./package.json";
@@ -45,6 +46,45 @@ function getGitCommit() {
 	}
 }
 
+function getCargoDependencies() {
+	const toml = readFileSync(path.resolve(__dirname, "../Cargo.toml"), "utf8");
+	const parsed = parse(toml) as {
+		workspace?: {
+			dependencies?: Record<
+				string,
+				string | { version?: string; path?: string }
+			>;
+		};
+	};
+
+	const deps: Record<string, string> = {};
+	for (const [name, value] of Object.entries(
+		parsed.workspace?.dependencies ?? {},
+	)) {
+		deps[name] = typeof value === "string" ? value : (value.version ?? "");
+	}
+
+	return deps;
+}
+
+function getContributors() {
+	try {
+		return execSync("git shortlog -sn HEAD")
+			.toString()
+			.split("\n")
+			.map((line) => line.trim())
+			.filter(Boolean)
+			.flatMap((line) => {
+				const match = line.match(/^(\d+)\s+(.+)$/);
+				return match
+					? [{ name: match[2], contributions: Number(match[1]) }]
+					: [];
+			});
+	} catch {
+		return [];
+	}
+}
+
 function isGitDirty() {
 	if (process.env.VITE_GIT_DIRTY !== undefined) {
 		return process.env.VITE_GIT_DIRTY === "true";
@@ -65,7 +105,9 @@ export default defineConfig({
 	},
 	define: {
 		__VITE_PACKAGE_JSON__: pkg,
+		__VITE_CARGO_DEPENDENCIES__: getCargoDependencies(),
 		__VITE_GIT_COMMIT__: JSON.stringify(getGitCommit()),
+		__VITE_GIT_CONTRIBUTORS__: getContributors(),
 		__VITE_GIT_DIRTY__: isGitDirty(),
 	},
 	plugins: [
