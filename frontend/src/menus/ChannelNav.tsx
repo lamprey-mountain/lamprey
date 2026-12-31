@@ -5,7 +5,12 @@ import { useCtx } from "@/app/context";
 import { useCurrentUser } from "@/contexts/currentUser.tsx";
 import { useModals } from "@/contexts/modal.tsx";
 import { usePermissions } from "@/hooks/usePermissions.ts";
-import { readRoomNav, withRoomNav, getViewChannels, updateRoomNavView } from "@/lib/room-nav";
+import {
+	createRoomNavPreferences,
+	getViewChannels,
+	readRoomNav,
+	updateRoomNavView,
+} from "@/lib/room-nav";
 import type { RoomNavView } from "@/types/room-nav";
 import { Item, Menu } from "./Parts.tsx";
 
@@ -37,7 +42,7 @@ export function ChannelNavMenu(props: ChannelNavMenuProps) {
 		const roomNav = updateRoomNavView(config, viewId, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences(withRoomNav(prefs, roomNav));
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 	};
 
 	const addChannel = () => {

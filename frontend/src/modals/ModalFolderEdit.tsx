@@ -2,7 +2,7 @@ import { createSignal } from "solid-js";
 import { useCtx } from "@/app/context";
 import { ColorPickerButton } from "@/atoms/ColorPicker";
 import { useModals } from "@/contexts/modal";
-import { readRoomNav, withRoomNav } from "@/lib/room-nav";
+import { createRoomNavPreferences, readRoomNav } from "@/lib/room-nav";
 import { Modal } from "./mod";
 
 export const ModalFolderEdit = (props: { folder_id: string }) => {
@@ -35,7 +35,7 @@ export const ModalFolderEdit = (props: { folder_id: string }) => {
 					: item,
 		);
 
-		ctx.setPreferences(withRoomNav(prefs, roomNav));
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 		modalCtl.close();
 	};
 

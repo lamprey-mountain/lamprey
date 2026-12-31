@@ -5,9 +5,10 @@ import { useModals } from "@/contexts/modal";
 import { useReadTracking } from "@/contexts/read-tracking";
 import { useNavigate } from "@/contexts/router";
 import {
-	readRoomNav,
-	withRoomNav,
+	createRoomNavPreferences,
+	findRoomNavView,
 	getViewChannels,
+	readRoomNav,
 	updateRoomNavView,
 	updateViewChannel,
 } from "@/lib/room-nav";
@@ -28,14 +29,8 @@ export function ViewChannelMenu(props: ViewChannelMenuProps) {
 	const nav = useNavigate();
 	const [, modalCtl] = useModals();
 
-	const getConfig = () => readRoomNav(ctx.preferences());
-
-	const getView = createMemo<RoomNavView | null>(
-		() =>
-			getConfig().find(
-				(item): item is RoomNavView =>
-					item.type === "view" && item.id === props.view_id,
-			) ?? null,
+	const getView = createMemo(() =>
+		findRoomNavView(readRoomNav(ctx.preferences()), props.view_id),
 	);
 
 	const viewChannel = createMemo(() => {
@@ -52,10 +47,10 @@ export function ViewChannelMenu(props: ViewChannelMenuProps) {
 
 	const updateView = (update: (view: RoomNavView) => RoomNavView) => {
 		const prefs = ctx.preferences();
-		const roomNav = updateRoomNavView(getConfig(), props.view_id, update);
+		const roomNav = updateRoomNavView(readRoomNav(prefs), props.view_id, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences(withRoomNav(prefs, roomNav));
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 	};
 
 	const copyId = () => navigator.clipboard.writeText(props.channel_id);

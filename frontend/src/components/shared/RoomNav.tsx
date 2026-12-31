@@ -23,8 +23,17 @@ import {
 	useRoomNavKeybinds,
 } from "@/hooks/useRoomNavKeybinds";
 import { flags } from "@/lib/flags";
-import { readRoomNav, withRoomNav, getLastViewedChannel } from "@/lib/room-nav";
-import type { RoomNavConfig } from "@/types/room-nav";
+import {
+	createRoomNavPreferences,
+	getLastViewedChannel,
+	getViewChannels,
+	readRoomNav,
+} from "@/lib/room-nav";
+import type {
+	RoomNavConfig,
+	RoomNavMappedEntry,
+	RoomNavView,
+} from "@/types/room-nav";
 import { icFolder as icFolder1, icHome } from "@/utils/icons";
 import { RoomIcon } from "./User";
 
@@ -64,17 +73,16 @@ export const RoomNav = () => {
 		return false;
 	};
 
-	const getFolderUnread = (folder: { items: Room[] }) => {
-		return folder.items.some((room) => getRoomUnread(room.id));
-	};
+	const getViewUnread = (view: RoomNavView) =>
+		getViewChannels(view).some(({ id }) => {
+			const channel = channels2.cache.get(id);
+			return channel?.is_unread && channel.type !== "Voice";
+		});
 
-	// TODO: render folder mention count
-	const _getFolderMentionCount = (folder: { items: Room[] }) => {
-		return folder.items.reduce(
-			(acc, room) => acc + getRoomMentionCount(room.id),
-			0,
+	const getFolderUnread = (folder: { items: RoomNavMappedEntry[] }) =>
+		folder.items.some((entry) =>
+			entry.type === "room" ? getRoomUnread(entry.room.id) : getViewUnread(entry),
 		);
-	};
 
 	const getConfig = (): RoomNavConfig =>
 		JSON.parse(JSON.stringify(readRoomNav(ctx.preferences())));
@@ -85,7 +93,7 @@ export const RoomNav = () => {
 				item.id = crypto.randomUUID();
 			}
 		}
-		ctx.setPreferences(withRoomNav(ctx.preferences(), newConfig));
+		ctx.setPreferences(createRoomNavPreferences(ctx.preferences(), newConfig));
 	};
 
 	const dnd = useRoomDnd({
@@ -113,18 +121,19 @@ export const RoomNav = () => {
 		const items: RoomNavFocusItem[] = [];
 		items.push({ id: "home", type: "home", folderId: null });
 
+		const addEntry = (entry: RoomNavMappedEntry, folderId: string | null) => {
+			const id = entry.type === "room" ? entry.room.id : entry.id;
+			items.push({ id, type: entry.type, folderId });
+		};
+
 		for (const item of dnd.previewedItems()) {
-			if (item.type === "folder" && item.id) {
-				items.push({ id: item.id, type: "folder", folderId: null });
-				if (!collapsedFolders().has(item.id)) {
-					for (const room of item.items) {
-						items.push({ id: room.id, type: "room", folderId: item.id });
-					}
-				}
-			} else if (item.type === "view" && item.name) {
-				items.push({ id: item.id, type: "view", folderId: null });
-			} else if (item.type === "room" && item.room) {
-				items.push({ id: item.room.id, type: "room", folderId: null });
+			if (item.type !== "folder") {
+				addEntry(item, null);
+				continue;
+			}
+			items.push({ id: item.id, type: "folder", folderId: null });
+			if (!collapsedFolders().has(item.id)) {
+				for (const child of item.items) addEntry(child, item.id);
 			}
 		}
 
@@ -226,6 +235,61 @@ export const RoomNav = () => {
 			</li>
 		);
 	};
+
+	const ViewItem = (props: { view: RoomNavView; folderId?: string }) => (
+		<li
+			class="item menu-room room-item"
+			draggable="true"
+			data-id={props.view.id}
+			data-folder-id={props.folderId}
+			data-type="view"
+			data-nav-id={props.view.id}
+			tabIndex={isFocused(props.view.id) ? 0 : -1}
+			onDragStart={dnd.handle}
+			onDragOver={dnd.handle}
+			onDragLeave={dnd.handle}
+			onDrop={dnd.handle}
+			onDragEnd={dnd.handle}
+			onContextMenu={(e) => {
+				e.preventDefault();
+				queueMicrotask(() => {
+					setMenu({
+						x: e.clientX,
+						y: e.clientY,
+						type: "view",
+						view_id: props.view.id,
+					});
+				});
+			}}
+			classList={{
+				dragging: dnd.dragging()?.id === props.view.id,
+				selected: isSelected(props.view.id),
+				unread: getViewUnread(view),
+			}}
+		>
+			<div class="tile with-background" data-focus-ring-target>
+				<a
+					draggable="false"
+					href={`/view/${props.view.id}`}
+					class="nav"
+					tabIndex={-1}
+				>
+					<div class="avatar">{props.view.name.substring(0, 2)}</div>
+				</a>
+			</div>
+		</li>
+	);
+
+	const Entry = (props: { item: RoomNavMappedEntry; folderId?: string }) => (
+		<Switch>
+			<Match when={props.item.type === "room" && props.item.room} keyed>
+				{(room) => <RoomItem room={room} folderId={props.folderId} />}
+			</Match>
+			<Match when={props.item.type === "view" && props.item} keyed>
+				{(view) => <ViewItem view={view} folderId={props.folderId} />}
+			</Match>
+		</Switch>
+	);
 
 	const homeTip = createTooltip({
 		tip: () => (
@@ -346,8 +410,8 @@ export const RoomNav = () => {
 												<Show when={!collapsedFolders().has(folder.id)}>
 													<ul class="folder-items">
 														<For each={folder.items}>
-															{(room) => (
-																<RoomItem room={room} folderId={folder.id} />
+															{(entry) => (
+																<Entry item={entry} folderId={folder.id} />
 															)}
 														</For>
 													</ul>
@@ -356,51 +420,8 @@ export const RoomNav = () => {
 										);
 									}}
 								</Match>
-								<Match when={item.type === "view" && item} keyed>
-									{(view) => (
-										<li
-											class="item menu-room"
-											draggable="true"
-											data-id={view.id}
-											data-type="view"
-											data-nav-id={view.id}
-											tabIndex={isFocused(view.id) ? 0 : -1}
-											onDragStart={dnd.handle}
-											onDragOver={dnd.handle}
-											onDragLeave={dnd.handle}
-											onDrop={dnd.handle}
-											onDragEnd={dnd.handle}
-											onContextMenu={(e) => {
-												e.preventDefault();
-												queueMicrotask(() => {
-													setMenu({
-														x: e.clientX,
-														y: e.clientY,
-														type: "view",
-														view_id: view.id,
-													});
-												});
-											}}
-											classList={{
-												dragging: dnd.dragging()?.id === view.id,
-												selected: isSelected(view.id),
-											}}
-										>
-											<div class="tile with-background" data-focus-ring-target>
-												<a
-													draggable="false"
-													href={`/view/${view.id}`}
-													class="nav"
-													tabIndex={-1}
-												>
-													<div class="avatar">{view.name.substring(0, 2)}</div>
-												</a>
-											</div>
-										</li>
-									)}
-								</Match>
-								<Match when={item.type === "room" && item} keyed>
-									{(roomItem) => <RoomItem room={roomItem.room} />}
+								<Match when={item.type !== "folder" && item} keyed>
+									{(entry) => <Entry item={entry} />}
 								</Match>
 							</Switch>
 						)}

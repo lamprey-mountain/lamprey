@@ -33,9 +33,10 @@ import { useViewDnd } from "@/hooks/useViewDnd";
 import { colors } from "@/lib/colors";
 import { flags } from "@/lib/flags";
 import {
-	readRoomNav,
-	withRoomNav,
+	createRoomNavPreferences,
+	findRoomNavView,
 	getLastViewedChannel,
+	readRoomNav,
 	setLastViewedChannel,
 	updateRoomNavView,
 	VIEW_UNCATEGORIZED_KEY,
@@ -103,18 +104,9 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 	const user = useCurrentUser();
 	const currentUserId = () => user()?.id;
 
-	const view = createMemo<RoomNavView | null>(() => {
+	const view = createMemo(() => {
 		const viewId = props.view_id;
-		if (!viewId) return null;
-
-		const config = readRoomNav(ctx.preferences());
-
-		return (
-			config.find(
-				(item): item is RoomNavView =>
-					item.type === "view" && item.id === viewId,
-			) ?? null
-		);
+		return viewId ? findRoomNavView(readRoomNav(ctx.preferences()), viewId) : null;
 	});
 
 	const updateView = (update: (view: RoomNavView) => RoomNavView) => {
@@ -126,7 +118,7 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 		const roomNav = updateRoomNavView(config, viewId, update);
 		if (!roomNav) return;
 
-		ctx.setPreferences(withRoomNav(prefs, roomNav));
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 	};
 
 	const viewDnd = useViewDnd({ view, updateView });

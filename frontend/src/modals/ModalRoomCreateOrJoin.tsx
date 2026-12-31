@@ -11,7 +11,7 @@ import { useModals } from "@/contexts/modal";
 import { useNavigate } from "@/contexts/router";
 import { createResizeTransition } from "@/hooks/createResizeTransition";
 import { getThumbFromId } from "@/media/util";
-import { readRoomNav, withRoomNav } from "@/lib/room-nav";
+import { createRoomNavPreferences, readRoomNav } from "@/lib/room-nav";
 import type { RoomNavView } from "@/types/room-nav";
 import { icChevron, icWarning } from "@/utils/icons";
 import { Modal } from "./mod";
@@ -92,7 +92,7 @@ export const ModalRoomCreateOrJoin = (_props: ModalRoomCreateOrJoinProps) => {
 		const prefs = ctx.preferences();
 		const roomNav = [...readRoomNav(prefs), view];
 
-		ctx.setPreferences(withRoomNav(prefs, roomNav));
+		ctx.setPreferences(createRoomNavPreferences(prefs, roomNav));
 
 		modalCtl.close();
 		nav(`/view/${view.id}`);

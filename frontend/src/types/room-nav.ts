@@ -8,29 +8,20 @@ export type RoomNavView = {
 	categories?: api["ViewCategory"][];
 };
 
-export type RoomNavItem =
-	| {
-			type: "room";
-			room_id: string;
-	  }
-	| {
-			type: "folder";
-			id: string;
-			name: string;
-			color?: string;
-			items: { type: "room"; room_id: string }[];
-	  }
-	| RoomNavView;
+export type RoomNavEntry = { type: "room"; room_id: string } | RoomNavView;
+export type RoomNavMappedEntry = { type: "room"; room: Room } | RoomNavView;
 
+type RoomNavFolder<T> = {
+	type: "folder";
+	id: string;
+	name: string;
+	color?: string;
+	items: T[];
+};
+
+export type RoomNavItem = RoomNavEntry | RoomNavFolder<RoomNavEntry>;
 export type RoomNavMappedItem =
-	| { type: "room"; room: Room }
-	| {
-			type: "folder";
-			id: string;
-			name: string;
-			color?: string;
-			items: Room[];
-	  }
-	| RoomNavView;
+	| RoomNavMappedEntry
+	| RoomNavFolder<RoomNavMappedEntry>;
 
 export type RoomNavConfig = RoomNavItem[];
