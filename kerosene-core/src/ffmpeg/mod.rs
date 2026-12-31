@@ -290,6 +290,7 @@ impl Ffmpeg {
         let output = cmd
             .args(["-y", "-i"])
             .arg(in_path)
+            .args(["-map", &format!("0:{}", stream.index)])
             .args(["-vf", "thumbnail", "-frames:v", "1", "-f", "webp"])
             .arg(out_path)
             .stdin(Stdio::null())

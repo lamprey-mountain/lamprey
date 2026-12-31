@@ -183,11 +183,54 @@ impl MediaMetadata {
         self.get_main_video().is_some()
     }
 
-    pub fn get_thumb_stream(&self) -> Option<&Stream> {
+    /// Prefer an attached picture, then the first attachment with an image MIME type.
+    pub fn get_cover_stream(&self) -> Option<&Stream> {
         self.streams
             .iter()
-            .find(|i| i.disposition.attached_pic == 1)
-            .or_else(|| self.get_main(MediaType::Attachment))
-            .or_else(|| self.get_main(MediaType::Video))
+            .find(|s| s.codec_type == MediaType::Video && s.disposition.attached_pic == 1)
+            .or_else(|| {
+                self.streams.iter().find(|s| {
+                    s.codec_type == MediaType::Attachment
+                        && s.tags.iter().any(|(key, value)| {
+                            key.eq_ignore_ascii_case("mimetype")
+                                && value
+                                    .split_once('/')
+                                    .is_some_and(|(ty, _)| ty.eq_ignore_ascii_case("image"))
+                        })
+                })
+            })
+    }
+
+    /// Pick the default or first video stream for a poster frame, skipping attached pictures.
+    pub fn get_poster_video(&self) -> Option<&Stream> {
+        self.streams
+            .iter()
+            .filter(|s| s.codec_type == MediaType::Video && s.disposition.attached_pic == 0)
+            .min_by_key(|s| s.disposition.default != 1)
+    }
+}
+
+#[cfg(test)]
+mod cover_tests {
+    use super::*;
+
+    #[test]
+    fn skip_non_image_attachments_and_exclude_attached_pictures_from_video_fallback() {
+        let mut meta: MediaMetadata = serde_json::from_value(serde_json::json!({
+            "format": {}, "streams": [
+                {"index": 0, "codec_type": "video", "disposition": {"default": 0, "attached_pic": 0}},
+                {"index": 1, "codec_type": "attachment", "disposition": {"default": 0, "attached_pic": 0},
+                 "tags": {"mimetype": "text/plain", "filename": "notes.txt"}}
+            ]
+        })).unwrap();
+        assert!(meta.get_cover_stream().is_none());
+        assert_eq!(meta.get_poster_video().unwrap().index, 0);
+        meta.streams[1]
+            .tags
+            .insert("mimetype".into(), "image/png".into());
+        assert_eq!(meta.get_cover_stream().unwrap().index, 1);
+        meta.streams[0].disposition.attached_pic = 1;
+        assert_eq!(meta.get_cover_stream().unwrap().index, 0);
+        assert!(meta.get_poster_video().is_none());
     }
 }

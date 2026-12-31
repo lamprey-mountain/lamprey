@@ -237,51 +237,51 @@ impl MediaPipeline {
             Err(err) => return Err(err),
         };
 
-        let poster_file = TempFile::new().await?;
         let path = self.file.file_path();
-        let out_path = poster_file.file_path();
         let ff = &self.s.services().media.ffmpeg;
-        if let Some(thumb) = meta.get_thumb_stream() {
-            if thumb.codec_type == MediaType::Attachment {
-                debug!("extract thumb attachment from container");
-                ff.extract_attachment(path, out_path, thumb.index).await?;
+        let mut poster = None;
+        for thumb in [meta.get_cover_stream(), meta.get_poster_video()]
+            .into_iter()
+            .flatten()
+        {
+            // Never reuse bytes from a failed cover extraction for the video fallback.
+            let poster_file = TempFile::new().await?;
+            let out_path = poster_file.file_path();
+            let result = if thumb.codec_type == MediaType::Attachment {
+                ff.extract_attachment(path, out_path, thumb.index).await
             } else if thumb.disposition.attached_pic == 1 {
-                debug!("extract thumb stream from container");
-                ff.extract_stream(path, out_path, thumb.index).await?;
-            } else if thumb.codec_type == MediaType::Video {
-                debug!("generate thumb from video");
-                ff.extract_or_generate_video_thumbnail(path, out_path, thumb)
-                    .await?;
+                ff.extract_stream(path, out_path, thumb.index).await
             } else {
-                debug!("no suitable thumbnail codec");
-                self.has_poster = Some(false);
-                return Ok(false);
+                ff.extract_or_generate_video_thumbnail(path, out_path, thumb)
+                    .await
+            };
+            if let Err(err) = result {
+                debug!(stream = thumb.index, %err, "skipping unavailable poster candidate");
+                continue;
             }
-        } else {
-            debug!("no thumbnail for file");
+
+            // Attachment MIME tags are supplied by the container, not the decoder.
+            let poster_path = out_path.to_owned();
+            let format = tokio::task::spawn_blocking(move || {
+                let reader = ImageReader::open(poster_path)?.with_guessed_format()?;
+                let format = reader.format();
+                std::io::Result::Ok(format.filter(|_| reader.into_dimensions().is_ok()))
+            })
+            .instrument(span!(Level::DEBUG, "probe thumbnail image mime"))
+            .await
+            .map_err(|err| Error::Internal(format!("failed to probe poster mime: {err}")))??;
+            if let Some(format) = format {
+                poster = Some((poster_file, format));
+                break;
+            }
+        }
+
+        let Some((poster_file, format)) = poster else {
             self.has_poster = Some(false);
             return Ok(false);
-        }
-
+        };
+        let mime: Mime = format.to_mime_type().parse()?;
         let url = get_s3_url(self.s.config(), &self.paths.poster(self.import.media_id))?;
-
-        let span_probe = span!(Level::DEBUG, "probe thumbnail image mime");
-        let poster_path = poster_file.file_path().to_owned();
-        let mime = async move {
-            tokio::task::spawn_blocking(move || {
-                let reader = ImageReader::open(&poster_path)?.with_guessed_format()?;
-                let mime: Mime = reader
-                    .format()
-                    .ok_or(Error::Internal("failed to get mime type".into()))?
-                    .to_mime_type()
-                    .parse()?;
-                Result::Ok(mime)
-            })
-            .await
-            .map_err(|err| Error::Internal(format!("failed to probe poster mime: {err}")))?
-        }
-        .instrument(span_probe)
-        .await?;
 
         let span_upload = span!(Level::DEBUG, "upload thumb");
         async {
