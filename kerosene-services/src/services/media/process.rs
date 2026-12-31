@@ -12,7 +12,7 @@ use common::{
     },
 };
 use futures::stream::FuturesUnordered;
-use image::ImageReader;
+use image::{ImageDecoder, ImageReader};
 use lamprey_backend_core::{
     ffmpeg::metadata::{MediaMetadata as FfprobeMetadata, MediaType},
     types::media::MediaPaths,
@@ -145,21 +145,18 @@ impl MediaPipeline {
         let ffmeta = self.get_ffprobe_metadata().await?;
         let meta = match mime.ty().as_str() {
             "image" => {
-                let dims = image::image_dimensions(self.file.file_path()).ok();
-                MediaMetadata::Image {
-                    height: dims.as_ref().map(|d| d.1 as u64).unwrap_or_else(|| {
-                        ffmeta
-                            .as_ref()
-                            .and_then(|m| m.height())
-                            .expect("all images have a height")
-                    }),
-                    width: dims.as_ref().map(|d| d.0 as u64).unwrap_or_else(|| {
-                        ffmeta
-                            .as_ref()
-                            .and_then(|m| m.width())
-                            .expect("all images have a width")
-                    }),
-                }
+                let path = self.file.file_path().to_owned();
+                let (width, height) = tokio::task::spawn_blocking(move || {
+                    image_display_dimensions(&path)
+                })
+                .await
+                .map_err(|err| Error::Internal(format!("failed to probe image: {err}")))?
+                .or_else(|| {
+                    let meta = ffmeta.as_ref()?;
+                    Some((meta.width()?, meta.height()?))
+                })
+                .ok_or_else(|| Error::Internal("missing image dimensions".into()))?;
+                MediaMetadata::Image { height, width }
             }
             "audio" | "video" => MediaMetadata::Video {
                 height: ffmeta.as_ref().and_then(|m| m.height()).unwrap_or(0),
@@ -525,5 +522,26 @@ impl ServiceMedia {
         }
 
         Ok(())
+    }
+}
+
+fn image_display_dimensions(path: &std::path::Path) -> Option<(u64, u64)> {
+    // Upload tempfiles have no extension. Read the orientation from the image
+    // header, since it may only appear on decoded frames in FFmpeg.
+    let mut decoder = ImageReader::open(path)
+        .ok()?
+        .with_guessed_format()
+        .ok()?
+        .into_decoder()
+        .ok()?;
+    let (width, height) = decoder.dimensions();
+    // EXIF orientations 5 through 8 exchange axes, including the mirrored rotations.
+    if decoder
+        .orientation()
+        .is_ok_and(|o| matches!(o.to_exif(), 5..=8))
+    {
+        Some((height.into(), width.into()))
+    } else {
+        Some((width.into(), height.into()))
     }
 }

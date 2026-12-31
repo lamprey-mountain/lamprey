@@ -28,6 +28,13 @@ pub struct Stream {
     pub disposition: Disposition,
     #[serde(default)]
     pub tags: HashMap<String, String>,
+    #[serde(default)]
+    pub side_data_list: Vec<SideData>,
+}
+
+#[derive(Debug, Clone, Deserialize)]
+pub struct SideData {
+    pub rotation: Option<f64>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -80,6 +87,40 @@ mod avif_tests {
     }
 }
 
+#[cfg(test)]
+mod rotation_tests {
+    use super::*;
+
+    #[test]
+    fn prefer_display_matrix_to_legacy_rotation_tags() {
+        let mut meta: MediaMetadata = serde_json::from_value(serde_json::json!({
+            "format": {}, "streams": [
+                {"index": 0, "codec_type": "video", "width": 192, "height": 96,
+                 "disposition": {"default": 1, "attached_pic": 0},
+                 "tags": {"rotate": "180"}, "side_data_list": [{"rotation": -90}]}
+            ]
+        }))
+        .unwrap();
+        assert_eq!((meta.width(), meta.height()), (Some(96), Some(192)));
+        meta.streams[0].side_data_list.clear();
+        assert_eq!((meta.width(), meta.height()), (Some(192), Some(96)));
+    }
+}
+
+impl Stream {
+    /// Should we swap width and height for display? For example, a 1920x1080
+    /// video rotated 90 degrees is shown at 1080x1920. A 180-degree rotation
+    /// leaves the dimensions alone. Use the `rotate` tag only if the display
+    /// matrix does not specify a rotation.
+    fn swaps_dimensions(&self) -> bool {
+        self.side_data_list
+            .iter()
+            .find_map(|data| data.rotation)
+            .or_else(|| self.tags.get("rotate")?.parse().ok())
+            .is_some_and(|degrees| degrees.abs() % 180.0 == 90.0)
+    }
+}
+
 impl MediaMetadata {
     pub fn get_main(&self, ty: MediaType) -> Option<&Stream> {
         self.streams
@@ -110,11 +151,21 @@ impl MediaMetadata {
     }
 
     pub fn width(&self) -> Option<u64> {
-        self.get_main_video().and_then(|v| v.width)
+        let video = self.get_main_video()?;
+        if video.swaps_dimensions() {
+            video.height
+        } else {
+            video.width
+        }
     }
 
     pub fn height(&self) -> Option<u64> {
-        self.get_main_video().and_then(|v| v.height)
+        let video = self.get_main_video()?;
+        if video.swaps_dimensions() {
+            video.width
+        } else {
+            video.height
+        }
     }
 
     /// in milliseconds, for video/audio
