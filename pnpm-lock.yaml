@@ -57,8 +57,8 @@ importers:
         specifier: ^0.1.4
         version: 0.1.4
       '@lamprey/markdown':
-        specifier: ^0.1.4
-        version: 0.1.4
+        specifier: jsr:^0.1.5
+        version: '@jsr/lamprey__markdown@0.1.5'
       '@lezer/highlight':
         specifier: ^1.2.5
         version: 1.2.5
@@ -632,11 +632,11 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
+  '@jsr/lamprey__markdown@0.1.5':
+    resolution: {integrity: sha512-JqOoT2bf82RBxdrl09OzAaCbOzK7VYJWarhMpPvLhEcYfYCC7Zuu3dZPS6eboMTrWRNcS48x/NDIKWRYS6Hw9g==}
+
   '@lamprey/emoji@0.1.4':
     resolution: {integrity: sha512-I53VBWSKw+ksW3qVBW1ib6Jx82RohKbN5bKaLChA1QAhK2cx8Ilie4lOee8dMeUjzqCKbahzwZuBS6hwymUFoA==}
-
-  '@lamprey/markdown@0.1.4':
-    resolution: {integrity: sha512-5GbpZVs+f5KLiOxu8Q5RM5JDLdnb5fYcm+c7gkv5Z+euEmJyJ7yUyMpve1Xdt+/cKwndjcZ8ca5mZ+fXpt4ZaA==}
 
   '@lezer/common@0.15.12':
     resolution: {integrity: sha512-edfwCxNLnzq5pBA/yaIhwJ3U3Kz8VAUOTRg0hhxaizaI1N+qxV7EXDv/kLCkLeq2RzSFvxexlaj5Mzfn2kY0Ig==}
@@ -1697,6 +1697,7 @@ packages:
 
   openapi-typescript@7.13.0:
     resolution: {integrity: sha512-EFP392gcqXS7ntPvbhBzbF8TyBA+baIYEm791Hy5YkjDYKTnk/Tn5OQeKm5BIZvJihpp8Zzr4hzx0Irde1LNGQ==}
+    deprecated: openapi-typescript is in maintenance mode, and will not be getting any new updates or security fixes. please move to an alternative package.
     hasBin: true
     peerDependencies:
       typescript: ^5.x
@@ -2523,9 +2524,9 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.2
       '@jridgewell/sourcemap-codec': 1.6.0
 
-  '@lamprey/emoji@0.1.4': {}
+  '@jsr/lamprey__markdown@0.1.5': {}
 
-  '@lamprey/markdown@0.1.4': {}
+  '@lamprey/emoji@0.1.4': {}
 
   '@lezer/common@0.15.12': {}
 

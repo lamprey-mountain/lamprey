@@ -21,7 +21,7 @@
 		"@codemirror/view": "^6.43.15",
 		"@floating-ui/dom": "^1.8.0",
 		"@lamprey/emoji": "^0.1.4",
-		"@lamprey/markdown": "^0.1.4",
+		"@lamprey/markdown": "jsr:^0.1.5",
 		"@lezer/highlight": "^1.2.5",
 		"@solid-primitives/autofocus": "^0.1.5",
 		"@solid-primitives/context": "^0.3.2",
