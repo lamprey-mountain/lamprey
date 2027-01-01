@@ -654,8 +654,12 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 			return dnd.keyboardStart(item.id);
 		},
 		onDragTarget: (item, direction) => {
-			if (item.id === "home" || item.id === "inbox" || item.id === "friends")
-				return false;
+			if (item.id === "inbox" || item.id === "friends") return false;
+			if (item.id === "home") {
+				return view()
+					? viewDnd.keyboardOverCategory(null)
+					: dnd.keyboardOver(UNCATEGORIZED_CHANNEL_ID, direction);
+			}
 			if (view()) {
 				if (item.type === "category") {
 					return viewDnd.keyboardOverCategory(item.categoryId ?? item.id);

@@ -205,10 +205,16 @@ export const useViewDnd = (props: ViewDndProps) => {
 		return true;
 	};
 
-	const keyboardOverCategory = (categoryId: string) => {
+	const keyboardOverCategory = (categoryId: string | null) => {
 		const current = state();
 		if (!current) return false;
-		setState({ ...current, target: { kind: "category", categoryId } });
+		setState({
+			...current,
+			target:
+				categoryId === null
+					? { kind: "uncategorized" }
+					: { kind: "category", categoryId },
+		});
 		return true;
 	};
 
