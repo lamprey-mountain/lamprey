@@ -376,18 +376,6 @@ export const useChannelDnd = () => {
 		return true;
 	};
 
-	const keyboardClearTarget = () => {
-		setState((s) => {
-			if (s.type === "channel" || s.type === "category") {
-				return { ...s, targetId: undefined, place: undefined };
-			}
-			if (s.type === "thread") {
-				return { ...s, parentId: undefined };
-			}
-			return s;
-		});
-	};
-
 	const keyboardConfirm = () => {
 		commitDrop();
 	};
@@ -509,7 +497,6 @@ export const useChannelDnd = () => {
 		pendingId,
 		keyboardStart,
 		keyboardOver,
-		keyboardClearTarget,
 		keyboardConfirm,
 		keyboardCancel,
 	};

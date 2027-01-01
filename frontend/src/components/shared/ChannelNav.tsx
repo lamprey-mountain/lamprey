@@ -589,7 +589,7 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 				});
 		}
 
-		for (const { category: cat, channels } of categories()) {
+		for (const { category: cat, channels } of previewCategories()) {
 			const catId = cat ? cat.id : null;
 			if (cat) {
 				items.push({
@@ -658,9 +658,7 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 				return false;
 			if (view()) {
 				if (item.type === "category") {
-					return viewDnd.keyboardOverCategory(
-						item.categoryId ?? item.id,
-					);
+					return viewDnd.keyboardOverCategory(item.categoryId ?? item.id);
 				}
 				if (item.type !== "channel") return false;
 				return viewDnd.keyboardOver(
@@ -670,10 +668,6 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 				);
 			}
 			return dnd.keyboardOver(item.id, direction);
-		},
-		onDragClearTarget: () => {
-			if (view()) viewDnd.keyboardClearTarget();
-			else dnd.keyboardClearTarget();
 		},
 		onDragConfirm: () => {
 			if (view()) viewDnd.keyboardConfirm();

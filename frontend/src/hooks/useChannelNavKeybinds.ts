@@ -23,7 +23,6 @@ export type KeyboardListProps = {
 	onSelectChannel: (id: string) => void;
 	onDragStart?: (item: NavItem) => boolean;
 	onDragTarget?: (item: NavItem, direction: 1 | -1) => boolean;
-	onDragClearTarget?: () => void;
 	onDragConfirm?: () => void;
 	onDragCancel?: () => void;
 };
@@ -31,7 +30,6 @@ export type KeyboardListProps = {
 export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 	let containerEl: HTMLElement | undefined;
 	const [focusedId, setFocusedId] = createSignal<string | null>(null);
-	const [dragCursorId, setDragCursorId] = createSignal<string | null>(null);
 
 	const onFocusOut = (e: FocusEvent) => {
 		if (containerEl && !containerEl.contains(e.relatedTarget as Node)) {
@@ -142,27 +140,24 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 
 	const moveDrag = (sourceId: string, direction: 1 | -1) => {
 		const items = props.items();
-		const source = items.find((i) => i.id === sourceId);
-		const baseId = dragCursorId() ?? sourceId;
-		let index = items.findIndex((i) => i.id === baseId);
-		if (index === -1) index = items.findIndex((i) => i.id === sourceId);
-		if (index === -1) return;
+		const sourceIndex = items.findIndex((i) => i.id === sourceId);
+		const source = items[sourceIndex];
+		if (!source) return;
 
-		for (let step = 0; step < items.length; step++) {
-			index += direction;
-			if (index < 0 || index >= items.length) return;
+		const isTarget = (item: NavItem) => {
+			if (item.id === sourceId) return false;
+			if (source.type === "category") return item.type === "category";
+			if (source.type === "thread") return item.type === "channel";
+			return item.type !== "thread";
+		};
+
+		for (
+			let index = sourceIndex + direction;
+			index >= 0 && index < items.length;
+			index += direction
+		) {
 			const candidate = items[index];
-			if (candidate.id === sourceId) {
-				setDragCursorId(null);
-				props.onDragClearTarget?.();
-				return;
-			}
-			if (source?.type === "category" && candidate.type !== "category")
-				continue;
-			if (source?.type === "thread" && candidate.type !== "channel") continue;
-			if (source?.type === "channel" && candidate.type === "thread") continue;
-			if (props.onDragTarget?.(candidate, direction)) {
-				setDragCursorId(candidate.id);
+			if (isTarget(candidate) && props.onDragTarget?.(candidate, direction)) {
 				return;
 			}
 		}
@@ -174,22 +169,18 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 			const currentId = focusedId() ?? props.selectedId();
 			const current = items.find((i) => i.id === currentId);
 			if (!current || !props.onDragStart?.(current)) return null;
-			setDragCursorId(null);
 			return current.id;
 		},
 		onMove: (direction, sourceId) => {
-			const dir =
-				direction === "down" || direction === "right" ? 1 : -1;
+			const dir = direction === "down" || direction === "right" ? 1 : -1;
 			moveDrag(sourceId, dir);
 			focusItem(sourceId);
 		},
 		onConfirm: (id) => {
-			setDragCursorId(null);
 			props.onDragConfirm?.();
 			focusItem(id);
 		},
 		onCancel: (id, reason) => {
-			setDragCursorId(null);
 			props.onDragCancel?.();
 			if (reason === "escape") focusItem(id);
 		},

@@ -212,12 +212,6 @@ export const useViewDnd = (props: ViewDndProps) => {
 		return true;
 	};
 
-	const keyboardClearTarget = () => {
-		setState((current) =>
-			current ? { ...current, target: undefined } : current,
-		);
-	};
-
 	const keyboardConfirm = () => {
 		commitDrop();
 		setState(null);
@@ -285,7 +279,6 @@ export const useViewDnd = (props: ViewDndProps) => {
 		keyboardStart,
 		keyboardOver,
 		keyboardOverCategory,
-		keyboardClearTarget,
 		keyboardConfirm,
 		keyboardCancel,
 	};
