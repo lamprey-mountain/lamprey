@@ -187,7 +187,11 @@ del {
 kbd {
 	display: inline-block;
 	border: solid $sep-400 1px;
-	background: $bg-300;
+	background: linear-gradient(
+		180deg,
+		color-mix($bg-400 96%, $fg-100 4%),
+		$bg-400
+	);
 	padding: 0 4px;
 	box-shadow: 0 3px $bg-150;
 	border-radius: 2px;
@@ -195,7 +199,12 @@ kbd {
 
 	&:active {
 		transform: translate(0, 2px);
-		box-shadow: 0 1px $bg-100;
+		box-shadow: 0 0 0 $bg-150;
+		background: linear-gradient(
+			180deg,
+			$bg-400,
+			color-mix($bg-400 96%, $fg-100 4%)
+		);
 	}
 }
 
