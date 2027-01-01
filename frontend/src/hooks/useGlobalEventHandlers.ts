@@ -1,12 +1,17 @@
 import { onCleanup } from "solid-js";
 import { useCtx } from "@/app/context";
+import { useVoice } from "@/components/features/voice/context.tsx";
 import { useMenu, useUserPopout } from "@/contexts/mod.tsx";
 import { useModals } from "@/contexts/modal";
+import { useNavigate, useRouter } from "@/contexts/router";
 import { useContextMenu } from "./useContextMenu.ts";
 
 export function useGlobalEventHandlers() {
 	const ctx = useCtx();
 	const [modals, modalCtl] = useModals();
+	const [voice, voiceActions] = useVoice();
+	const router = useRouter();
+	const nav = useNavigate();
 	const { menu, setMenu } = useMenu();
 	const { userView, setUserView } = useUserPopout();
 	const { handleContextMenu } = useContextMenu(setMenu);
@@ -72,7 +77,49 @@ export function useGlobalEventHandlers() {
 	};
 
 	const handleKeypress = (e: KeyboardEvent) => {
-		if (e.key === "Escape") {
+		if (
+			e.altKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			(e.key.toLowerCase() === "v" || e.code === "KeyV") &&
+			!e.defaultPrevented &&
+			!e.isComposing
+		) {
+			const channelId = voice.joinedChannelId;
+			if (!channelId) return;
+			e.preventDefault();
+			nav(`/channel/${channelId}`);
+		} else if (
+			e.altKey &&
+			e.shiftKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			(e.key.toLowerCase() === "v" || e.code === "KeyV") &&
+			!e.defaultPrevented &&
+			!e.isComposing
+		) {
+			if (!voice.joinedChannelId) return;
+			e.preventDefault();
+			if (!e.repeat) voiceActions.disconnect();
+		} else if (
+			e.altKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			(e.key.toLowerCase() === "c" || e.code === "KeyC") &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Alt+C"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (e.key === "Escape") {
 			if (menu()) {
 				setMenu(null);
 			} else if (modals.length) {
@@ -95,6 +142,83 @@ export function useGlobalEventHandlers() {
 			} else {
 				modalCtl.open({ type: "palette" });
 			}
+		} else if (e.key === "/" && e.ctrlKey) {
+			e.preventDefault();
+			if (router.location === "/settings/keybinds") {
+				nav(router.main);
+			} else {
+				nav("/settings/keybinds");
+			}
+		} else if (
+			e.ctrlKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			e.key.toLowerCase() === "p" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+P"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (
+			e.ctrlKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			e.key === "'" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				`button[aria-keyshortcuts~="Control+'"]:enabled`,
+			);
+			const button = Array.from(buttons).find(
+				(b) => b.getClientRects().length,
+			);
+			if (!button) return;
+			e.preventDefault();
+			if (!e.repeat) button.click();
+		} else if (
+			e.ctrlKey &&
+			e.shiftKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			e.key.toLowerCase() === "m" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+Shift+M"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (
+			e.ctrlKey &&
+			e.shiftKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			e.key.toLowerCase() === "d" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+Shift+D"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
 		} else if (
 			e.ctrlKey &&
 			!e.altKey &&

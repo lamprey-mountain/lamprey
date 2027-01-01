@@ -321,6 +321,7 @@ export const Voice = (p: { channel: Channel }) => {
 				<button
 					type="button"
 					class="button"
+					aria-keyshortcuts="Alt+C"
 					onClick={toggleChat}
 					classList={{ active: isChatOpen() }}
 					title="Show chat"
@@ -334,6 +335,7 @@ export const Voice = (p: { channel: Channel }) => {
 						type="button"
 						class="button icon-button"
 						ref={deafenedTooltip.content}
+						aria-keyshortcuts="Control+Shift+D"
 						onClick={() => actions.toggleDeafened()}
 					>
 						<ToggleIcon enabled={!voice.deafened} src={icHeadphones} />
@@ -350,6 +352,7 @@ export const Voice = (p: { channel: Channel }) => {
 						type="button"
 						class="button icon-button"
 						ref={micTooltip.content}
+						aria-keyshortcuts="Control+Shift+M"
 						onClick={() => actions.toggleMicrophone()}
 					>
 						<ToggleIcon enabled={!voice.muted} src={icMic} />

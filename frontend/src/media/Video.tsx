@@ -340,6 +340,7 @@ export const VideoView = (props: MediaProps) => {
 				toggleMute();
 				break;
 			}
+			// TODO: make comma/period actually seek frame by frame
 			case "Comma": {
 				video.currentTime = Math.max(video.currentTime - 0.05, 0);
 				break;

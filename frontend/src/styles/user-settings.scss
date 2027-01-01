@@ -278,27 +278,93 @@
 }
 
 .user-settings-keybinds {
+	.keybind-columns {
+		columns: 4 300px;
+		column-gap: 12px;
+	}
+
+	.keybind-group {
+		break-inside: avoid;
+		margin-bottom: 16px;
+	}
+
+	h2 {
+		margin-bottom: 12px;
+	}
+
 	h3 {
 		color: $fg-500;
 		font-size: 1em;
 		font-weight: bold;
-		margin-top: 1em;
-		margin-bottom: 4px;
+		margin: 0 12px 8px;
 	}
 
 	ul {
-		border: solid $sep-500 1px;
 		background: $bg-300;
+		border-radius: 4px;
+		overflow: hidden;
 	}
 
 	li {
+		position: relative;
 		display: flex;
+		align-items: center;
 		justify-content: space-between;
-		margin: 0 8px;
-		padding: 8px 0;
+		gap: 12px;
+		margin: 0;
+		padding: 8px 12px;
 
-		& + li {
-			border-top: solid $sep-400 1px;
+		& + li::before {
+			content: "";
+			position: absolute;
+			top: 0;
+			left: 12px;
+			right: 12px;
+			border-top: solid color-mix($sep-400 60%, $bg-300 40%) 1px;
+		}
+	}
+
+	.label {
+		flex: 1;
+	}
+
+	.keys {
+		display: flex;
+		align-items: center;
+		justify-content: flex-end;
+		flex-wrap: wrap;
+		gap: 4px;
+		row-gap: 4px;
+	}
+
+	.key-combo {
+		display: inline-flex;
+		align-items: center;
+		gap: 3px;
+	}
+
+	.key-sep {
+		color: $fg-500;
+		font-size: 0.8rem;
+	}
+
+	kbd {
+		display: inline-flex;
+		align-items: center;
+		justify-content: center;
+		min-width: 22px;
+		padding: 2px 6px;
+		color: $fg-100;
+		border: solid 1px $sep-500;
+		border-radius: 4px;
+		box-shadow: 0 2px 0 $bg-100;
+		font-size: 0.8em;
+		font-weight: normal;
+		line-height: 1.4;
+		white-space: nowrap;
+
+		&:active {
+			box-shadow: 0 0 0 $bg-100;
 		}
 	}
 }
