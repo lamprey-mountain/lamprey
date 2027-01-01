@@ -18,6 +18,7 @@ const FocusRingContext = createContext<FocusRingContextT>();
 export const FocusRingProvider = (props: ParentProps) => {
 	const [focusedEl, setFocusedEl] = createSignal<HTMLElement | null>(null);
 	const [overrideEl, setOverrideEl] = createSignal<HTMLElement | null>(null);
+	let pointerInteraction = false;
 
 	const reference = () => overrideEl() ?? focusedEl();
 
@@ -28,6 +29,7 @@ export const FocusRingProvider = (props: ParentProps) => {
 				active instanceof HTMLElement &&
 				active !== document.body &&
 				active.matches(":focus-visible") &&
+				!pointerInteraction &&
 				!active.isContentEditable &&
 				!active.closest(".message-input")
 			) {
@@ -45,13 +47,21 @@ export const FocusRingProvider = (props: ParentProps) => {
 
 	const onFocusIn = (e: FocusEvent) => updateFocusedEl(e.target);
 	const onFocusOut = () => updateFocusedEl();
-	const onPointerDown = () => setFocusedEl(null);
+	const onPointerDown = () => {
+		pointerInteraction = true;
+		setFocusedEl(null);
+	};
+	const onKeyDown = () => {
+		pointerInteraction = false;
+	};
 
-	document.addEventListener("pointerdown", onPointerDown);
+	document.addEventListener("pointerdown", onPointerDown, true);
+	document.addEventListener("keydown", onKeyDown, true);
 	document.addEventListener("focusin", onFocusIn);
 	document.addEventListener("focusout", onFocusOut);
 	onCleanup(() => {
-		document.removeEventListener("pointerdown", onPointerDown);
+		document.removeEventListener("pointerdown", onPointerDown, true);
+		document.removeEventListener("keydown", onKeyDown, true);
 		document.removeEventListener("focusin", onFocusIn);
 		document.removeEventListener("focusout", onFocusOut);
 	});
