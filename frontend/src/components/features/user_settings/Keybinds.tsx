@@ -28,6 +28,7 @@ const groups: KeybindGroup[] = [
 			},
 			{ label: "Select room", keys: [["Ctrl", "Alt", "↑"], "/", ["↓"]] },
 			{ label: "Select threads", keys: [["→"], "/", ["←"]] },
+			{ label: "Select connected channel", keys: [["Alt", "V"]] },
 			{ label: "Jump to list start/end", keys: [["PgUp"], "/", ["PgDn"]] },
 		],
 	},
@@ -75,6 +76,11 @@ const groups: KeybindGroup[] = [
 			{ label: "Mute / unmute", keys: [["Ctrl", "Shift", "M"]] },
 			{ label: "Deafen / undeafen", keys: [["Ctrl", "Shift", "D"]] },
 			{ label: "Start call in DM", keys: [["Ctrl", "'"]] },
+			{
+				label: "Disconnect from call",
+				keys: [["Alt", "Shift", "V"]],
+			},
+			{ label: "Toggle chat", keys: [["Alt", "C"]] },
 		],
 	},
 	{

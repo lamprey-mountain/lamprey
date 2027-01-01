@@ -1,5 +1,6 @@
 import { onCleanup } from "solid-js";
 import { useCtx } from "@/app/context";
+import { useVoice } from "@/components/features/voice/context.tsx";
 import { useMenu, useUserPopout } from "@/contexts/mod.tsx";
 import { useModals } from "@/contexts/modal";
 import { useNavigate, useRouter } from "@/contexts/router";
@@ -8,6 +9,7 @@ import { useContextMenu } from "./useContextMenu.ts";
 export function useGlobalEventHandlers() {
 	const ctx = useCtx();
 	const [modals, modalCtl] = useModals();
+	const [voice, voiceActions] = useVoice();
 	const router = useRouter();
 	const nav = useNavigate();
 	const { menu, setMenu } = useMenu();
@@ -75,7 +77,49 @@ export function useGlobalEventHandlers() {
 	};
 
 	const handleKeypress = (e: KeyboardEvent) => {
-		if (e.key === "Escape") {
+		if (
+			e.altKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			(e.key.toLowerCase() === "v" || e.code === "KeyV") &&
+			!e.defaultPrevented &&
+			!e.isComposing
+		) {
+			const channelId = voice.joinedChannelId;
+			if (!channelId) return;
+			e.preventDefault();
+			nav(`/channel/${channelId}`);
+		} else if (
+			e.altKey &&
+			e.shiftKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			(e.key.toLowerCase() === "v" || e.code === "KeyV") &&
+			!e.defaultPrevented &&
+			!e.isComposing
+		) {
+			if (!voice.joinedChannelId) return;
+			e.preventDefault();
+			if (!e.repeat) voiceActions.disconnect();
+		} else if (
+			e.altKey &&
+			!e.ctrlKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			(e.key.toLowerCase() === "c" || e.code === "KeyC") &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Alt+C"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (e.key === "Escape") {
 			if (menu()) {
 				setMenu(null);
 			} else if (modals.length) {

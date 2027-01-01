@@ -321,6 +321,7 @@ export const Voice = (p: { channel: Channel }) => {
 				<button
 					type="button"
 					class="button"
+					aria-keyshortcuts="Alt+C"
 					onClick={toggleChat}
 					classList={{ active: isChatOpen() }}
 					title="Show chat"
