@@ -192,7 +192,8 @@
 			border-top: solid $sep-500 1px;
 		}
 
-		&:hover {
+		&:hover,
+		&:focus-visible {
 			background: $bg-300;
 		}
 

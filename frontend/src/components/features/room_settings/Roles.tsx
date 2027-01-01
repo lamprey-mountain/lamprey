@@ -40,6 +40,7 @@ import {
 	type KeyboardDndDirection,
 	useKeyboardDnd,
 } from "@/hooks/useKeyboardDnd";
+import { useRovingTabindex } from "@/hooks/useRovingTabindex";
 import { permissions } from "@/lib/permissions";
 import type { RoomT } from "@/types";
 import { Copyable } from "@/utils/general";
@@ -378,6 +379,11 @@ const RoleList = (props: {
 		return reordered;
 	});
 
+	const roving = useRovingTabindex({
+		ids: () => previewedRoles().map((role) => role.id),
+		initialId: () => props.edit.role.id ?? undefined,
+	});
+
 	let listEl: HTMLUListElement | undefined;
 	const rowFor = (id: string) =>
 		listEl?.querySelector<HTMLElement>(`li[data-role-id="${id}"]`);
@@ -452,12 +458,26 @@ const RoleList = (props: {
 	};
 
 	return (
-		<ul class="role-list" ref={(el) => (listEl = el)} onKeyDown={handleKeyDown}>
+		<ul
+			class="role-list"
+			ref={(el) => {
+				listEl = el;
+				roving.containerProps.ref(el);
+			}}
+			onKeyDown={(e) => {
+				handleKeyDown(e);
+				roving.containerProps.onKeyDown(e);
+			}}
+			onFocusIn={roving.containerProps.onFocusIn}
+			onPointerDown={roving.containerProps.onPointerDown}
+		>
 			<For each={previewedRoles()}>
 				{(i) => (
 					<li
 						data-role-id={i.id}
-						tabIndex={0}
+						data-roving-id={i.id}
+						data-focus-ring-target
+						tabIndex={roving.tabIndex(i.id)}
 						draggable={i.id !== i.room_id && props.canEditRole(i)}
 						onDragStart={handleDragStart}
 						onDragOver={handleDragOver}
@@ -479,6 +499,12 @@ const RoleList = (props: {
 						}}
 						classList={{
 							dragging: dragging() === i.id,
+						}}
+						onKeyDown={(e) => {
+							if (e.key === "Enter" || e.key === " ") {
+								e.preventDefault();
+								e.currentTarget.click();
+							}
 						}}
 						onClick={() => {
 							if (props.edit.role.id === i.id) {
