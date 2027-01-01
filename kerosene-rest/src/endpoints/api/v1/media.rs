@@ -312,8 +312,19 @@ pub async fn clone(
     user.ensure_unsuspended()?;
     identity.ensure_scopes(&[Scope::Full])?;
 
-    // TODO: implement srv.media.clone(MediaId)
-    Err(ServerError::Unimplemented)
+    let body = req.inner();
+    body.body
+        .validate()
+        .map_err(|err| ApiError::with_message(ErrorCode::InvalidData, err.to_string()))?;
+
+    let media = req
+        .services()
+        .media
+        .clone(user.id, body.media_id, body.body.clone())
+        .await
+        .cast_internal()?;
+
+    Ok(routes::media_clone::Response { media })
 }
 
 #[handler(routes::media_search)]

@@ -4,17 +4,18 @@ use common::v1::types::UserId;
 use common::v1::types::federation::RemoteReq;
 use common::{
     v1::types::{
-        MediaId,
+        MediaId, MessageSync,
         error::{ApiError, ErrorCode},
         util::Time,
     },
-    v2::types::media::{Media, MediaPatch, MediaQuarantine},
+    v2::types::media::{Media, MediaClone, MediaPatch, MediaQuarantine, MediaStatus},
 };
 use lamprey_backend_core::ffmpeg::Ffmpeg;
+use lamprey_backend_core::types::media::MediaPaths;
 use moka::future::Cache;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::OwnedMappedMutexGuard;
-use tracing::{debug, error};
+use tracing::{debug, error, warn};
 
 use crate::services::media::util::ThumbnailKey;
 use crate::{prelude::*, services::media::util::MediaItemState};
@@ -139,6 +140,130 @@ impl ServiceMedia {
         Ok(item)
     }
 
+    /// clone a piece of media, copying its blob to a new media record owned by `user_id`
+    pub async fn clone(
+        &self,
+        user_id: UserId,
+        media_id: MediaId,
+        clone: MediaClone,
+    ) -> Result<Media> {
+        let source_media = self
+            .state
+            .begin_read()
+            .await?
+            .media_select(media_id)
+            .await?;
+        if source_media.deleted_at.is_some() || source_media.quarantine.is_some() {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::UnknownMedia,
+            )));
+        }
+        if !matches!(
+            &source_media.status,
+            MediaStatus::Uploaded | MediaStatus::Consumed
+        ) {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::MediaNotReady,
+            )));
+        }
+
+        let new_id = MediaId::new();
+        let source_id = source_media.id;
+        let mut media = source_media;
+        media.id = new_id;
+        media.version_id = (*new_id).into();
+        media.status = MediaStatus::Uploaded;
+        if let Some(filename) = clone.filename {
+            media.filename = filename;
+        }
+        if let Some(alt) = clone.alt {
+            media.alt = Some(alt);
+        }
+        media.user_id = Some(user_id);
+        media.deleted_at = None;
+        media.quarantine = None;
+        media.links.clear();
+        media.room_id = None;
+        media.channel_id = None;
+        media.remote = None;
+
+        let paths = MediaPaths::new("media/");
+        let blobs = self.state.blobs();
+        let source_file = paths.file(source_id);
+        let target_file = paths.file(new_id);
+        let source_poster = paths.poster(source_id);
+        let target_poster = paths.poster(new_id);
+
+        let copied: Result<()> = async {
+            blobs.copy(&source_file, &target_file).await?;
+            if blobs.exists(&source_poster).await? {
+                blobs.copy(&source_poster, &target_poster).await?;
+            }
+            Ok(())
+        }
+        .await;
+        if let Err(err) = copied {
+            self.delete_clone_blobs(&target_file, &target_poster).await;
+            return Err(err);
+        }
+
+        let mut txn = match self.state.begin().await {
+            Ok(txn) => txn,
+            Err(err) => {
+                self.delete_clone_blobs(&target_file, &target_poster).await;
+                return Err(err);
+            }
+        };
+        if let Err(err) = txn.media_insert(media.clone()).await {
+            drop(txn);
+            self.delete_clone_blobs(&target_file, &target_poster).await;
+            return Err(err);
+        }
+
+        if let Err(commit_err) = txn.commit().await {
+            let committed = match self.state.begin_read().await {
+                Ok(mut data) => match data.media_select(new_id).await {
+                    Ok(_) => true,
+                    Err(Error::ApiError(err)) if err.code == ErrorCode::UnknownMedia => false,
+                    Err(err) => {
+                        warn!(
+                            "failed to reconcile clone {} after commit error: {}",
+                            new_id, err
+                        );
+                        return Err(commit_err);
+                    }
+                },
+                Err(err) => {
+                    warn!(
+                        "failed to reconcile clone {} after commit error: {}",
+                        new_id, err
+                    );
+                    return Err(commit_err);
+                }
+            };
+            if !committed {
+                warn!("clone {} commit uncertain, retaining blobs", new_id);
+                return Err(commit_err);
+            }
+        }
+
+        let item = MediaItem::new_ready(self.state.clone(), media.clone())?;
+        self.cache.insert(new_id, item).await;
+
+        if let Err(err) = self
+            .state
+            .messaging()
+            .broadcast_global(MessageSync::MediaUpdate {
+                media: media.clone(),
+            })
+            .await
+        {
+            error!("failed to broadcast MediaUpdate: {}", err);
+        }
+
+        Ok(media)
+    }
+
     /// quarantine a piece of media
     pub async fn quarantine(&self, media_id: MediaId, reason: Option<String>) -> Result<Media> {
         self.set_quarantine(
@@ -242,6 +367,12 @@ impl ServiceMedia {
             self.cache.insert(media_id, item.clone()).await;
             Ok(item)
         }
+    }
+
+    async fn delete_clone_blobs(&self, file: &str, poster: &str) {
+        let blobs = self.state.blobs();
+        let _ = blobs.delete(file).await;
+        let _ = blobs.delete(poster).await;
     }
 
     fn spawn_expiration_task(&self, media_id: MediaId) -> tokio::task::JoinHandle<()> {
