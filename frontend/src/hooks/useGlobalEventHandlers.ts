@@ -2,11 +2,14 @@ import { onCleanup } from "solid-js";
 import { useCtx } from "@/app/context";
 import { useMenu, useUserPopout } from "@/contexts/mod.tsx";
 import { useModals } from "@/contexts/modal";
+import { useNavigate, useRouter } from "@/contexts/router";
 import { useContextMenu } from "./useContextMenu.ts";
 
 export function useGlobalEventHandlers() {
 	const ctx = useCtx();
 	const [modals, modalCtl] = useModals();
+	const router = useRouter();
+	const nav = useNavigate();
 	const { menu, setMenu } = useMenu();
 	const { userView, setUserView } = useUserPopout();
 	const { handleContextMenu } = useContextMenu(setMenu);
@@ -94,6 +97,13 @@ export function useGlobalEventHandlers() {
 				modalCtl.close();
 			} else {
 				modalCtl.open({ type: "palette" });
+			}
+		} else if (e.key === "/" && e.ctrlKey) {
+			e.preventDefault();
+			if (router.location === "/settings/keybinds") {
+				nav(router.main);
+			} else {
+				nav("/settings/keybinds");
 			}
 		} else if (
 			e.ctrlKey &&

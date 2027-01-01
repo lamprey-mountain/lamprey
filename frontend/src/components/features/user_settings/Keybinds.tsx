@@ -19,6 +19,7 @@ const groups: KeybindGroup[] = [
 	{
 		title: "movement",
 		keybinds: [
+			{ label: "View keybinds", keys: [["Ctrl", "/"]] },
 			{ label: "Toggle palette", keys: [["Ctrl", "K"]] },
 			{ label: "Select channel", keys: [["Alt", "↑"], "/", ["↓"]] },
 			{
