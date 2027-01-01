@@ -512,6 +512,7 @@ function PinButton(props: {
 		<button
 			type="button"
 			class="button icon-button pin-button"
+			aria-keyshortcuts="Control+P"
 			classList={{ active: props.active }}
 			onClick={props.onClick}
 			ref={props.buttonRef}

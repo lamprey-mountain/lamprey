@@ -60,6 +60,7 @@ const groups: KeybindGroup[] = [
 		keybinds: [
 			{ label: "Focus message search", keys: [["Ctrl", "F"]] },
 			{ label: "Toggle member list", keys: [["Ctrl", "U"]] },
+			{ label: "Toggle pinned messages", keys: [["Ctrl", "P"]] },
 			{ label: "Mark a message unread", keys: [["Alt", "Click"]] },
 			{ label: "Scroll chat", keys: [["PgUp"], "/", ["PgDn"]] },
 			{

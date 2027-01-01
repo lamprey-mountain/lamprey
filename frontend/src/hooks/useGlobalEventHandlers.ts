@@ -110,6 +110,23 @@ export function useGlobalEventHandlers() {
 			!e.altKey &&
 			!e.metaKey &&
 			!e.shiftKey &&
+			e.key.toLowerCase() === "p" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+P"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (
+			e.ctrlKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
 			e.key.toLowerCase() === "u" &&
 			!e.defaultPrevented &&
 			!e.isComposing &&
