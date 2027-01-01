@@ -343,6 +343,7 @@ pub struct MediaCreate {
 pub struct MediaClone {
     /// Set to override the filename
     #[schema(required = false, min_length = 1, max_length = 256)]
+    #[validate(length(min = 1, max = 256))]
     pub filename: Option<String>,
 
     /// Descriptive alt text, not entirely unlike a caption

@@ -8,9 +8,10 @@ use common::{
         error::{ApiError, ErrorCode},
         util::Time,
     },
-    v2::types::media::{Media, MediaPatch, MediaQuarantine},
+    v2::types::media::{Media, MediaClone, MediaPatch, MediaQuarantine, MediaStatus},
 };
 use lamprey_backend_core::ffmpeg::Ffmpeg;
+use lamprey_backend_core::types::media::MediaPaths;
 use moka::future::Cache;
 use tokio::io::AsyncWriteExt;
 use tokio::sync::OwnedMappedMutexGuard;
@@ -137,6 +138,73 @@ impl ServiceMedia {
         // })?;
 
         Ok(item)
+    }
+
+    /// clone a piece of media, copying its blob to a new media record owned by `user_id`
+    pub async fn clone(
+        &self,
+        user_id: UserId,
+        media_id: MediaId,
+        clone: MediaClone,
+    ) -> Result<Media> {
+        let mut source = self.get(media_id).await?;
+        let source_media = source
+            .ready_opt(false)
+            .await
+            .ok_or_else(|| ApiError::from_code(ErrorCode::MediaNotReady))?;
+        if source_media.deleted_at.is_some() || source_media.quarantine.is_some() {
+            return Err(Error::ApiError(ApiError::from_code(
+                ErrorCode::UnknownMedia,
+            )));
+        }
+
+        let new_id = MediaId::new();
+        let mut media = (*source_media).clone();
+        media.id = new_id;
+        media.version_id = (*new_id).into();
+        media.status = MediaStatus::Uploaded;
+        if let Some(filename) = clone.filename {
+            media.filename = filename;
+        }
+        if let Some(alt) = clone.alt {
+            media.alt = Some(alt);
+        }
+        media.user_id = Some(user_id);
+        media.deleted_at = None;
+        media.quarantine = None;
+        media.links.clear();
+        media.room_id = None;
+        media.channel_id = None;
+        media.remote = None;
+
+        let paths = MediaPaths::new("media/");
+        let blobs = self.state.blobs();
+        let source_file = paths.file(source_media.id);
+        let target_file = paths.file(new_id);
+        let source_poster = paths.poster(source_media.id);
+        let target_poster = paths.poster(new_id);
+
+        let result: Result<()> = async {
+            blobs.copy(&source_file, &target_file).await?;
+            if blobs.exists(&source_poster).await? {
+                blobs.copy(&source_poster, &target_poster).await?;
+            }
+
+            let mut txn = self.state.begin().await?;
+            txn.media_insert(media.clone()).await?;
+            txn.commit().await?;
+            Ok(())
+        }
+        .await;
+        if let Err(err) = result {
+            let _ = blobs.delete(&target_file).await;
+            let _ = blobs.delete(&target_poster).await;
+            return Err(err);
+        }
+
+        let item = MediaItem::new_ready(self.state.clone(), media.clone())?;
+        self.cache.insert(new_id, item).await;
+        Ok(media)
     }
 
     /// quarantine a piece of media

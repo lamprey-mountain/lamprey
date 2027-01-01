@@ -134,8 +134,10 @@ single byte ranges and conditional requests; harvest responses are
 - `DELETE /api/v1/media/{media_id}/quarantine` – remove a quarantine (server
   admin only).
 - `POST /api/v1/media/search` – search media (server admin only).
-- `POST /api/v1/media/{media_id}/clone` – defined but currently returns
-  `Unimplemented`.
+- `POST /api/v1/media/{media_id}/clone` – copy an uploaded media record and
+  its blob to a new media owned by the caller. the body is a `MediaClone` with
+  optional `filename` and `alt` overrides. links, quarantine, and deletion
+  state are not copied.
 
 `Media` includes `user_id`, `deleted_at`, `quarantine`, `scans`, `hashes`,
 `links`, `has_thumbnail`, `has_gifv`, and `remote` for federated media.
