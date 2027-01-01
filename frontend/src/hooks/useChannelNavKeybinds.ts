@@ -188,11 +188,12 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 			props.onDragConfirm?.();
 			focusItem(id);
 		},
-		onCancel: (id) => {
+		onCancel: (id, reason) => {
 			setDragCursorId(null);
 			props.onDragCancel?.();
-			focusItem(id);
+			if (reason === "escape") focusItem(id);
 		},
+		getContainer: () => containerEl,
 	});
 
 	const binds = createKeybinds({

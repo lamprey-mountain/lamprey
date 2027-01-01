@@ -425,11 +425,12 @@ const RoleList = (props: {
 			applyDrop(dragId, target());
 			focusRole(dragId);
 		},
-		onCancel: (dragId) => {
+		onCancel: (dragId, reason) => {
 			setDragging(null);
 			setTarget(null);
-			focusRole(dragId);
+			if (reason === "escape") focusRole(dragId);
 		},
+		getContainer: () => listEl,
 	});
 
 	const handleKeyDown = (e: KeyboardEvent) => {

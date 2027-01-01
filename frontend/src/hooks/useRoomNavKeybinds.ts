@@ -118,10 +118,11 @@ export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
 			props.onDragConfirm?.();
 			focusItem(id);
 		},
-		onCancel: (id) => {
+		onCancel: (id, reason) => {
 			props.onDragCancel?.();
-			focusItem(id);
+			if (reason === "escape") focusItem(id);
 		},
+		getContainer: () => containerEl,
 	});
 
 	const binds = createKeybinds({
