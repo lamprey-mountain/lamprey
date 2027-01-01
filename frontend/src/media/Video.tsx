@@ -23,6 +23,7 @@ import {
 	icVolumeMedium,
 	icVolumeMute,
 } from "@/utils/icons";
+import { frameStepper } from "./frameStep.ts";
 import {
 	formatBytes,
 	formatTime,
@@ -62,6 +63,7 @@ export const VideoView = (props: MediaProps) => {
 	const [uiVisible, setUiVisible] = createSignal(true);
 
 	let video!: HTMLVideoElement;
+	let frames: ReturnType<typeof frameStepper>;
 	let wrapperEl!: HTMLDivElement;
 
 	const hideUi = debounce(() => {
@@ -177,6 +179,7 @@ export const VideoView = (props: MediaProps) => {
 			e.deltaY > 0
 				? Math.max(progress() - 5, 0)
 				: Math.min(progress() + 5, duration());
+		frames.cancel();
 		video.currentTime = newt;
 		setProgress(newt);
 	};
@@ -192,6 +195,7 @@ export const VideoView = (props: MediaProps) => {
 
 	const handleScrubClick = () => {
 		const p = progressPreview()!;
+		frames.cancel();
 		video.currentTime = p;
 		setProgress(p);
 	};
@@ -206,6 +210,7 @@ export const VideoView = (props: MediaProps) => {
 		const p = ((e.clientX - x) / width) * duration();
 		setProgressPreview(p);
 		if (e.buttons) {
+			frames.cancel();
 			video.currentTime = p;
 			setProgress(p);
 		}
@@ -294,10 +299,12 @@ export const VideoView = (props: MediaProps) => {
 	});
 
 	onMount(() => {
+		frames = frameStepper(video);
 		wrapperEl.addEventListener("fullscreenchange", handleFullscreenChange);
 	});
 
 	onCleanup(() => {
+		frames?.dispose();
 		wrapperEl.removeEventListener("fullscreenchange", handleFullscreenChange);
 	});
 
@@ -307,11 +314,13 @@ export const VideoView = (props: MediaProps) => {
 		switch (e.code) {
 			case "ArrowLeft": {
 				e.preventDefault();
+				frames.cancel();
 				video.currentTime = Math.max(video.currentTime - 5, 0);
 				break;
 			}
 			case "ArrowRight": {
 				e.preventDefault();
+				frames.cancel();
 				video.currentTime = Math.min(video.currentTime + 5, duration());
 				break;
 			}
@@ -340,22 +349,21 @@ export const VideoView = (props: MediaProps) => {
 				toggleMute();
 				break;
 			}
-			// TODO: make comma/period actually seek frame by frame
-			case "Comma": {
-				video.currentTime = Math.max(video.currentTime - 0.05, 0);
-				break;
-			}
+			case "Comma":
 			case "Period": {
-				video.currentTime = Math.min(video.currentTime + 0.05, duration());
+				e.preventDefault();
+				frames.step(e.code === "Comma" ? -1 : 1);
 				break;
 			}
 			case "Home": {
 				e.preventDefault();
+				frames.cancel();
 				video.currentTime = 0;
 				break;
 			}
 			case "End": {
 				e.preventDefault();
+				frames.cancel();
 				video.currentTime = duration();
 				break;
 			}
