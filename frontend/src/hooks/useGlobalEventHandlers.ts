@@ -124,6 +124,40 @@ export function useGlobalEventHandlers() {
 			if (!e.repeat) toggle.click();
 		} else if (
 			e.ctrlKey &&
+			e.shiftKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			e.key.toLowerCase() === "m" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+Shift+M"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (
+			e.ctrlKey &&
+			e.shiftKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			e.key.toLowerCase() === "d" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				'button[aria-keyshortcuts~="Control+Shift+D"]:enabled',
+			);
+			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
+			if (!toggle) return;
+			e.preventDefault();
+			if (!e.repeat) toggle.click();
+		} else if (
+			e.ctrlKey &&
 			!e.altKey &&
 			!e.metaKey &&
 			!e.shiftKey &&

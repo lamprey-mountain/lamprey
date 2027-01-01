@@ -70,6 +70,13 @@ const groups: KeybindGroup[] = [
 		],
 	},
 	{
+		title: "voice",
+		keybinds: [
+			{ label: "Mute / unmute", keys: [["Ctrl", "Shift", "M"]] },
+			{ label: "Deafen / undeafen", keys: [["Ctrl", "Shift", "D"]] },
+		],
+	},
+	{
 		title: "media",
 		keybinds: [
 			{ label: "Play / pause", keys: [["Space"]] },

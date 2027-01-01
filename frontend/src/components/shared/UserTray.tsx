@@ -270,6 +270,7 @@ export const UserTray = () => {
 						type="button"
 						class="button icon-button"
 						ref={toggleMicTooltip.content}
+						aria-keyshortcuts="Control+Shift+M"
 						onClick={() => voiceActions.toggleMicrophone()}
 						onContextMenu={(e) => {
 							e.preventDefault();
@@ -287,6 +288,7 @@ export const UserTray = () => {
 						type="button"
 						class="button icon-button"
 						ref={toggleDeafenedTooltip.content}
+						aria-keyshortcuts="Control+Shift+D"
 						onClick={() => voiceActions.toggleDeafened()}
 						onContextMenu={(e) => {
 							e.preventDefault();
