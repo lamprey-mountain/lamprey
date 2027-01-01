@@ -8,10 +8,9 @@ jobs:
     strategy:
       matrix:
         derivation:
-          - backend
+          - kerosene
           - bridge
           - voice
-          - media
     permissions:
       contents: read
       packages: write
