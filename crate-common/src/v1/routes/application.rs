@@ -207,10 +207,10 @@ pub mod puppet_ensure {
     tags = ["application"],
     scopes = [Full],
     audit_log_events = ["ApplicationUpdate"],
-    response(OK, body = ApplicationWithSecret, description = "success"),
+    response(OK, body = ApplicationSecret, description = "success"),
 )]
 pub mod app_rotate_secret {
-    use crate::v1::types::application::ApplicationWithSecret;
+    use crate::v1::types::application::ApplicationSecret;
     use crate::v1::types::misc::ApplicationIdReq;
 
     pub struct Request {
@@ -220,6 +220,6 @@ pub mod app_rotate_secret {
 
     pub struct Response {
         #[json]
-        pub application: ApplicationWithSecret,
+        pub secret: ApplicationSecret,
     }
 }

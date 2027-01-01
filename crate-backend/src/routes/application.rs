@@ -8,7 +8,7 @@ use common::v1::types::{
     ApplicationId, AuditLogChange, AuditLogEntryType, MessageSync, Permission, Puppet, RoomId,
     RoomMemberOrigin, RoomMemberPut, SERVER_ROOM_ID, SessionStatus, SessionToken, SessionType,
     SessionWithToken, UserId,
-    application::{Application, ApplicationWithSecret},
+    application::{Application, ApplicationSecret},
     util::{Changes, Diff, Time},
 };
 use headers::HeaderMapExt;
@@ -464,11 +464,7 @@ async fn app_rotate_secret(
         },
     )
     .await?;
-    let mut response = Json(ApplicationWithSecret {
-        application: app,
-        oauth_secret,
-    })
-    .into_response();
+    let mut response = Json(ApplicationSecret { oauth_secret }).into_response();
     response
         .headers_mut()
         .typed_insert(headers::CacheControl::new().with_no_store());

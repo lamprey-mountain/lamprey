@@ -1433,26 +1433,20 @@ mod tests {
 
     #[test]
     fn only_rotation_returns_the_secret() {
-        use common::v1::types::application::ApplicationWithSecret;
+        use common::v1::types::application::ApplicationSecret;
 
         let app = test_app(true);
         let ordinary = serde_json::to_value(&app).unwrap();
         assert!(ordinary.get("oauth_secret").is_none());
         assert!(ordinary.get("oauth_secret_hash").is_none());
-        let rotation = ApplicationWithSecret {
-            application: app,
+        let rotation = ApplicationSecret {
             oauth_secret: "one-time-value".into(),
         };
         assert!(!format!("{rotation:?}").contains("one-time-value"));
-        let mut body = serde_json::to_value(rotation).unwrap();
         assert_eq!(
-            body.as_object_mut()
-                .unwrap()
-                .remove("oauth_secret")
-                .unwrap(),
-            "one-time-value"
+            serde_json::to_value(rotation).unwrap(),
+            serde_json::json!({ "oauth_secret": "one-time-value" })
         );
-        assert_eq!(body, ordinary);
     }
 
     fn authorize_params(

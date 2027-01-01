@@ -5933,7 +5933,7 @@ export interface components {
             url_terms_of_service?: string | null;
         };
         /** @description Only returned when rotating an application's OAuth client secret. */
-        ApplicationWithSecret: components["schemas"]["Application"] & {
+        ApplicationSecret: {
             /** @description Copy the new client secret now. It cannot be retrieved again. */
             oauth_secret: string;
         };
@@ -15154,10 +15154,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Application"] & {
-                        /** @description Copy the new client secret now. It cannot be retrieved again. */
-                        oauth_secret: string;
-                    };
+                    "application/json": components["schemas"]["ApplicationSecret"];
                 };
             };
         };

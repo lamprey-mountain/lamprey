@@ -75,18 +75,14 @@ pub struct Application {
 #[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
 #[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
 #[cfg_attr(feature = "validator", derive(validator::Validate))]
-pub struct ApplicationWithSecret {
-    #[cfg_attr(feature = "serde", serde(flatten))]
-    pub application: Application,
+pub struct ApplicationSecret {
     /// Copy the new client secret now. It cannot be retrieved again.
     pub oauth_secret: String,
 }
 
-impl std::fmt::Debug for ApplicationWithSecret {
+impl std::fmt::Debug for ApplicationSecret {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("ApplicationWithSecret")
-            .field("application", &self.application)
-            .finish_non_exhaustive()
+        f.debug_struct("ApplicationSecret").finish_non_exhaustive()
     }
 }
 
@@ -297,7 +293,7 @@ impl Application {
 
 export_models!(
     Application,
-    ApplicationWithSecret,
+    ApplicationSecret,
     ApplicationConnectionProvider,
     ApplicationConnectionProviderField,
     ApplicationConnectionProviderFieldType,
