@@ -60,7 +60,7 @@
 		position: sticky;
 		top: 0;
 		display: flex;
-		z-index: 1;
+		z-index: 2;
 		min-height: 48px;
 		background: $bg-100;
 		padding: 8px;
@@ -86,11 +86,6 @@
 		flex-direction: column;
 		padding-top: 8px;
 		padding-bottom: 240px;
-	}
-
-	[data-is-dragging="true"] {
-		opacity: 0.5;
-		margin-left: 4px;
 	}
 
 	[data-dnd-pending="true"] {
@@ -368,6 +363,65 @@
 		}
 	}
 
+	// Match the normal link's edges without shifting its contents.
+	.channel-item[data-is-dragging="true"],
+	.category-header[data-is-dragging="true"] {
+		position: relative;
+		z-index: 1;
+		margin-inline: 8px;
+		padding-inline: 0;
+		border-radius: 3px;
+		background: color-mix(in srgb, $bg-300, $link-500 8%);
+		outline: 1px solid color-mix(in srgb, $link-500 60%, $bg-300);
+		outline-offset: -1px;
+		box-shadow: 0 2px 4px oklch(0% 0 0 / 0.25);
+		cursor: grabbing;
+		--drag-offset: 8px;
+		translate: var(--drag-offset) 0;
+
+		.channel-link {
+			background: transparent;
+			color: $fg-200;
+			cursor: grabbing;
+		}
+
+		> .channel-link {
+			opacity: 1;
+			color: $fg-100;
+
+			.channel-icon .inner {
+				fill: $link-500;
+			}
+		}
+
+		.channel-actions {
+			display: none;
+		}
+
+		.thread-list .channel-item::before,
+		.thread-list .channel-item:not(:last-child)::after {
+			border-color: $link-500;
+		}
+
+		&.category-header {
+			padding-inline: 8px 0;
+			color: $fg-100;
+		}
+	}
+
+	// Keep the connector on the same spine when moving a thread by itself.
+	.thread-list .channel-item[data-is-dragging="true"] {
+		margin-inline: 0;
+		padding-left: 8px;
+	}
+
+	@media (prefers-reduced-motion: no-preference) {
+		.channel-item[data-is-dragging="true"],
+		.category-header[data-is-dragging="true"] {
+			transition: translate 100ms cubic-bezier(.17,.67,.61,1.11);
+		}
+	}
+
 	// voice participant
 	.voice-participants {
 		margin-top: 4px;
@@ -406,6 +460,11 @@
 		border-bottom: solid $sep-300 1px;
 		margin: 8px;
 	}
+}
+
+// The card replaces the portal ring while a row is grabbed.
+body:has(#channel-nav [data-is-dragging="true"]) .focus-ring {
+	opacity: 0;
 }
 
 #room-nav {

@@ -44,13 +44,13 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 		}
 	});
 
+	const rowFor = (id: string) =>
+		containerEl?.querySelector<HTMLElement>(`[data-nav-id="${id}"]`);
+
 	const focusItem = (id: string) => {
 		setFocusedId(id);
 		const focus = () => {
-			if (!containerEl) return;
-			const el = containerEl.querySelector(
-				`[data-nav-id="${id}"]`,
-			) as HTMLElement | null;
+			const el = rowFor(id);
 			if (!el) return;
 			// focus the channel/thread item itself, not the wrapper <li> (which may
 			// contain nested threads, making the focus ring too tall)
@@ -163,6 +163,27 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 		}
 	};
 
+	let slide: Animation | undefined;
+	const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+	const stopSlide = () => {
+		slide?.cancel();
+		slide = undefined;
+	};
+	onCleanup(stopSlide);
+
+	const slideRow = (row: HTMLElement, fromTop: number | undefined) => {
+		if (fromTop == null || reducedMotion.matches) return;
+		const dy = fromTop - row.getBoundingClientRect().top;
+		if (!dy) return;
+		slide = row.animate(
+			[
+				{ translate: `var(--drag-offset) ${dy}px` },
+				{ translate: "var(--drag-offset) 0" },
+			],
+			{ duration: 100, easing: "cubic-bezier(.17,.67,.61,1.11)" },
+		);
+	};
+
 	const keyboardDnd = useKeyboardDnd({
 		onStart: () => {
 			const items = props.items();
@@ -173,14 +194,23 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 		},
 		onMove: (direction, sourceId) => {
 			const dir = direction === "down" || direction === "right" ? 1 : -1;
+			// Sample the current visual position even on a repeated keypress.
+			const top = rowFor(sourceId)?.getBoundingClientRect().top;
+			stopSlide();
 			moveDrag(sourceId, dir);
 			focusItem(sourceId);
+
+			// The preview can remount the row under a different parent.
+			const row = rowFor(sourceId);
+			if (row) slideRow(row, top);
 		},
 		onConfirm: (id) => {
+			stopSlide();
 			props.onDragConfirm?.();
 			focusItem(id);
 		},
 		onCancel: (id, reason) => {
+			stopSlide();
 			props.onDragCancel?.();
 			if (reason === "escape") focusItem(id);
 		},
