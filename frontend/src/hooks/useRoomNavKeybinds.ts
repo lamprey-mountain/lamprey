@@ -1,4 +1,5 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
+import { useDragSlide } from "@/hooks/useDragSlide";
 import { useKeyboardDnd } from "@/hooks/useKeyboardDnd";
 import { createKeybinds } from "@/lib/keybinds";
 
@@ -38,13 +39,13 @@ export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
 		}
 	});
 
+	const rowFor = (id: string) =>
+		containerEl?.querySelector<HTMLElement>(`[data-nav-id="${id}"]`);
+
 	const focusItem = (id: string) => {
 		setFocusedId(id);
 		const focus = () => {
-			if (!containerEl) return;
-			const el = containerEl.querySelector(
-				`[data-nav-id="${id}"]`,
-			) as HTMLElement | null;
+			const el = rowFor(id);
 			if (el) el.focus();
 		};
 		focus();
@@ -102,6 +103,7 @@ export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
 		},
 	});
 
+	const slide = useDragSlide();
 	const keyboardDnd = useKeyboardDnd({
 		onStart: () => {
 			const items = props.items();
@@ -111,14 +113,19 @@ export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
 			return current.id;
 		},
 		onMove: (direction, id) => {
+			const top = slide.top(rowFor(id));
+			slide.stop();
 			props.onDragMove?.(direction);
 			focusItem(id);
+			slide.play(rowFor(id), top);
 		},
 		onConfirm: (id) => {
+			slide.stop();
 			props.onDragConfirm?.();
 			focusItem(id);
 		},
 		onCancel: (id, reason) => {
+			slide.stop();
 			props.onDragCancel?.();
 			if (reason === "escape") focusItem(id);
 		},

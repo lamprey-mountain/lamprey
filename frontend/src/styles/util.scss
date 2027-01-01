@@ -47,6 +47,23 @@ $color-teal: oklch(var(--color-teal));
 	place-items: center center;
 }
 
+@mixin drag-card($offset: 4px) {
+	position: relative;
+	z-index: 1;
+	--drag-offset: #{$offset};
+	translate: var(--drag-offset) 0;
+	background: color-mix(in srgb, $bg-300, $link-500 8%);
+	outline: 1px solid color-mix(in srgb, $link-500 60%, $bg-300);
+	outline-offset: -1px;
+	border-radius: 3px;
+	box-shadow: 0 2px 4px oklch(0% 0 0 / 0.25);
+	cursor: grabbing;
+
+	@media (prefers-reduced-motion: no-preference) {
+		transition: translate 100ms cubic-bezier(.17,.67,.61,1.11);
+	}
+}
+
 .dim {
 	color: $fg-500;
 	font-size: 0.8rem;

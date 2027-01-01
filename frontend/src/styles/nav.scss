@@ -366,18 +366,9 @@
 	// Match the normal link's edges without shifting its contents.
 	.channel-item[data-is-dragging="true"],
 	.category-header[data-is-dragging="true"] {
-		position: relative;
-		z-index: 1;
+		@include drag-card(8px);
 		margin-inline: 8px;
 		padding-inline: 0;
-		border-radius: 3px;
-		background: color-mix(in srgb, $bg-300, $link-500 8%);
-		outline: 1px solid color-mix(in srgb, $link-500 60%, $bg-300);
-		outline-offset: -1px;
-		box-shadow: 0 2px 4px oklch(0% 0 0 / 0.25);
-		cursor: grabbing;
-		--drag-offset: 8px;
-		translate: var(--drag-offset) 0;
 
 		.channel-link {
 			background: transparent;
@@ -413,13 +404,6 @@
 	.thread-list .channel-item[data-is-dragging="true"] {
 		margin-inline: 0;
 		padding-left: 8px;
-	}
-
-	@media (prefers-reduced-motion: no-preference) {
-		.channel-item[data-is-dragging="true"],
-		.category-header[data-is-dragging="true"] {
-			transition: translate 100ms cubic-bezier(.17,.67,.61,1.11);
-		}
 	}
 
 	// voice participant
@@ -463,7 +447,8 @@
 }
 
 // The card replaces the portal ring while a row is grabbed.
-body:has(#channel-nav [data-is-dragging="true"]) .focus-ring {
+body:has(#channel-nav [data-is-dragging="true"]) .focus-ring,
+body:has(#room-nav .dragging) .focus-ring {
 	opacity: 0;
 }
 
@@ -495,9 +480,11 @@ body:has(#channel-nav [data-is-dragging="true"]) .focus-ring {
 		cursor: pointer;
 
 		&.dragging {
-			opacity: 0.5;
-			margin-left: 4px;
-			width: calc(100% - 4px);
+			@include drag-card(4px);
+
+			.with-background {
+				background-color: transparent;
+			}
 		}
 
 		&:hover,
@@ -589,6 +576,14 @@ body:has(#channel-nav [data-is-dragging="true"]) .focus-ring {
 		&.target {
 			background: oklch(var(--color-link-500) / 0.2);
 			outline: solid $link-500 2px;
+		}
+
+		&.dragging {
+			@include drag-card(4px);
+
+			.tile.with-background {
+				background-color: transparent;
+			}
 		}
 	}
 

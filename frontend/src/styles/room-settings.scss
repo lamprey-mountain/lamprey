@@ -252,8 +252,7 @@
 		}
 
 		&.dragging {
-			opacity: 0.5;
-			margin-left: 4px;
+			@include drag-card(4px);
 		}
 	}
 
@@ -1220,4 +1219,8 @@
 		outline: 2px solid $link-400;
 		outline-offset: -2px;
 	}
+}
+
+body:has(.role-list > li.dragging) .focus-ring {
+	opacity: 0;
 }

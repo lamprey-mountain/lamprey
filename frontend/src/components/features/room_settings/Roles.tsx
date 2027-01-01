@@ -35,6 +35,7 @@ import { useMenu } from "@/contexts/menu";
 import { useModals } from "@/contexts/modal";
 import { useSearchParams } from "@/contexts/router";
 import { usePermissions } from "@/hooks/usePermissions";
+import { useDragSlide } from "@/hooks/useDragSlide";
 import {
 	type KeyboardDndDirection,
 	useKeyboardDnd,
@@ -378,13 +379,10 @@ const RoleList = (props: {
 	});
 
 	let listEl: HTMLUListElement | undefined;
+	const rowFor = (id: string) =>
+		listEl?.querySelector<HTMLElement>(`li[data-role-id="${id}"]`);
 	const focusRole = (id: string) => {
-		const focus = () => {
-			const el = listEl?.querySelector<HTMLElement>(
-				`li[data-role-id="${id}"]`,
-			);
-			el?.focus();
-		};
+		const focus = () => rowFor(id)?.focus();
 		focus();
 		setTimeout(focus, 0);
 	};
@@ -403,6 +401,7 @@ const RoleList = (props: {
 		focusRole(dragId);
 	};
 
+	const slide = useDragSlide();
 	const keyboardDnd = useKeyboardDnd({
 		onStart: () => {
 			const active = document.activeElement;
@@ -420,12 +419,19 @@ const RoleList = (props: {
 			setTarget(null);
 			return role.id;
 		},
-		onMove: (direction, dragId) => moveKeyboardRole(dragId, direction),
+		onMove: (direction, dragId) => {
+			const top = slide.top(rowFor(dragId));
+			slide.stop();
+			moveKeyboardRole(dragId, direction);
+			slide.play(rowFor(dragId), top);
+		},
 		onConfirm: (dragId) => {
+			slide.stop();
 			applyDrop(dragId, target());
 			focusRole(dragId);
 		},
 		onCancel: (dragId, reason) => {
+			slide.stop();
 			setDragging(null);
 			setTarget(null);
 			if (reason === "escape") focusRole(dragId);
