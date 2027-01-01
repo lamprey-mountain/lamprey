@@ -242,7 +242,7 @@ impl ServiceMedia {
                 }
             };
             if !committed {
-                self.delete_clone_blobs(&target_file, &target_poster).await;
+                warn!("clone {} commit uncertain, retaining blobs", new_id);
                 return Err(commit_err);
             }
         }
