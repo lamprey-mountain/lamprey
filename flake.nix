@@ -232,7 +232,7 @@
           VITE_GIT_SHA = self.rev or self.dirtyRev or "unknown";
           VITE_GIT_DIRTY = if (self ? rev) then "false" else "true";
 
-          pnpmDepsHash = "sha256-kI6VhMEVpQQJHdmcil47BiU98BT3kttBCKo1FcJQcFY=";
+          pnpmDepsHash = "sha256-elAg9SX30QToJ+0PHVSuvQppD5a3wdekNZqb1g2Kqao=";
           pnpmDeps = pkgs.fetchPnpmDeps {
             inherit (finalAttrs) src pname version;
             fetcherVersion = 5;
