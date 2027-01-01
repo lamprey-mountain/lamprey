@@ -1,4 +1,5 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
+import { useDragSlide } from "@/hooks/useDragSlide";
 import { useKeyboardDnd } from "@/hooks/useKeyboardDnd";
 import { createKeybinds } from "@/lib/keybinds";
 
@@ -163,26 +164,7 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 		}
 	};
 
-	let slide: Animation | undefined;
-	const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
-	const stopSlide = () => {
-		slide?.cancel();
-		slide = undefined;
-	};
-	onCleanup(stopSlide);
-
-	const slideRow = (row: HTMLElement, fromTop: number | undefined) => {
-		if (fromTop == null || reducedMotion.matches) return;
-		const dy = fromTop - row.getBoundingClientRect().top;
-		if (!dy) return;
-		slide = row.animate(
-			[
-				{ translate: `var(--drag-offset) ${dy}px` },
-				{ translate: "var(--drag-offset) 0" },
-			],
-			{ duration: 100, easing: "cubic-bezier(.17,.67,.61,1.11)" },
-		);
-	};
+	const slide = useDragSlide();
 
 	const keyboardDnd = useKeyboardDnd({
 		onStart: () => {
@@ -194,23 +176,19 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 		},
 		onMove: (direction, sourceId) => {
 			const dir = direction === "down" || direction === "right" ? 1 : -1;
-			// Sample the current visual position even on a repeated keypress.
-			const top = rowFor(sourceId)?.getBoundingClientRect().top;
-			stopSlide();
+			const top = slide.top(rowFor(sourceId));
+			slide.stop();
 			moveDrag(sourceId, dir);
 			focusItem(sourceId);
-
-			// The preview can remount the row under a different parent.
-			const row = rowFor(sourceId);
-			if (row) slideRow(row, top);
+			slide.play(rowFor(sourceId), top);
 		},
 		onConfirm: (id) => {
-			stopSlide();
+			slide.stop();
 			props.onDragConfirm?.();
 			focusItem(id);
 		},
 		onCancel: (id, reason) => {
-			stopSlide();
+			slide.stop();
 			props.onDragCancel?.();
 			if (reason === "escape") focusItem(id);
 		},
