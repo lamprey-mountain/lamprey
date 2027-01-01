@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "update application set oauth_secret_hash = $2 where id = $1 and deleted_at is null",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bytea"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "026ebc5a48d9809318b994f25bda04b29279592ceefd1030acae16650a878c7c"
+}

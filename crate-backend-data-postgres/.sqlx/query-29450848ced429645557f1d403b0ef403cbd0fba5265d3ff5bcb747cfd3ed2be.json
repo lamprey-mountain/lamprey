@@ -1,0 +1,64 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            select id, name, oauth_confidential, oauth_secret_hash\n            from application where id = $1 and deleted_at is null\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "application",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "application",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "oauth_confidential",
+        "type_info": "Bool",
+        "origin": {
+          "Table": {
+            "table": "application",
+            "name": "oauth_confidential"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "oauth_secret_hash",
+        "type_info": "Bytea",
+        "origin": {
+          "Table": {
+            "table": "application",
+            "name": "oauth_secret_hash"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "29450848ced429645557f1d403b0ef403cbd0fba5265d3ff5bcb747cfd3ed2be"
+}

@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            insert into application (id, owner_id, name, description, public, oauth_redirect_uris, oauth_confidential, url_homepage, url_terms_of_service, url_privacy_policy)\n            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Jsonb",
+        "Bool",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e90ee8e4dc68cfdd15a76712868c89819a9ce0bf9bbea7de114407998bc76f5a"
+}

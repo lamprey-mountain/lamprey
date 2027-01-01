@@ -28,9 +28,6 @@ pub struct Application {
     pub public: bool,
 
     // TODO: move oauth_foo fields below to oauth_client: ApplicationOauthClient
-    /// only returned on oauth token rotate endpoint
-    pub oauth_secret: Option<String>,
-
     #[schema(required = false, max_length = 8)]
     #[validate(length(max = 8))]
     pub oauth_redirect_uris: Vec<String>,
@@ -71,6 +68,22 @@ pub struct Application {
     // TODO: add these
     // interactions_url: Option<Url>,
     // unfurl_domains: Vec<String>,
+}
+
+/// Only returned when rotating an application's OAuth client secret.
+#[derive(Clone, PartialEq, Eq)]
+#[cfg_attr(feature = "serde", derive(serde::Serialize, serde::Deserialize))]
+#[cfg_attr(feature = "utoipa", derive(utoipa::ToSchema))]
+#[cfg_attr(feature = "validator", derive(validator::Validate))]
+pub struct ApplicationSecret {
+    /// Copy the new client secret now. It cannot be retrieved again.
+    pub oauth_secret: String,
+}
+
+impl std::fmt::Debug for ApplicationSecret {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ApplicationSecret").finish_non_exhaustive()
+    }
 }
 
 #[record]
@@ -269,7 +282,6 @@ impl Application {
             description: self.description,
             bridge: self.bridge,
             public: self.public,
-            oauth_secret: None,
             oauth_redirect_uris: vec![],
             oauth_confidential: false,
             url_homepage: self.url_homepage,
@@ -281,6 +293,7 @@ impl Application {
 
 export_models!(
     Application,
+    ApplicationSecret,
     ApplicationConnectionProvider,
     ApplicationConnectionProviderField,
     ApplicationConnectionProviderFieldType,

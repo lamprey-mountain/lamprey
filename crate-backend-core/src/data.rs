@@ -781,6 +781,14 @@ pub trait DataReaction {
     ) -> Result<Vec<ReactionSent>>;
 }
 
+/// Authentication-only projection. Never include the verifier in an API model.
+pub struct DbOauthClient {
+    pub id: ApplicationId,
+    pub name: String,
+    pub oauth_confidential: bool,
+    pub oauth_secret_hash: Option<Vec<u8>>,
+}
+
 #[async_trait]
 pub trait DataApplication {
     async fn application_insert(&mut self, data: Application) -> Result<()>;
@@ -792,6 +800,13 @@ pub trait DataApplication {
         owner_id: UserId,
         q: PaginationQuery<ApplicationId>,
     ) -> Result<PaginationResponse<Application>>;
+
+    async fn application_oauth_client(&mut self, id: ApplicationId) -> Result<DbOauthClient>;
+    async fn application_set_oauth_secret_hash(
+        &mut self,
+        id: ApplicationId,
+        hash: &[u8; 32],
+    ) -> Result<()>;
 
     /// record that an oauth token was issued for this application
     async fn application_oauth_token_issued(&mut self, id: ApplicationId) -> Result<()>;

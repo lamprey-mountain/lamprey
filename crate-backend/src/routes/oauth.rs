@@ -31,6 +31,7 @@ use http::{HeaderMap, StatusCode};
 use kerosene_services::services::oauth2::device_authorization::{
     DEVICE_CODE_EXPIRATION, DEVICE_CODE_INTERVAL, DeviceAuthorizationPoll,
 };
+use lamprey_backend_core::data::DbOauthClient;
 use lamprey_macros::handler;
 use sha2::{Digest, Sha256};
 use strum::IntoEnumIterator;
@@ -125,7 +126,6 @@ async fn oauth_register(
         description: None,
         bridge: None,
         public: true,
-        oauth_secret: None,
         oauth_redirect_uris: redirect_uris.clone(),
         oauth_confidential: false,
         url_homepage: url_homepage.clone(),
@@ -252,17 +252,22 @@ fn parse_client_credentials(
     Ok((client_id, client_secret))
 }
 
-fn verify_client_secret(app: &Application, client_secret: Option<String>) -> Result<()> {
-    if app.oauth_confidential {
-        let client_secret = client_secret.ok_or(Error::InvalidCredentials)?;
-        let stored_secret = app
-            .oauth_secret
-            .clone()
-            .ok_or(Error::Internal("confidential app missing secret".into()))?;
-        let secrets_match = client_secret.as_bytes().ct_eq(stored_secret.as_bytes());
-        if !bool::from(secrets_match) {
-            return Err(Error::InvalidCredentials);
-        }
+// Only for server-generated, high-entropy OAuth client secrets, not user passwords.
+pub(super) fn hash_client_secret(secret: &str) -> [u8; 32] {
+    Sha256::digest(secret.as_bytes()).into()
+}
+
+fn verify_client_secret(app: &DbOauthClient, client_secret: Option<String>) -> Result<()> {
+    if !app.oauth_confidential {
+        return Ok(());
+    }
+    let secret = client_secret.ok_or(Error::InvalidCredentials)?;
+    let expected = app
+        .oauth_secret_hash
+        .as_deref()
+        .ok_or(Error::InvalidCredentials)?;
+    if !bool::from(hash_client_secret(&secret).as_slice().ct_eq(expected)) {
+        return Err(Error::InvalidCredentials);
     }
     Ok(())
 }
@@ -595,7 +600,7 @@ async fn oauth_device_authorization(
         parse_client_credentials(&headers, Some(req.form.client_id), req.form.client_secret)?;
 
     let mut data = s.data();
-    let app = data.application_get(client_id).await?;
+    let app = data.application_oauth_client(client_id).await?;
     verify_client_secret(&app, client_secret)?;
 
     let scopes = match req.form.scope.as_deref() {
@@ -723,7 +728,7 @@ async fn oauth_token(
         parse_client_credentials(&headers, req.token.client_id, req.token.client_secret)?;
 
     let mut data = s.data();
-    let app = data.application_get(client_id).await?;
+    let app = data.application_oauth_client(client_id).await?;
     if app.id != client_id {
         return Err(Error::InvalidCredentials);
     }
@@ -1399,13 +1404,49 @@ mod tests {
             description: None,
             bridge: None,
             public: true,
-            oauth_secret: oauth_confidential.then(|| "secret".to_string()),
             oauth_redirect_uris: vec!["https://example.com/callback".to_string()],
             oauth_confidential,
             url_homepage: None,
             url_terms_of_service: None,
             url_privacy_policy: None,
         }
+    }
+
+    #[test]
+    fn confidential_client_requires_the_current_secret() {
+        let mut app = DbOauthClient {
+            id: ApplicationId::new(),
+            name: "test".into(),
+            oauth_confidential: true,
+            oauth_secret_hash: None,
+        };
+        assert!(verify_client_secret(&app, Some("old".into())).is_err());
+        app.oauth_secret_hash = Some(hash_client_secret("old").to_vec());
+        assert!(verify_client_secret(&app, Some("old".into())).is_ok());
+        assert!(verify_client_secret(&app, None).is_err());
+        app.oauth_secret_hash = Some(hash_client_secret("new").to_vec());
+        assert!(verify_client_secret(&app, Some("old".into())).is_err());
+        assert!(verify_client_secret(&app, Some("new".into())).is_ok());
+        app.oauth_confidential = false;
+        assert!(verify_client_secret(&app, None).is_ok());
+    }
+
+    #[test]
+    fn only_rotation_returns_the_secret() {
+        use common::v1::types::application::ApplicationSecret;
+
+        let app = test_app(true);
+        let ordinary = serde_json::to_value(&app).unwrap();
+        assert!(ordinary.get("oauth_secret").is_none());
+        assert!(ordinary.get("oauth_secret_hash").is_none());
+        let rotation = ApplicationSecret {
+            oauth_secret: "one-time-value".into(),
+        };
+        assert!(!format!("{rotation:?}").contains("one-time-value"));
+        assert_eq!(
+            serde_json::to_value(rotation).unwrap(),
+            serde_json::json!({ "oauth_secret": "one-time-value" })
+        );
     }
 
     fn authorize_params(

@@ -21,7 +21,6 @@ struct DbConnection {
     app_name: String,
     app_description: Option<String>,
     app_public: bool,
-    app_oauth_secret: Option<String>,
     app_oauth_redirect_uris: serde_json::Value,
     app_oauth_confidential: bool,
     app_url_homepage: Option<String>,
@@ -52,7 +51,6 @@ impl From<DbConnection> for Connection {
                 description: val.app_description,
                 bridge,
                 public: val.app_public,
-                oauth_secret: val.app_oauth_secret,
                 oauth_redirect_uris: serde_json::from_value(val.app_oauth_redirect_uris)
                     .unwrap_or_default(),
                 oauth_confidential: val.app_oauth_confidential,
@@ -103,7 +101,7 @@ impl DataConnection for Postgres {
             select
                 c.application_id, c.scopes as scopes, c.created_at,
                 a.owner_id as app_owner_id, a.name as app_name, a.description as app_description,
-                a.public as app_public, a.oauth_secret as app_oauth_secret,
+                a.public as app_public,
                 a.oauth_redirect_uris as app_oauth_redirect_uris, a.oauth_confidential as app_oauth_confidential,
                 a.url_homepage as app_url_homepage, a.url_terms_of_service as app_url_terms_of_service, a.url_privacy_policy as app_url_privacy_policy,
                 b.platform_name as "bridge_platform_name?", b.platform_url as "bridge_platform_url?", b.platform_description as "bridge_platform_description?"
@@ -136,7 +134,7 @@ impl DataConnection for Postgres {
                 select
                     c.application_id, c.scopes as scopes, c.created_at,
                     a.owner_id as app_owner_id, a.name as app_name, a.description as app_description,
-                    a.public as app_public, a.oauth_secret as app_oauth_secret,
+                    a.public as app_public,
                     a.oauth_redirect_uris as app_oauth_redirect_uris, a.oauth_confidential as app_oauth_confidential,
                     a.url_homepage as app_url_homepage, a.url_terms_of_service as app_url_terms_of_service, a.url_privacy_policy as app_url_privacy_policy,
                     b.platform_name as "bridge_platform_name?", b.platform_url as "bridge_platform_url?", b.platform_description as "bridge_platform_description?"

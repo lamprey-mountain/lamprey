@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            update application set\n                name = $2,\n                description = $3,\n                public = $4,\n                oauth_redirect_uris = $5,\n                oauth_confidential = $6,\n                url_homepage = $7,\n                url_terms_of_service = $8,\n                url_privacy_policy = $9\n            where id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Bool",
+        "Jsonb",
+        "Bool",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3da2603a89302dbb694f3884efa8e9feaff4c8b0dc671a2e41672cdbc5ba6bb4"
+}

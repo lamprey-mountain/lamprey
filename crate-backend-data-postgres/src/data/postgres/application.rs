@@ -6,7 +6,7 @@ use common::v1::types::{
     error::{ApiError, ErrorCode},
     util::Time,
 };
-use lamprey_backend_core::Error;
+use lamprey_backend_core::{Error, data::DbOauthClient};
 use sqlx::{query, query_scalar};
 use uuid::Uuid;
 
@@ -24,15 +24,14 @@ impl DataApplication for Postgres {
         let mut tx = self.begin_tx().await?;
         query!(
             r#"
-            insert into application (id, owner_id, name, description, public, oauth_secret, oauth_redirect_uris, oauth_confidential, url_homepage, url_terms_of_service, url_privacy_policy)
-            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+            insert into application (id, owner_id, name, description, public, oauth_redirect_uris, oauth_confidential, url_homepage, url_terms_of_service, url_privacy_policy)
+            values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
             *app.id,
             *app.owner_id,
             app.name,
             app.description,
             app.public,
-            app.oauth_secret,
             serde_json::to_value(app.oauth_redirect_uris).unwrap(),
             app.oauth_confidential,
             app.url_homepage,
@@ -69,19 +68,17 @@ impl DataApplication for Postgres {
                 name = $2,
                 description = $3,
                 public = $4,
-                oauth_secret = $5,
-                oauth_redirect_uris = $6,
-                oauth_confidential = $7,
-                url_homepage = $8,
-                url_terms_of_service = $9,
-                url_privacy_policy = $10
+                oauth_redirect_uris = $5,
+                oauth_confidential = $6,
+                url_homepage = $7,
+                url_terms_of_service = $8,
+                url_privacy_policy = $9
             where id = $1
             "#,
             *app.id,
             app.name,
             app.description,
             app.public,
-            app.oauth_secret,
             serde_json::to_value(app.oauth_redirect_uris).unwrap(),
             app.oauth_confidential,
             app.url_homepage,
@@ -137,7 +134,7 @@ impl DataApplication for Postgres {
         let app = query!(
             r#"
         	SELECT
-                a.id, a.owner_id, a.name, a.description, a.public, a.oauth_secret, a.oauth_redirect_uris, a.oauth_confidential,
+                a.id, a.owner_id, a.name, a.description, a.public, a.oauth_redirect_uris, a.oauth_confidential,
                 a.url_homepage, a.url_terms_of_service, a.url_privacy_policy,
                 b.application_id as "bridge_id?", b.platform_name, b.platform_url, b.platform_description
             FROM application a
@@ -172,7 +169,6 @@ impl DataApplication for Postgres {
             description: app.description,
             bridge,
             public: app.public,
-            oauth_secret: app.oauth_secret,
             oauth_redirect_uris: serde_json::from_value(app.oauth_redirect_uris)
                 .unwrap_or_default(),
             oauth_confidential: app.oauth_confidential,
@@ -194,7 +190,7 @@ impl DataApplication for Postgres {
             query!(
                 r#"
             	SELECT
-                    a.id, a.owner_id, a.name, a.description, a.public, a.oauth_secret, a.oauth_redirect_uris, a.oauth_confidential,
+                    a.id, a.owner_id, a.name, a.description, a.public, a.oauth_redirect_uris, a.oauth_confidential,
                     a.url_homepage, a.url_terms_of_service, a.url_privacy_policy,
                     b.application_id as "bridge_id?", b.platform_name, b.platform_url, b.platform_description
                 FROM application a
@@ -230,7 +226,6 @@ impl DataApplication for Postgres {
                     description: row.description,
                     bridge,
                     public: row.public,
-                    oauth_secret: row.oauth_secret,
                     oauth_redirect_uris: serde_json::from_value(row.oauth_redirect_uris)
                         .unwrap_or_default(),
                     oauth_confidential: row.oauth_confidential,
@@ -241,6 +236,45 @@ impl DataApplication for Postgres {
             },
             |i: &Application| i.id.to_string()
         )
+    }
+
+    async fn application_oauth_client(&mut self, id: ApplicationId) -> Result<DbOauthClient> {
+        let mut conn = self.acquire().await?;
+        let app = query!(
+            r#"
+            select id, name, oauth_confidential, oauth_secret_hash
+            from application where id = $1 and deleted_at is null
+            "#,
+            *id
+        )
+        .fetch_optional(conn.ext())
+        .await?
+        .ok_or(ApiError::from_code(ErrorCode::UnknownApplication))?;
+        Ok(DbOauthClient {
+            id: app.id.into(),
+            name: app.name,
+            oauth_confidential: app.oauth_confidential,
+            oauth_secret_hash: app.oauth_secret_hash,
+        })
+    }
+
+    async fn application_set_oauth_secret_hash(
+        &mut self,
+        id: ApplicationId,
+        hash: &[u8; 32],
+    ) -> Result<()> {
+        let mut conn = self.acquire().await?;
+        let result = query!(
+            "update application set oauth_secret_hash = $2 where id = $1 and deleted_at is null",
+            *id,
+            &hash[..]
+        )
+        .execute(conn.ext())
+        .await?;
+        if result.rows_affected() == 0 {
+            return Err(ApiError::from_code(ErrorCode::UnknownApplication).into());
+        }
+        Ok(())
     }
 
     async fn application_oauth_token_issued(&mut self, id: ApplicationId) -> Result<()> {

@@ -8,9 +8,10 @@ use common::v1::types::{
     ApplicationId, AuditLogChange, AuditLogEntryType, MessageSync, Permission, Puppet, RoomId,
     RoomMemberOrigin, RoomMemberPut, SERVER_ROOM_ID, SessionStatus, SessionToken, SessionType,
     SessionWithToken, UserId,
-    application::Application,
+    application::{Application, ApplicationSecret},
     util::{Changes, Diff, Time},
 };
+use headers::HeaderMapExt;
 use http::StatusCode;
 use lamprey_macros::handler;
 use serde_json::Value;
@@ -25,6 +26,7 @@ use crate::{
 use utoipa_axum::router::OpenApiRouter;
 
 use crate::error::{Error, Result};
+use crate::routes::oauth::hash_client_secret;
 use crate::routes2;
 
 /// App create
@@ -73,7 +75,6 @@ async fn app_create(
         description: json.description,
         bridge: json.bridge,
         public: json.public,
-        oauth_secret: None,
         oauth_redirect_uris: vec![],
         oauth_confidential: false,
         url_homepage: json.url_homepage,
@@ -110,10 +111,7 @@ async fn app_list(
     req: routes::app_list::Request,
 ) -> Result<impl IntoResponse> {
     let mut data = s.data();
-    let mut list = data.application_list(auth.user.id, req.pagination).await?;
-    for app in &mut list.items {
-        app.oauth_secret = None;
-    }
+    let list = data.application_list(auth.user.id, req.pagination).await?;
     Ok(Json(list))
 }
 
@@ -129,8 +127,7 @@ async fn app_get(
         ApplicationIdReq::ApplicationId(id) => id,
     };
     let mut data = s.data();
-    let mut app = data.application_get(app_id).await?;
-    app.oauth_secret = None;
+    let app = data.application_get(app_id).await?;
     if app.owner_id == auth.user.id || app.public || *app.id == *auth.user.id {
         Ok(Json(app))
     } else {
@@ -446,12 +443,13 @@ async fn app_rotate_secret(
         ApplicationIdReq::ApplicationId(id) => id,
     };
     let mut data = s.data();
-    let mut app = data.application_get(app_id).await?;
+    let app = data.application_get(app_id).await?;
     if app.owner_id != auth.user.id && *app.id != *auth.user.id {
         return Err(Error::MissingPermissions);
     }
-    app.oauth_secret = Some(Uuid::new_v4().to_string());
-    data.application_update(app.clone()).await?;
+    let oauth_secret = Uuid::new_v4().to_string();
+    data.application_set_oauth_secret_hash(app.id, &hash_client_secret(&oauth_secret))
+        .await?;
     audit_log_app(
         &auth,
         app.id,
@@ -466,7 +464,11 @@ async fn app_rotate_secret(
         },
     )
     .await?;
-    Ok(Json(app))
+    let mut response = Json(ApplicationSecret { oauth_secret }).into_response();
+    response
+        .headers_mut()
+        .typed_insert(headers::CacheControl::new().with_no_store());
+    Ok(response)
 }
 
 /// write an application audit log entry for both the application and its owner

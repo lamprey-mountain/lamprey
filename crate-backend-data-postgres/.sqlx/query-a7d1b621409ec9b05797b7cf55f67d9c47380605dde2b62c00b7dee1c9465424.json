@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                select\n                    c.application_id, c.scopes as scopes, c.created_at,\n                    a.owner_id as app_owner_id, a.name as app_name, a.description as app_description,\n                    a.public as app_public, a.oauth_secret as app_oauth_secret,\n                    a.oauth_redirect_uris as app_oauth_redirect_uris, a.oauth_confidential as app_oauth_confidential,\n                    a.url_homepage as app_url_homepage, a.url_terms_of_service as app_url_terms_of_service, a.url_privacy_policy as app_url_privacy_policy,\n                    b.platform_name as \"bridge_platform_name?\", b.platform_url as \"bridge_platform_url?\", b.platform_description as \"bridge_platform_description?\"\n                from connection c\n                join application a on c.application_id = a.id\n                left join application_bridge b on a.id = b.application_id\n                where c.user_id = $1 and c.application_id > $2 and c.application_id < $3\n                order by (case when $4 = 'f' then c.application_id end), c.application_id desc limit $5\n                ",
+  "query": "\n                select\n                    c.application_id, c.scopes as scopes, c.created_at,\n                    a.owner_id as app_owner_id, a.name as app_name, a.description as app_description,\n                    a.public as app_public,\n                    a.oauth_redirect_uris as app_oauth_redirect_uris, a.oauth_confidential as app_oauth_confidential,\n                    a.url_homepage as app_url_homepage, a.url_terms_of_service as app_url_terms_of_service, a.url_privacy_policy as app_url_privacy_policy,\n                    b.platform_name as \"bridge_platform_name?\", b.platform_url as \"bridge_platform_url?\", b.platform_description as \"bridge_platform_description?\"\n                from connection c\n                join application a on c.application_id = a.id\n                left join application_bridge b on a.id = b.application_id\n                where c.user_id = $1 and c.application_id > $2 and c.application_id < $3\n                order by (case when $4 = 'f' then c.application_id end), c.application_id desc limit $5\n                ",
   "describe": {
     "columns": [
       {
@@ -82,17 +82,6 @@
       },
       {
         "ordinal": 7,
-        "name": "app_oauth_secret",
-        "type_info": "Text",
-        "origin": {
-          "Table": {
-            "table": "application",
-            "name": "oauth_secret"
-          }
-        }
-      },
-      {
-        "ordinal": 8,
         "name": "app_oauth_redirect_uris",
         "type_info": "Jsonb",
         "origin": {
@@ -103,7 +92,7 @@
         }
       },
       {
-        "ordinal": 9,
+        "ordinal": 8,
         "name": "app_oauth_confidential",
         "type_info": "Bool",
         "origin": {
@@ -114,7 +103,7 @@
         }
       },
       {
-        "ordinal": 10,
+        "ordinal": 9,
         "name": "app_url_homepage",
         "type_info": "Text",
         "origin": {
@@ -125,7 +114,7 @@
         }
       },
       {
-        "ordinal": 11,
+        "ordinal": 10,
         "name": "app_url_terms_of_service",
         "type_info": "Text",
         "origin": {
@@ -136,7 +125,7 @@
         }
       },
       {
-        "ordinal": 12,
+        "ordinal": 11,
         "name": "app_url_privacy_policy",
         "type_info": "Text",
         "origin": {
@@ -147,7 +136,7 @@
         }
       },
       {
-        "ordinal": 13,
+        "ordinal": 12,
         "name": "bridge_platform_name?",
         "type_info": "Text",
         "origin": {
@@ -158,7 +147,7 @@
         }
       },
       {
-        "ordinal": 14,
+        "ordinal": 13,
         "name": "bridge_platform_url?",
         "type_info": "Text",
         "origin": {
@@ -169,7 +158,7 @@
         }
       },
       {
-        "ordinal": 15,
+        "ordinal": 14,
         "name": "bridge_platform_description?",
         "type_info": "Text",
         "origin": {
@@ -197,7 +186,6 @@
       false,
       true,
       false,
-      true,
       false,
       false,
       true,
@@ -208,5 +196,5 @@
       true
     ]
   },
-  "hash": "76017ce1e7bed90f379e559c839e92b58e698d8040264d05dda5f43ec23082c0"
+  "hash": "a7d1b621409ec9b05797b7cf55f67d9c47380605dde2b62c00b7dee1c9465424"
 }

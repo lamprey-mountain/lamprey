@@ -5861,8 +5861,6 @@ export interface components {
             /** @description oauth whether this client can keep secrets confidential */
             oauth_confidential: boolean;
             oauth_redirect_uris?: string[];
-            /** @description only returned on oauth token rotate endpoint */
-            oauth_secret?: string | null;
             owner_id: components["schemas"]["Id"];
             /** @description if anyone can use this */
             public: boolean;
@@ -5933,6 +5931,11 @@ export interface components {
             url_privacy_policy?: string | null;
             /** @description url to this application's terms of service */
             url_terms_of_service?: string | null;
+        };
+        /** @description Only returned when rotating an application's OAuth client secret. */
+        ApplicationSecret: {
+            /** @description Copy the new client secret now. It cannot be retrieved again. */
+            oauth_secret: string;
         };
         AuditLogChange: {
             key: string;
@@ -14890,8 +14893,6 @@ export interface operations {
                         /** @description oauth whether this client can keep secrets confidential */
                         oauth_confidential: boolean;
                         oauth_redirect_uris?: string[];
-                        /** @description only returned on oauth token rotate endpoint */
-                        oauth_secret?: string | null;
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
@@ -14931,8 +14932,6 @@ export interface operations {
                         /** @description oauth whether this client can keep secrets confidential */
                         oauth_confidential: boolean;
                         oauth_redirect_uris?: string[];
-                        /** @description only returned on oauth token rotate endpoint */
-                        oauth_secret?: string | null;
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
@@ -15010,8 +15009,6 @@ export interface operations {
                         /** @description oauth whether this client can keep secrets confidential */
                         oauth_confidential: boolean;
                         oauth_redirect_uris?: string[];
-                        /** @description only returned on oauth token rotate endpoint */
-                        oauth_secret?: string | null;
                         owner_id: components["schemas"]["Id"];
                         /** @description if anyone can use this */
                         public: boolean;
@@ -15170,26 +15167,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        bridge?: components["schemas"]["Bridge"] | null;
-                        description?: string | null;
-                        id: components["schemas"]["Id"];
-                        name: string;
-                        /** @description oauth whether this client can keep secrets confidential */
-                        oauth_confidential: boolean;
-                        oauth_redirect_uris?: string[];
-                        /** @description only returned on oauth token rotate endpoint */
-                        oauth_secret?: string | null;
-                        owner_id: components["schemas"]["Id"];
-                        /** @description if anyone can use this */
-                        public: boolean;
-                        /** @description url to this application's homepage */
-                        url_homepage?: string | null;
-                        /** @description url to this application's privacy policy */
-                        url_privacy_policy?: string | null;
-                        /** @description url to this application's terms of service */
-                        url_terms_of_service?: string | null;
-                    };
+                    "application/json": components["schemas"]["ApplicationSecret"];
                 };
             };
         };
