@@ -51,7 +51,6 @@ pub struct AutomodContext {
 //     pub room_member: &'a RoomMember,
 //     pub channel: Option<&'a Channel>,
 //     pub message_id: Option<MessageId>,
-    pub(crate) is_webhook: bool,
 // }
 
 impl AutomodScan {
