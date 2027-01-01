@@ -392,6 +392,9 @@ export const ChatHeader = (props: ChatHeaderProps) => {
 						<button
 							type="button"
 							class="button icon-button"
+							aria-keyshortcuts={
+								props.channel.type === "Dm" ? "Control+'" : undefined
+							}
 							onClick={() => voiceActions.selectChannel(props.channel.id)}
 							ref={callTooltip.content}
 						>

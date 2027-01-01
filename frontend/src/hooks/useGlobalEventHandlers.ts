@@ -124,6 +124,25 @@ export function useGlobalEventHandlers() {
 			if (!e.repeat) toggle.click();
 		} else if (
 			e.ctrlKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			e.key === "'" &&
+			!e.defaultPrevented &&
+			!e.isComposing &&
+			!modals.length
+		) {
+			const buttons = document.querySelectorAll<HTMLButtonElement>(
+				`button[aria-keyshortcuts~="Control+'"]:enabled`,
+			);
+			const button = Array.from(buttons).find(
+				(b) => b.getClientRects().length,
+			);
+			if (!button) return;
+			e.preventDefault();
+			if (!e.repeat) button.click();
+		} else if (
+			e.ctrlKey &&
 			e.shiftKey &&
 			!e.altKey &&
 			!e.metaKey &&

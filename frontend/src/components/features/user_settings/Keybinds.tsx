@@ -74,6 +74,7 @@ const groups: KeybindGroup[] = [
 		keybinds: [
 			{ label: "Mute / unmute", keys: [["Ctrl", "Shift", "M"]] },
 			{ label: "Deafen / undeafen", keys: [["Ctrl", "Shift", "D"]] },
+			{ label: "Start call in DM", keys: [["Ctrl", "'"]] },
 		],
 	},
 	{
