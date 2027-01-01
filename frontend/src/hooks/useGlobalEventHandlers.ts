@@ -6,6 +6,17 @@ import { useModals } from "@/contexts/modal";
 import { useNavigate, useRouter } from "@/contexts/router";
 import { useContextMenu } from "./useContextMenu.ts";
 
+function clickShortcut(e: KeyboardEvent, shortcut: string) {
+	const button = Array.from(
+		document.querySelectorAll<HTMLButtonElement>(
+			`button[aria-keyshortcuts~="${shortcut}"]:enabled`,
+		),
+	).find((b) => b.getClientRects().length);
+	if (!button) return;
+	e.preventDefault();
+	if (!e.repeat) button.click();
+}
+
 export function useGlobalEventHandlers() {
 	const ctx = useCtx();
 	const [modals, modalCtl] = useModals();
@@ -77,48 +88,40 @@ export function useGlobalEventHandlers() {
 	};
 
 	const handleKeypress = (e: KeyboardEvent) => {
-		if (
+		const key = e.key.toLowerCase();
+		const shortcut =
+			(e.ctrlKey && !e.altKey && !e.metaKey && !e.shiftKey &&
+				(key === "p"
+					? "Control+P"
+					: key === "'"
+						? "Control+'"
+						: key === "u"
+							? "Control+U"
+							: null)) ||
+			(e.ctrlKey && e.shiftKey && !e.altKey && !e.metaKey &&
+				(key === "m" ? "Control+Shift+M" : key === "d" ? "Control+Shift+D" : null)) ||
+			(e.altKey &&
+				!e.ctrlKey &&
+				!e.metaKey &&
+				!e.shiftKey &&
+				(key === "c" || e.code === "KeyC") &&
+				"Alt+C");
+		const altPlain =
 			e.altKey &&
 			!e.ctrlKey &&
 			!e.metaKey &&
-			!e.shiftKey &&
-			(e.key.toLowerCase() === "v" || e.code === "KeyV") &&
 			!e.defaultPrevented &&
-			!e.isComposing
-		) {
+			!e.isComposing;
+		const isV = key === "v" || e.code === "KeyV";
+		if (altPlain && !e.shiftKey && isV) {
 			const channelId = voice.joinedChannelId;
 			if (!channelId) return;
 			e.preventDefault();
 			nav(`/channel/${channelId}`);
-		} else if (
-			e.altKey &&
-			e.shiftKey &&
-			!e.ctrlKey &&
-			!e.metaKey &&
-			(e.key.toLowerCase() === "v" || e.code === "KeyV") &&
-			!e.defaultPrevented &&
-			!e.isComposing
-		) {
+		} else if (altPlain && e.shiftKey && isV) {
 			if (!voice.joinedChannelId) return;
 			e.preventDefault();
 			if (!e.repeat) voiceActions.disconnect();
-		} else if (
-			e.altKey &&
-			!e.ctrlKey &&
-			!e.metaKey &&
-			!e.shiftKey &&
-			(e.key.toLowerCase() === "c" || e.code === "KeyC") &&
-			!e.defaultPrevented &&
-			!e.isComposing &&
-			!modals.length
-		) {
-			const buttons = document.querySelectorAll<HTMLButtonElement>(
-				'button[aria-keyshortcuts~="Alt+C"]:enabled',
-			);
-			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
-			if (!toggle) return;
-			e.preventDefault();
-			if (!e.repeat) toggle.click();
 		} else if (e.key === "Escape") {
 			if (menu()) {
 				setMenu(null);
@@ -150,93 +153,12 @@ export function useGlobalEventHandlers() {
 				nav("/settings/keybinds");
 			}
 		} else if (
-			e.ctrlKey &&
-			!e.altKey &&
-			!e.metaKey &&
-			!e.shiftKey &&
-			e.key.toLowerCase() === "p" &&
+			shortcut &&
 			!e.defaultPrevented &&
 			!e.isComposing &&
 			!modals.length
 		) {
-			const buttons = document.querySelectorAll<HTMLButtonElement>(
-				'button[aria-keyshortcuts~="Control+P"]:enabled',
-			);
-			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
-			if (!toggle) return;
-			e.preventDefault();
-			if (!e.repeat) toggle.click();
-		} else if (
-			e.ctrlKey &&
-			!e.altKey &&
-			!e.metaKey &&
-			!e.shiftKey &&
-			e.key === "'" &&
-			!e.defaultPrevented &&
-			!e.isComposing &&
-			!modals.length
-		) {
-			const buttons = document.querySelectorAll<HTMLButtonElement>(
-				`button[aria-keyshortcuts~="Control+'"]:enabled`,
-			);
-			const button = Array.from(buttons).find(
-				(b) => b.getClientRects().length,
-			);
-			if (!button) return;
-			e.preventDefault();
-			if (!e.repeat) button.click();
-		} else if (
-			e.ctrlKey &&
-			e.shiftKey &&
-			!e.altKey &&
-			!e.metaKey &&
-			e.key.toLowerCase() === "m" &&
-			!e.defaultPrevented &&
-			!e.isComposing &&
-			!modals.length
-		) {
-			const buttons = document.querySelectorAll<HTMLButtonElement>(
-				'button[aria-keyshortcuts~="Control+Shift+M"]:enabled',
-			);
-			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
-			if (!toggle) return;
-			e.preventDefault();
-			if (!e.repeat) toggle.click();
-		} else if (
-			e.ctrlKey &&
-			e.shiftKey &&
-			!e.altKey &&
-			!e.metaKey &&
-			e.key.toLowerCase() === "d" &&
-			!e.defaultPrevented &&
-			!e.isComposing &&
-			!modals.length
-		) {
-			const buttons = document.querySelectorAll<HTMLButtonElement>(
-				'button[aria-keyshortcuts~="Control+Shift+D"]:enabled',
-			);
-			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
-			if (!toggle) return;
-			e.preventDefault();
-			if (!e.repeat) toggle.click();
-		} else if (
-			e.ctrlKey &&
-			!e.altKey &&
-			!e.metaKey &&
-			!e.shiftKey &&
-			e.key.toLowerCase() === "u" &&
-			!e.defaultPrevented &&
-			!e.isComposing &&
-			!modals.length
-		) {
-			// Every header toggles the same preference, even in split view.
-			const buttons = document.querySelectorAll<HTMLButtonElement>(
-				'button[aria-keyshortcuts~="Control+U"]:enabled',
-			);
-			const toggle = Array.from(buttons).find((b) => b.getClientRects().length);
-			if (!toggle) return;
-			e.preventDefault();
-			if (!e.repeat) toggle.click();
+			clickShortcut(e, shortcut);
 		} else if (e.key === "f" && e.ctrlKey) {
 			e.preventDefault();
 			const searchInput = document.querySelector(

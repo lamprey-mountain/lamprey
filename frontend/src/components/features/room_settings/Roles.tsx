@@ -35,6 +35,10 @@ import { useMenu } from "@/contexts/menu";
 import { useModals } from "@/contexts/modal";
 import { useSearchParams } from "@/contexts/router";
 import { usePermissions } from "@/hooks/usePermissions";
+import {
+	type KeyboardDndDirection,
+	useKeyboardDnd,
+} from "@/hooks/useKeyboardDnd";
 import { permissions } from "@/lib/permissions";
 import type { RoomT } from "@/types";
 import { Copyable } from "@/utils/general";
@@ -293,9 +297,15 @@ const RoleList = (props: {
 
 	const handleDrop = (e: DragEvent) => {
 		e.preventDefault();
-		const fromId = dragging();
-		const toId = target()?.id;
-		const after = target()?.after;
+		applyDrop(dragging(), target());
+	};
+
+	const applyDrop = (
+		fromId: string | null,
+		dropTarget: { id: string; after: boolean } | null,
+	) => {
+		const toId = dropTarget?.id;
+		const after = dropTarget?.after;
 
 		setDragging(null);
 		setTarget(null);
@@ -367,12 +377,80 @@ const RoleList = (props: {
 		return reordered;
 	});
 
+	let listEl: HTMLUListElement | undefined;
+	const focusRole = (id: string) => {
+		const focus = () => {
+			const el = listEl?.querySelector<HTMLElement>(
+				`li[data-role-id="${id}"]`,
+			);
+			el?.focus();
+		};
+		focus();
+		setTimeout(focus, 0);
+	};
+
+	const moveKeyboardRole = (dragId: string, direction: KeyboardDndDirection) => {
+		const delta = direction === "up" || direction === "left" ? -1 : 1;
+		const roles = previewedRoles();
+		const fromIndex = roles.findIndex((r) => r.id === dragId);
+		if (fromIndex === -1) return;
+
+		const next = roles[fromIndex + delta];
+		if (!next || next.id === next.room_id || !props.canEditRole(next)) return;
+
+		setDragging(dragId);
+		setTarget({ id: next.id, after: delta === 1 });
+		focusRole(dragId);
+	};
+
+	const keyboardDnd = useKeyboardDnd({
+		onStart: () => {
+			const active = document.activeElement;
+			const activeId =
+				active instanceof HTMLElement
+					? active.closest<HTMLElement>("li[data-role-id]")?.dataset.roleId
+					: undefined;
+			const roleId =
+				activeId ?? props.edit.role.id ?? filteredRoles()[0]?.id;
+			const role = props.roles.find((r) => r.id === roleId);
+			if (!role || role.id === role.room_id || !props.canEditRole(role)) {
+				return null;
+			}
+			setDragging(role.id);
+			setTarget(null);
+			return role.id;
+		},
+		onMove: (direction, dragId) => moveKeyboardRole(dragId, direction),
+		onConfirm: (dragId) => {
+			applyDrop(dragId, target());
+			focusRole(dragId);
+		},
+		onCancel: (dragId) => {
+			setDragging(null);
+			setTarget(null);
+			focusRole(dragId);
+		},
+	});
+
+	const handleKeyDown = (e: KeyboardEvent) => {
+		if (
+			e.ctrlKey &&
+			!e.altKey &&
+			!e.metaKey &&
+			!e.shiftKey &&
+			e.key.toLowerCase() === "d"
+		) {
+			keyboardDnd.start(e);
+		}
+	};
+
 	return (
-		<ul class="role-list">
+		<ul class="role-list" ref={(el) => (listEl = el)} onKeyDown={handleKeyDown}>
 			<For each={previewedRoles()}>
 				{(i) => (
 					<li
 						data-role-id={i.id}
+						tabIndex={0}
 						draggable={i.id !== i.room_id && props.canEditRole(i)}
 						onDragStart={handleDragStart}
 						onDragOver={handleDragOver}

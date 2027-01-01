@@ -1,4 +1,5 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
+import { useKeyboardDnd } from "@/hooks/useKeyboardDnd";
 import { createKeybinds } from "@/lib/keybinds";
 
 export type NavItemType = "category" | "channel" | "thread";
@@ -20,11 +21,17 @@ export type KeyboardListProps = {
 	selectedId: Accessor<string | null>;
 	onToggleCategory: (id: string) => void;
 	onSelectChannel: (id: string) => void;
+	onDragStart?: (item: NavItem) => boolean;
+	onDragTarget?: (item: NavItem, direction: 1 | -1) => boolean;
+	onDragClearTarget?: () => void;
+	onDragConfirm?: () => void;
+	onDragCancel?: () => void;
 };
 
 export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 	let containerEl: HTMLElement | undefined;
 	const [focusedId, setFocusedId] = createSignal<string | null>(null);
+	const [dragCursorId, setDragCursorId] = createSignal<string | null>(null);
 
 	const onFocusOut = (e: FocusEvent) => {
 		if (containerEl && !containerEl.contains(e.relatedTarget as Node)) {
@@ -41,7 +48,7 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 
 	const focusItem = (id: string) => {
 		setFocusedId(id);
-		setTimeout(() => {
+		const focus = () => {
 			if (!containerEl) return;
 			const el = containerEl.querySelector(
 				`[data-nav-id="${id}"]`,
@@ -53,7 +60,9 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 				":scope > .channel-link, :scope > .category-header",
 			) as HTMLElement | null;
 			(item ?? el).focus();
-		}, 0);
+		};
+		focus();
+		setTimeout(focus, 0);
 	};
 
 	const getVisibleCategoryBlocks = () => {
@@ -131,7 +140,63 @@ export const useChannelNavKeybinds = (props: KeyboardListProps) => {
 		},
 	});
 
+	const moveDrag = (sourceId: string, direction: 1 | -1) => {
+		const items = props.items();
+		const source = items.find((i) => i.id === sourceId);
+		const baseId = dragCursorId() ?? sourceId;
+		let index = items.findIndex((i) => i.id === baseId);
+		if (index === -1) index = items.findIndex((i) => i.id === sourceId);
+		if (index === -1) return;
+
+		for (let step = 0; step < items.length; step++) {
+			index += direction;
+			if (index < 0 || index >= items.length) return;
+			const candidate = items[index];
+			if (candidate.id === sourceId) {
+				setDragCursorId(null);
+				props.onDragClearTarget?.();
+				return;
+			}
+			if (source?.type === "category" && candidate.type !== "category")
+				continue;
+			if (source?.type === "thread" && candidate.type !== "channel") continue;
+			if (source?.type === "channel" && candidate.type === "thread") continue;
+			if (props.onDragTarget?.(candidate, direction)) {
+				setDragCursorId(candidate.id);
+				return;
+			}
+		}
+	};
+
+	const keyboardDnd = useKeyboardDnd({
+		onStart: () => {
+			const items = props.items();
+			const currentId = focusedId() ?? props.selectedId();
+			const current = items.find((i) => i.id === currentId);
+			if (!current || !props.onDragStart?.(current)) return null;
+			setDragCursorId(null);
+			return current.id;
+		},
+		onMove: (direction, sourceId) => {
+			const dir =
+				direction === "down" || direction === "right" ? 1 : -1;
+			moveDrag(sourceId, dir);
+			focusItem(sourceId);
+		},
+		onConfirm: (id) => {
+			setDragCursorId(null);
+			props.onDragConfirm?.();
+			focusItem(id);
+		},
+		onCancel: (id) => {
+			setDragCursorId(null);
+			props.onDragCancel?.();
+			focusItem(id);
+		},
+	});
+
 	const binds = createKeybinds({
+		"Ctrl-d": (e) => keyboardDnd.start(e),
 		ArrowDown: (e) => {
 			e.preventDefault();
 			const items = props.items();

@@ -82,9 +82,9 @@ const canThreadBeIn = (child: ChannelT, parent: ChannelT): boolean => {
 
 const calculateDndState = (
 	channels: ChannelsService,
-	e: DragEvent,
 	cd: ChannelT,
 	ct: ChannelT,
+	after: boolean,
 ): Partial<DndStateChannel | DndStateCategory | DndStateThread> | null => {
 	// move threads between channels
 	if (canThreadBeIn(cd, ct)) {
@@ -94,16 +94,20 @@ const calculateDndState = (
 	// use target's parent if target is a thread
 	if (isThread(ct) && ct.parent_id) {
 		const parent = channels.cache.get(ct.parent_id);
-		if (parent) return calculateDndState(channels, e, cd, parent);
+		if (parent) return calculateDndState(channels, cd, parent, after);
 	}
 
 	// reorder categories
 	if (cd.type === "Category") {
 		if (ct.type === "Category") {
-			return { type: "category", targetId: ct.id, place: "after" };
+			return {
+				type: "category",
+				targetId: ct.id,
+				place: after ? "after" : "before",
+			};
 		} else if (ct.parent_id) {
 			const parent = channels.cache.get(ct.parent_id);
-			if (parent) return calculateDndState(channels, e, cd, parent);
+			if (parent) return calculateDndState(channels, cd, parent, after);
 		} else {
 			const allCategories = [...channels.listByRoom(cd.room_id!)].filter(
 				(c) => c.type === "Category",
@@ -122,10 +126,6 @@ const calculateDndState = (
 		return { type: "channel", targetId: ct.id, place: "inside-category" };
 	}
 
-	// reorder channels
-	const el = e.currentTarget as HTMLElement;
-	const rect = el.getBoundingClientRect();
-	const after = e.clientY > rect.top + rect.height / 2;
 	return {
 		type: "channel",
 		targetId: ct.id,
@@ -138,10 +138,39 @@ export const useChannelDnd = () => {
 	const channels = useChannels();
 
 	const [state, setState] = createSignal<DndState>({ type: "none" });
+	const [keyboardActive, setKeyboardActive] = createSignal(false);
+	const [pendingId, setPendingId] = createSignal<string | null>(null);
 
-	const handleDrop = (_e: DragEvent) => {
+	const trackPending = (
+		channelId: string,
+		request: Promise<unknown>,
+		rollback: () => void,
+	) => {
+		setPendingId(channelId);
+		request
+			.then((result) => {
+				if (
+					result &&
+					typeof result === "object" &&
+					"error" in result &&
+					result.error
+				) {
+					rollback();
+					console.error("Failed to update channel order", result.error);
+				}
+			})
+			.catch((e) => {
+				rollback();
+				console.error("Failed to update channel order", e);
+			})
+			.finally(() => setPendingId((p) => (p === channelId ? null : p)));
+	};
+
+	const commitDrop = () => {
 		const s = state();
 		if (s.type === "none") return;
+		setState({ type: "none" });
+		setKeyboardActive(false);
 
 		if (s.type === "voice") {
 			if (!s.targetChannelId) return;
@@ -161,138 +190,211 @@ export const useChannelDnd = () => {
 					target_id: s.targetChannelId,
 				},
 			});
+			return;
+		}
+
+		const cd = channels.cache.get(s.id);
+		if (!cd) return;
+
+		let targetId: string | undefined;
+		let place: string | undefined;
+
+		if (s.type === "thread") {
+			targetId = s.parentId;
+			place = "inside-thread";
+		} else if (s.type === "category") {
+			targetId = s.targetId;
+			place = s.place;
+		} else if (s.type === "channel") {
+			targetId = s.targetId;
+			place = s.place;
+		}
+
+		if (!targetId || !place) return;
+
+		const patchLocal = (patch: Partial<ChannelT>) => {
+			channels.cache.set(cd.id, { ...cd, ...patch });
+			return () => channels.cache.set(cd.id, cd);
+		};
+		const updateWithRollback = (patch: Partial<ChannelT>) =>
+			trackPending(
+				cd.id,
+				channels.update(cd.id, patch),
+				patchLocal(patch),
+			);
+
+		if (targetId === UNCATEGORIZED_CHANNEL_ID) {
+			log.info("drop", "move to uncategorized");
+			updateWithRollback({ parent_id: null });
+			return;
+		}
+
+		const ct = channels.cache.get(targetId);
+		const roomId = ct?.room_id;
+		if (!ct || !roomId) return;
+
+		// reparenting
+		if (place === "inside-thread" || place === "inside-category") {
+			log.info("drop", "reparent thread");
+			updateWithRollback({ parent_id: ct.id });
+			return;
+		}
+
+		let body: { id: string; parent_id: string | null; position: number }[];
+		if (cd.type === "Category") {
+			// reordering categories
+			const allCategories = [...channels.listByRoom(roomId)].filter(
+				(c) => c.type === "Category",
+			);
+			allCategories.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
+
+			const fromIndex = allCategories.findIndex((c) => c.id === cd.id);
+			if (fromIndex !== -1) allCategories.splice(fromIndex, 1);
+
+			let toIndex = allCategories.findIndex((c) => c.id === ct.id);
+			if (place === "after") toIndex++;
+
+			allCategories.splice(toIndex, 0, cd);
+
+			body = allCategories.map((c, i) => ({
+				id: c.id,
+				parent_id: null,
+				position: i,
+			}));
+
+			log.info("drop", "reorder categories", body);
 		} else {
-			const cd = channels.cache.get(s.id);
-			if (!cd) return;
+			// reordering channels
+			const siblings = [...channels.listByRoom(roomId)].filter(
+				(c) => c.parent_id === ct.parent_id,
+			);
+			siblings.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
 
-			let targetId: string | undefined;
-			let place: string | undefined;
+			const fromIndex = siblings.findIndex((c) => c.id === cd.id);
+			if (fromIndex !== -1) siblings.splice(fromIndex, 1);
 
-			if (s.type === "thread") {
-				targetId = s.parentId;
-				place = "inside-thread";
-			} else if (s.type === "category") {
-				targetId = s.targetId;
-				place = s.place;
-			} else if (s.type === "channel") {
-				targetId = s.targetId;
-				place = s.place;
-			}
+			let toIndex = siblings.findIndex((c) => c.id === ct.id);
+			if (place === "after") toIndex++;
 
-			if (!targetId || !place) return;
+			siblings.splice(toIndex, 0, cd);
 
-			if (targetId === UNCATEGORIZED_CHANNEL_ID) {
-				log.info("drop", "move to uncategorized");
-				channels.update(cd.id, { parent_id: null });
-				return;
-			}
+			body = siblings.map((c, i) => ({
+				id: c.id,
+				parent_id: ct.parent_id ?? null,
+				position: i,
+			}));
 
-			const ct = channels.cache.get(targetId);
-			const roomId = ct?.room_id;
-			if (!ct || !roomId) return;
+			log.info("drop", "reorder channels", body);
+		}
 
-			// reparenting
-			if (place === "inside-thread" || place === "inside-category") {
-				log.info("drop", "reparent thread");
-				channels.update(cd.id, { parent_id: ct.id });
-				return;
-			}
-
-			if (cd.type === "Category") {
-				// reordering categories
-				const allCategories = [...channels.listByRoom(roomId)].filter(
-					(c) => c.type === "Category",
-				);
-				allCategories.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-
-				const fromIndex = allCategories.findIndex((c) => c.id === cd.id);
-				if (fromIndex !== -1) allCategories.splice(fromIndex, 1);
-
-				let toIndex = allCategories.findIndex((c) => c.id === ct.id);
-				if (place === "after") toIndex++;
-
-				allCategories.splice(toIndex, 0, cd);
-
-				const body = allCategories.map((c, i) => ({
-					id: c.id,
-					parent_id: null,
-					position: i,
-				}));
-
-				log.info("drop", "reorder categories", body);
-
-				api.client.http.PATCH("/api/v1/room/{room_id}/channel", {
-					params: { path: { room_id: roomId } },
-					body: { channels: body },
-				});
-			} else {
-				// reordering channels
-				const siblings = [...channels.listByRoom(roomId)].filter(
-					(c) => c.parent_id === ct.parent_id,
-				);
-				siblings.sort((a, b) => (a.position ?? 0) - (b.position ?? 0));
-
-				const fromIndex = siblings.findIndex((c) => c.id === cd.id);
-				if (fromIndex !== -1) siblings.splice(fromIndex, 1);
-
-				let toIndex = siblings.findIndex((c) => c.id === ct.id);
-				if (place === "after") toIndex++;
-
-				siblings.splice(toIndex, 0, cd);
-
-				const body = siblings.map((c, i) => ({
-					id: c.id,
-					parent_id: ct.parent_id ?? null,
-					position: i,
-				}));
-
-				log.info("drop", "reorder channels", body);
-
-				api.client.http.PATCH("/api/v1/room/{room_id}/channel", {
-					params: { path: { room_id: roomId } },
-					body: { channels: body },
+		const previous = body.map(({ id }) => channels.cache.get(id));
+		for (const update of body) {
+			const channel = channels.cache.get(update.id);
+			if (channel) {
+				channels.cache.set(update.id, {
+					...channel,
+					parent_id: update.parent_id,
+					position: update.position,
 				});
 			}
 		}
+		trackPending(
+			cd.id,
+			api.client.http.PATCH("/api/v1/room/{room_id}/channel", {
+				params: { path: { room_id: roomId } },
+				body: { channels: body },
+			}),
+			() => {
+				for (const channel of previous) {
+					if (channel) channels.cache.set(channel.id, channel);
+				}
+			},
+		);
+	};
+
+	const handleDrop = (e: DragEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		commitDrop();
+	};
+
+	const startChannelDrag = (channelId: string, keyboard = false) => {
+		const cd = channels.cache.get(channelId);
+		if (!cd) return false;
+		setKeyboardActive(keyboard);
+		if (cd.type === "Category") {
+			setState({ type: "category", id: channelId });
+		} else if (isThread(cd)) {
+			setState({ type: "thread", id: channelId });
+		} else {
+			setState({ type: "channel", id: channelId });
+		}
+		return true;
 	};
 
 	const handleStart = (e: DragEvent) => {
 		const el = e.currentTarget as HTMLElement;
-		const isVoiceDrag = el.classList.contains("voice-participant");
 		const channelId = el.dataset.channelId;
 		const userId = el.dataset.userId;
 
-		if (isVoiceDrag) {
+		if (el.classList.contains("voice-participant")) {
 			if (!channelId || !userId) return;
 			e.dataTransfer?.setData("text/plain", userId);
-			setState({
-				type: "voice",
-				userId,
-				channelId,
-				targetChannelId: undefined,
-			});
-		} else {
-			if (!channelId) return;
+			setKeyboardActive(false);
+			setState({ type: "voice", userId, channelId });
+		} else if (channelId) {
 			e.dataTransfer?.setData("text/plain", channelId);
-			const cd = channels.cache.get(channelId);
-			if (cd?.type === "Category") {
-				setState({
-					type: "category",
-					id: channelId,
-					targetId: undefined,
-					place: undefined,
-				});
-			} else if (cd && isThread(cd)) {
-				setState({ type: "thread", id: channelId, parentId: undefined });
-			} else {
-				setState({
-					type: "channel",
-					id: channelId,
-					targetId: undefined,
-					place: undefined,
-				});
-			}
+			startChannelDrag(channelId);
 		}
+	};
+
+	const keyboardStart = (channelId: string) => startChannelDrag(channelId, true);
+
+	const keyboardOver = (targetId: string, direction: 1 | -1) => {
+		const s = state();
+		if (s.type === "none" || s.type === "voice") return false;
+
+		if (targetId === UNCATEGORIZED_CHANNEL_ID) {
+			if (s.type !== "channel") return false;
+			setState({ ...s, targetId, place: "inside-category" });
+			return true;
+		}
+
+		const ct = channels.cache.get(targetId);
+		const cd = channels.cache.get(s.id);
+		if (!ct || !cd) return false;
+
+		if (s.type === "thread") {
+			if (!canThreadBeIn(cd, ct)) return false;
+			setState({ ...s, parentId: ct.id });
+			return true;
+		}
+
+		const update = calculateDndState(channels, cd, ct, direction === 1);
+		if (!update) return false;
+		setState({ ...s, ...update } as any);
+		return true;
+	};
+
+	const keyboardClearTarget = () => {
+		setState((s) => {
+			if (s.type === "channel" || s.type === "category") {
+				return { ...s, targetId: undefined, place: undefined };
+			}
+			if (s.type === "thread") {
+				return { ...s, parentId: undefined };
+			}
+			return s;
+		});
+	};
+
+	const keyboardConfirm = () => {
+		commitDrop();
+	};
+
+	const keyboardCancel = () => {
+		setState({ type: "none" });
+		setKeyboardActive(false);
 	};
 
 	const handleOver = (e: DragEvent) => {
@@ -317,24 +419,26 @@ export const useChannelDnd = () => {
 			if (isVoice(ct)) {
 				setState({ ...s, targetChannelId: channelId });
 			}
-		} else if (
-			s.type === "channel" ||
-			s.type === "category" ||
-			s.type === "thread"
-		) {
-			const id = s.id;
-			const cd = channels.cache.get(id);
-			if (!cd) return;
+			return;
+		}
 
-			const update = calculateDndState(channels, e, cd, ct);
-			if (update) {
-				setState({ ...s, ...update } as any);
-			}
+		const cd = channels.cache.get(s.id);
+		if (!cd) return;
+		const rect = el.getBoundingClientRect();
+		const update = calculateDndState(
+			channels,
+			cd,
+			ct,
+			e.clientY > rect.top + rect.height / 2,
+		);
+		if (update) {
+			setState({ ...s, ...update } as any);
 		}
 	};
 
 	const handleEnd = (_e: DragEvent) => {
 		setState({ type: "none" });
+		setKeyboardActive(false);
 	};
 
 	const handle = (e: DragEvent) => {
@@ -366,6 +470,7 @@ export const useChannelDnd = () => {
 	};
 
 	const placement = (id: string) => {
+		if (keyboardActive()) return undefined;
 		const s = state();
 		if (s.type === "none") return undefined;
 		if (s.type === "voice" && s.targetChannelId === id) return "inside-voice";
@@ -379,8 +484,33 @@ export const useChannelDnd = () => {
 		log.info("dnd state", JSON.parse(JSON.stringify(state())));
 	});
 
+	const dropTarget = () => {
+		const s = state();
+		if (s.type === "thread" && s.parentId) {
+			return { id: s.parentId, place: "inside-thread" as const };
+		}
+		if ((s.type === "channel" || s.type === "category") && s.targetId && s.place) {
+			return { id: s.targetId, place: s.place };
+		}
+		return null;
+	};
+
+	const draggingId = () => {
+		const s = state();
+		return "id" in s ? s.id : null;
+	};
+
 	return {
 		handle,
 		placement,
+		draggingId,
+		dropTarget,
+		keyboardActive,
+		pendingId,
+		keyboardStart,
+		keyboardOver,
+		keyboardClearTarget,
+		keyboardConfirm,
+		keyboardCancel,
 	};
 };

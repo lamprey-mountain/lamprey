@@ -150,6 +150,13 @@ export const RoomNav = () => {
 		items: navItems,
 		selectedId: selectedNavId,
 		onToggleFolder: toggleFolder,
+		onDragStart: (item) => {
+			if (item.type === "home") return false;
+			return dnd.keyboardStart({ id: item.id, type: item.type });
+		},
+		onDragMove: (direction) => dnd.keyboardMove(direction),
+		onDragConfirm: () => dnd.keyboardConfirm(),
+		onDragCancel: () => dnd.keyboardCancel(),
 		onSelectRoom: (id) => {
 			if (id === "home") {
 				nav("/");

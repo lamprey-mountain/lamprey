@@ -1,4 +1,5 @@
 import { type Accessor, createEffect, createSignal, onCleanup } from "solid-js";
+import { useKeyboardDnd } from "@/hooks/useKeyboardDnd";
 import { createKeybinds } from "@/lib/keybinds";
 
 export type RoomNavItemType = "home" | "folder" | "room" | "view";
@@ -14,6 +15,10 @@ export type RoomKeyboardListProps = {
 	selectedId: Accessor<string | null>;
 	onToggleFolder: (id: string) => void;
 	onSelectRoom: (id: string) => void;
+	onDragStart?: (item: RoomNavFocusItem) => boolean;
+	onDragMove?: (direction: "up" | "down" | "left" | "right") => void;
+	onDragConfirm?: () => void;
+	onDragCancel?: () => void;
 };
 
 export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
@@ -35,13 +40,15 @@ export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
 
 	const focusItem = (id: string) => {
 		setFocusedId(id);
-		setTimeout(() => {
+		const focus = () => {
 			if (!containerEl) return;
 			const el = containerEl.querySelector(
 				`[data-nav-id="${id}"]`,
-			) as HTMLElement;
+			) as HTMLElement | null;
 			if (el) el.focus();
-		}, 0);
+		};
+		focus();
+		setTimeout(focus, 0);
 	};
 
 	const getBlocks = () => {
@@ -95,7 +102,30 @@ export const useRoomNavKeybinds = (props: RoomKeyboardListProps) => {
 		},
 	});
 
+	const keyboardDnd = useKeyboardDnd({
+		onStart: () => {
+			const items = props.items();
+			const currentId = focusedId() ?? props.selectedId();
+			const current = items.find((i) => i.id === currentId);
+			if (!current || !props.onDragStart?.(current)) return null;
+			return current.id;
+		},
+		onMove: (direction, id) => {
+			props.onDragMove?.(direction);
+			focusItem(id);
+		},
+		onConfirm: (id) => {
+			props.onDragConfirm?.();
+			focusItem(id);
+		},
+		onCancel: (id) => {
+			props.onDragCancel?.();
+			focusItem(id);
+		},
+	});
+
 	const binds = createKeybinds({
+		"Ctrl-d": (e) => keyboardDnd.start(e),
 		ArrowDown: (e) => {
 			e.preventDefault();
 			const items = props.items();

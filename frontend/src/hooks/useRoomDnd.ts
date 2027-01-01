@@ -325,13 +325,83 @@ export const useRoomDnd = (props: RoomDndProps) => {
 		}
 	};
 
+	const keyboardStart = (item: DndItem) => {
+		if (dragging()) return false;
+		setDragging({ id: item.id, type: item.type });
+		setTarget(null);
+		return true;
+	};
+
+	const keyboardMove = (direction: "up" | "down" | "left" | "right") => {
+		const from = dragging();
+		if (!from) return;
+
+		const config = previewedConfig();
+		const loc = findItem(config, from.id);
+		if (!loc) return;
+
+		if (direction === "left") {
+			const current = target();
+			const parentId =
+				current?.position === "inside"
+					? current.id
+					: findItem(effectiveConfig(), from.id)?.parent?.id;
+			if (parentId) setTarget({ id: parentId, position: "after" });
+			return;
+		}
+
+		if (direction === "right") {
+			if (from.type === "folder") return;
+			const current = target();
+			const targetLoc =
+				current && current.position !== "inside"
+					? findItem(config, current.id)
+					: undefined;
+			const folder =
+				targetLoc?.item.type === "folder"
+					? targetLoc.item
+					: [loc.container[loc.index + 1], loc.container[loc.index - 1]].find(
+							(c) => c?.type === "folder",
+						);
+			if (folder) setTarget({ id: itemId(folder), position: "inside" });
+			return;
+		}
+
+		const delta = direction === "down" ? 1 : -1;
+		const neighbor = loc.container[loc.index + delta];
+		const next = neighbor ?? loc.parent;
+		if (next) {
+			setTarget({
+				id: itemId(next),
+				position: delta === 1 ? "after" : "before",
+			});
+		}
+	};
+
+	const keyboardConfirm = () => {
+		applyDrop(dragging()?.id, target());
+	};
+
+	const keyboardCancel = () => {
+		intoCreateFolder.clear();
+		setDragging(null);
+		setTarget(null);
+	};
+
 	const handleDrop = (e: DragEvent) => {
 		e.preventDefault();
 		e.stopPropagation();
 
-		const fromId = dragging()?.id;
-		const dropTarget = target();
+		applyDrop(dragging()?.id, target());
+	};
 
+	const handleDragEnd = () => {
+		intoCreateFolder.clear();
+		setDragging(null);
+		setTarget(null);
+	};
+
+	const applyDrop = (fromId: string | undefined, dropTarget: DndTarget | null) => {
 		intoCreateFolder.clear();
 		setDragging(null);
 		setTarget(null);
@@ -339,12 +409,6 @@ export const useRoomDnd = (props: RoomDndProps) => {
 		if (!fromId || !dropTarget) return;
 
 		props.setConfig(simulateDrop(effectiveConfig(), fromId, dropTarget));
-	};
-
-	const handleDragEnd = () => {
-		intoCreateFolder.clear();
-		setDragging(null);
-		setTarget(null);
 	};
 
 	const handle = (e: DragEvent) => {
@@ -372,5 +436,9 @@ export const useRoomDnd = (props: RoomDndProps) => {
 		target,
 		handle,
 		previewedItems,
+		keyboardStart,
+		keyboardMove,
+		keyboardConfirm,
+		keyboardCancel,
 	};
 };

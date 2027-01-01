@@ -33,6 +33,18 @@ const groups: KeybindGroup[] = [
 		],
 	},
 	{
+		title: "drag and drop",
+		keybinds: [
+			{ label: "Start dragging", keys: [["Ctrl", "D"]] },
+			{
+				label: "Move dragged item",
+				keys: [["↑"], "/", ["↓"], "/", ["←"], "/", ["→"]],
+			},
+			{ label: "Confirm", keys: [["Enter"], "or", ["Space"]] },
+			{ label: "Cancel", keys: [["Esc"]] },
+		],
+	},
+	{
 		title: "focused message",
 		keybinds: [
 			{ label: "Focus last message", keys: [["Tab"], "then", ["↑"]] },

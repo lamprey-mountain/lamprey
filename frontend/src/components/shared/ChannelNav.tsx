@@ -448,6 +448,99 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 		);
 	});
 
+	const previewCategories = createMemo<NavCategory[]>(() => {
+		const rows = categories();
+		const viewMode = !!view();
+		if (viewMode ? !viewDnd.keyboardActive() : !dnd.keyboardActive())
+			return rows;
+		const dragId = viewMode ? viewDnd.draggingId() : dnd.draggingId();
+		if (!dragId) return rows;
+
+		let target: {
+			id: string;
+			place: "before" | "after" | "inside-category" | "inside-thread";
+		};
+		if (viewMode) {
+			const raw = viewDnd.dropTarget();
+			if (!raw) return rows;
+			target =
+				raw.kind === "channel"
+					? { id: raw.id, place: raw.place }
+					: {
+							id: raw.kind === "category" ? raw.id : UNCATEGORIZED_CHANNEL_ID,
+							place: "inside-category",
+						};
+		} else {
+			const raw = dnd.dropTarget();
+			if (!raw) return rows;
+			target = raw;
+		}
+
+		const next: NavCategory[] = rows.map((row) => ({
+			category: row.category,
+			channels: row.channels.map((channel) => ({
+				...channel,
+				threads: channel.threads ? [...channel.threads] : [],
+			})),
+		}));
+		const loc = (id: string) => {
+			for (const row of next) {
+				const index = row.channels.findIndex((c) => c.id === id);
+				if (index !== -1) return { row, index };
+			}
+		};
+
+		const source = viewMode ? undefined : channels2.cache.get(dragId);
+		if (source?.type === "Category") {
+			const from = next.findIndex((row) => row.category?.id === dragId);
+			const targetRow = next.find((row) => row.category?.id === target.id);
+			if (from === -1 || !targetRow) return rows;
+			const [row] = next.splice(from, 1);
+			next.splice(
+				next.indexOf(targetRow) + (target.place === "after" ? 1 : 0),
+				0,
+				row,
+			);
+			return next;
+		}
+
+		if (source && isThreadChannel(source)) {
+			const channels = next.flatMap((row) => row.channels);
+			const fromChannel = channels.find((c) =>
+				c.threads?.some((t) => t.id === dragId),
+			);
+			const targetChannel = channels.find((c) => c.id === target.id);
+			if (!fromChannel || !targetChannel) return rows;
+			const index = fromChannel.threads!.findIndex((t) => t.id === dragId);
+			const [thread] = fromChannel.threads!.splice(index, 1);
+			targetChannel.threads = [...(targetChannel.threads ?? []), thread];
+			return next;
+		}
+
+		const from = loc(dragId);
+		if (!from) return rows;
+		const [moved] = from.row.channels.splice(from.index, 1);
+		if (target.place === "inside-category") {
+			const row =
+				next.find(
+					(r) =>
+						(r.category?.id ?? null) ===
+						(target.id === UNCATEGORIZED_CHANNEL_ID ? null : target.id),
+				) ?? next[0];
+			row?.channels.push(moved);
+		} else {
+			const to = loc(target.id);
+			if (to) {
+				to.row.channels.splice(
+					to.index + (target.place === "after" ? 1 : 0),
+					0,
+					moved,
+				);
+			}
+		}
+		return next;
+	});
+
 	let buttonRef: HTMLButtonElement;
 	const openRoomMenu = () => {
 		const roomId = props.room_id;
@@ -551,6 +644,45 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 		categories: categories,
 		selectedId: selectedNavId,
 		onToggleCategory: toggleCategory,
+		onDragStart: (item) => {
+			if (item.id === "home" || item.id === "inbox" || item.id === "friends")
+				return false;
+			if (view()) {
+				if (item.type !== "channel") return false;
+				return viewDnd.keyboardStart(item.channelId ?? item.id);
+			}
+			return dnd.keyboardStart(item.id);
+		},
+		onDragTarget: (item, direction) => {
+			if (item.id === "home" || item.id === "inbox" || item.id === "friends")
+				return false;
+			if (view()) {
+				if (item.type === "category") {
+					return viewDnd.keyboardOverCategory(
+						item.categoryId ?? item.id,
+					);
+				}
+				if (item.type !== "channel") return false;
+				return viewDnd.keyboardOver(
+					item.categoryId,
+					item.channelId ?? item.id,
+					direction,
+				);
+			}
+			return dnd.keyboardOver(item.id, direction);
+		},
+		onDragClearTarget: () => {
+			if (view()) viewDnd.keyboardClearTarget();
+			else dnd.keyboardClearTarget();
+		},
+		onDragConfirm: () => {
+			if (view()) viewDnd.keyboardConfirm();
+			else dnd.keyboardConfirm();
+		},
+		onDragCancel: () => {
+			if (view()) viewDnd.keyboardCancel();
+			else dnd.keyboardCancel();
+		},
 		onSelectChannel: (id) => {
 			switch (id) {
 				case "home":
@@ -731,7 +863,7 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 				</Show>
 
 				<Key
-					each={categories()}
+					each={previewCategories()}
 					by={(c) => c.category?.id ?? UNCATEGORIZED_CHANNEL_ID}
 				>
 					{(categoryRow) => {
@@ -757,7 +889,15 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 														: undefined
 											}
 											data-channel-id={cat().channel ? cat().id : undefined}
+											data-dnd-pending={
+												!view() && dnd.pendingId() === cat().id ? "true" : undefined
+											}
 											data-nav-id={cat().id}
+											data-is-dragging={
+												!view() && dnd.draggingId() === cat().id
+													? "true"
+													: undefined
+											}
 											tabIndex={isFocused(cat().id) ? 0 : -1}
 											draggable={!!cat().channel && !view()}
 											onDragStart={view() ? undefined : dnd.handle}
@@ -883,7 +1023,19 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 																: dnd.placement(channel().id)
 														}
 														data-channel-id={channel().id}
+												data-dnd-pending={
+													!view() && dnd.pendingId() === channel().id
+														? "true"
+														: undefined
+												}
 														data-nav-id={channel().id}
+												data-is-dragging={
+													(view()
+														? viewDnd.draggingId()
+														: dnd.draggingId()) === channel().id
+														? "true"
+														: undefined
+												}
 														tabIndex={-1}
 														draggable="true"
 														onDragStart={
@@ -934,7 +1086,15 @@ export const ChannelNav = (props: { room_id: string; view_id?: string }) => {
 																			<li
 																				class="channel-item"
 																				data-channel-id={chan().id}
+																		data-dnd-pending={
+																			dnd.pendingId() === chan().id ? "true" : undefined
+																		}
 																				data-nav-id={chan().id}
+																		data-is-dragging={
+																			dnd.draggingId() === chan().id
+																				? "true"
+																				: undefined
+																		}
 																				tabIndex={-1}
 																				draggable={true}
 																				onDragStart={dnd.handle}

@@ -62,6 +62,7 @@ export interface ViewDndProps {
 
 export const useViewDnd = (props: ViewDndProps) => {
 	const [state, setState] = createSignal<ViewDndState | null>(null);
+	const [keyboardActive, setKeyboardActive] = createSignal(false);
 
 	const handleStart = (e: DragEvent) => {
 		if (!props.view()) return;
@@ -73,6 +74,7 @@ export const useViewDnd = (props: ViewDndProps) => {
 		e.stopPropagation();
 		e.dataTransfer?.setData("text/plain", channelId);
 		if (e.dataTransfer) e.dataTransfer.effectAllowed = "move";
+		setKeyboardActive(false);
 		setState({ channelId });
 	};
 
@@ -120,13 +122,11 @@ export const useViewDnd = (props: ViewDndProps) => {
 		setState({ ...current, target: { kind: "uncategorized" } });
 	};
 
-	const handleDrop = (e: DragEvent) => {
-		e.preventDefault();
-		e.stopPropagation();
-
+	const commitDrop = () => {
 		const current = state();
 		const view = props.view();
 		setState(null);
+		setKeyboardActive(false);
 
 		if (!current?.target || !view) return;
 
@@ -160,11 +160,81 @@ export const useViewDnd = (props: ViewDndProps) => {
 		props.updateView(() => next);
 	};
 
-	const handleEnd = () => {
+	const handleDrop = (e: DragEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+		commitDrop();
+	};
+
+	const keyboardStart = (channelId: string) => {
+		const view = props.view();
+		if (!view) return false;
+		const exists =
+			channelsForCategory(view, null)?.some((c) => c.id === channelId) ||
+			(view.categories ?? []).some(
+				(category) =>
+					"channels" in category &&
+					category.channels.some((c) => c.id === channelId),
+			);
+		if (!exists) return false;
+		setKeyboardActive(true);
+		setState({ channelId });
+		return true;
+	};
+
+	const keyboardOver = (
+		categoryId: string | null,
+		channelId: string,
+		direction: 1 | -1,
+	) => {
+		const current = state();
+		if (!current || current.channelId === channelId) return false;
+		const view = props.view();
+		if (!view) return false;
+		const inCategory = channelsForCategory(view, categoryId);
+		if (!inCategory?.some((c) => c.id === channelId)) return false;
+		setState({
+			...current,
+			target: {
+				kind: "channel",
+				categoryId,
+				channelId,
+				place: direction === 1 ? "after" : "before",
+			},
+		});
+		return true;
+	};
+
+	const keyboardOverCategory = (categoryId: string) => {
+		const current = state();
+		if (!current) return false;
+		setState({ ...current, target: { kind: "category", categoryId } });
+		return true;
+	};
+
+	const keyboardClearTarget = () => {
+		setState((current) =>
+			current ? { ...current, target: undefined } : current,
+		);
+	};
+
+	const keyboardConfirm = () => {
+		commitDrop();
 		setState(null);
 	};
 
+	const keyboardCancel = () => {
+		setState(null);
+		setKeyboardActive(false);
+	};
+
+	const handleEnd = () => {
+		setState(null);
+		setKeyboardActive(false);
+	};
+
 	const placement = (id: string): DndPlacement | undefined => {
+		if (keyboardActive()) return undefined;
 		const target = state()?.target;
 		if (!target) return undefined;
 
@@ -181,6 +251,26 @@ export const useViewDnd = (props: ViewDndProps) => {
 		return undefined;
 	};
 
+	const dropTarget = () => {
+		const target = state()?.target;
+		if (!target) return null;
+		if (target.kind === "channel") {
+			return { kind: "channel" as const, id: target.channelId, place: target.place };
+		}
+		if (target.kind === "category") {
+			return {
+				kind: "category" as const,
+				id: target.categoryId,
+				place: "inside-category" as const,
+			};
+		}
+		return {
+			kind: "uncategorized" as const,
+			id: VIEW_UNCATEGORIZED_KEY,
+			place: "inside-category" as const,
+		};
+	};
+
 	return {
 		handleStart,
 		overChannel,
@@ -189,5 +279,14 @@ export const useViewDnd = (props: ViewDndProps) => {
 		handleDrop,
 		handleEnd,
 		placement,
+		draggingId: () => state()?.channelId ?? null,
+		dropTarget,
+		keyboardActive,
+		keyboardStart,
+		keyboardOver,
+		keyboardOverCategory,
+		keyboardClearTarget,
+		keyboardConfirm,
+		keyboardCancel,
 	};
 };
