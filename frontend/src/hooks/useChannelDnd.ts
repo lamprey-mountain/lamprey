@@ -141,29 +141,39 @@ export const useChannelDnd = () => {
 	const [keyboardActive, setKeyboardActive] = createSignal(false);
 	const [pendingId, setPendingId] = createSignal<string | null>(null);
 
+	let generation = 0;
+	let requestQueue = Promise.resolve();
+
 	const trackPending = (
 		channelId: string,
-		request: Promise<unknown>,
+		request: () => Promise<unknown>,
 		rollback: () => void,
 	) => {
+		const gen = ++generation;
 		setPendingId(channelId);
-		request
-			.then((result) => {
-				if (
-					result &&
-					typeof result === "object" &&
-					"error" in result &&
-					result.error
-				) {
+		const run = () =>
+			request()
+				.then((result) => {
+					if (gen !== generation) return;
+					if (
+						result &&
+						typeof result === "object" &&
+						"error" in result &&
+						result.error
+					) {
+						rollback();
+						console.error("Failed to update channel order", result.error);
+					}
+				})
+				.catch((e) => {
+					if (gen !== generation) return;
 					rollback();
-					console.error("Failed to update channel order", result.error);
-				}
-			})
-			.catch((e) => {
-				rollback();
-				console.error("Failed to update channel order", e);
-			})
-			.finally(() => setPendingId((p) => (p === channelId ? null : p)));
+					console.error("Failed to update channel order", e);
+				})
+				.finally(() => {
+					if (gen === generation) setPendingId(null);
+				});
+		requestQueue = requestQueue.then(run, run);
 	};
 
 	const commitDrop = () => {
@@ -213,13 +223,21 @@ export const useChannelDnd = () => {
 		if (!targetId || !place) return;
 
 		const patchLocal = (patch: Partial<ChannelT>) => {
-			channels.cache.set(cd.id, { ...cd, ...patch });
-			return () => channels.cache.set(cd.id, cd);
+			const current = channels.cache.get(cd.id) ?? cd;
+			const previous = {
+				parent_id: current.parent_id ?? null,
+				position: current.position,
+			};
+			channels.cache.set(cd.id, { ...current, ...patch });
+			return () => {
+				const latest = channels.cache.get(cd.id);
+				if (latest) channels.cache.set(cd.id, { ...latest, ...previous });
+			};
 		};
 		const updateWithRollback = (patch: Partial<ChannelT>) =>
 			trackPending(
 				cd.id,
-				channels.update(cd.id, patch),
+				() => channels.update(cd.id, patch),
 				patchLocal(patch),
 			);
 
@@ -287,7 +305,16 @@ export const useChannelDnd = () => {
 			log.info("drop", "reorder channels", body);
 		}
 
-		const previous = body.map(({ id }) => channels.cache.get(id));
+		const previous = body.map(({ id }) => {
+			const channel = channels.cache.get(id);
+			return channel
+				? {
+						id,
+						parent_id: channel.parent_id ?? null,
+						position: channel.position,
+					}
+				: null;
+		});
 		for (const update of body) {
 			const channel = channels.cache.get(update.id);
 			if (channel) {
@@ -300,13 +327,22 @@ export const useChannelDnd = () => {
 		}
 		trackPending(
 			cd.id,
-			api.client.http.PATCH("/api/v1/room/{room_id}/channel", {
-				params: { path: { room_id: roomId } },
-				body: { channels: body },
-			}),
+			() =>
+				api.client.http.PATCH("/api/v1/room/{room_id}/channel", {
+					params: { path: { room_id: roomId } },
+					body: { channels: body },
+				}),
 			() => {
-				for (const channel of previous) {
-					if (channel) channels.cache.set(channel.id, channel);
+				for (const prev of previous) {
+					if (!prev) continue;
+					const channel = channels.cache.get(prev.id);
+					if (channel) {
+						channels.cache.set(prev.id, {
+							...channel,
+							parent_id: prev.parent_id,
+							position: prev.position,
+						});
+					}
 				}
 			},
 		);
