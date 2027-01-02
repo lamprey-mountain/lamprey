@@ -93,6 +93,7 @@ impl ServiceSearch {
                 Doctype::Channel => Some(SearchReindexQueueTarget::Channels),
                 Doctype::User => Some(SearchReindexQueueTarget::Users),
                 Doctype::Media => Some(SearchReindexQueueTarget::Media),
+                Doctype::Redex => Some(SearchReindexQueueTarget::Redexes),
                 _ => None,
             };
             if let Some(target) = target {

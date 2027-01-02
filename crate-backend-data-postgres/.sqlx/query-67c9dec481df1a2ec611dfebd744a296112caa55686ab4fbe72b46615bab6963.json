@@ -1,0 +1,112 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input FROM redex_eval WHERE id = $1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "redex_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "redex_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "deploy_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "deploy_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "started_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "started_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "ended_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "ended_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "outcome",
+        "type_info": "Int2",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "outcome"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "input",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "input"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "67c9dec481df1a2ec611dfebd744a296112caa55686ab4fbe72b46615bab6963"
+}

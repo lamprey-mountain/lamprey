@@ -20,7 +20,7 @@ pub static SCHEMA: Lazy<UnifiedSchema> = Lazy::new(|| UnifiedSchema::default());
 ///
 /// bump this whenever the schema or the way documents are indexed changes in a
 /// way that requires the index to be dropped and fully reindexed
-pub const SCHEMA_VERSION: u64 = 2;
+pub const SCHEMA_VERSION: u64 = 3;
 
 #[derive(Debug, Clone)]
 pub struct UnifiedSchema {

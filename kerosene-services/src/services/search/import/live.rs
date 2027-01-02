@@ -1,10 +1,12 @@
 use std::{sync::Arc, time::Duration};
 
-use common::v1::types::{AuditLogEntry, Channel, Message, MessageSync, Room, RoomMember, User};
+use common::v1::types::{
+    AuditLogEntry, Channel, Message, MessageSync, Room, RoomMember, User, redex::Redex,
+};
 use common::v2::types::media::Media;
 use kerosene_search::transform::{
-    SearchAuditLogEntry, SearchChannel, SearchMedia, SearchMessage, SearchRoom, SearchRoomMember,
-    SearchUser,
+    SearchAuditLogEntry, SearchChannel, SearchMedia, SearchMessage, SearchRedex, SearchRoom,
+    SearchRoomMember, SearchUser,
 };
 use tantivy::Term;
 use tokio_stream::StreamExt;
@@ -81,6 +83,12 @@ impl LiveEtl {
             }
             MessageSync::MediaProcessed { media, .. } => self.index_media(media).await?,
             MessageSync::MediaUpdate { media } => self.index_media(media).await?,
+            MessageSync::RedexCreate { redex } => self.index_redex(redex).await?,
+            MessageSync::RedexUpdate { redex } => self.index_redex(redex).await?,
+            MessageSync::RedexDelete { redex_id, .. } => {
+                let term = Term::from_field_text(SCHEMA.id, &redex_id.to_string());
+                self.index.delete_term(term).await?;
+            }
             _ => {}
         }
 
@@ -131,6 +139,13 @@ impl LiveEtl {
     async fn index_audit_log(&self, entry: AuditLogEntry) -> Result<()> {
         let term = Term::from_field_text(SCHEMA.id, &entry.id.to_string());
         let doc = SearchAuditLogEntry::transform(&entry);
+        self.index.update_document(term, doc).await?;
+        Ok(())
+    }
+
+    async fn index_redex(&self, redex: Redex) -> Result<()> {
+        let term = Term::from_field_text(SCHEMA.id, &redex.id.to_string());
+        let doc = SearchRedex::transform(&redex);
         self.index.update_document(term, doc).await?;
         Ok(())
     }

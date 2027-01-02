@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE redex_deploy SET deleted_at = (now() AT TIME ZONE 'UTC') WHERE id = $1 AND redex_id = $2 AND deleted_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1570b828fe3b258df9f853f1aaa49a44fbd53ad30f7d420017a083f6ce32dffd"
+}

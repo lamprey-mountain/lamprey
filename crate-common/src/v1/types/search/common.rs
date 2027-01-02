@@ -80,6 +80,9 @@ pub enum Doctype {
     /// document represents a room member
     RoomMember,
 
+    /// document represents a redex
+    Redex,
+
     /// document represents an analytics event
     AnalyticsEvent,
 

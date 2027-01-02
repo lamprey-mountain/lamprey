@@ -1,0 +1,140 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT id, redex_id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at\n                FROM redex_deploy\n                WHERE redex_id = $1 AND deleted_at IS NULL\n                  AND id > $2 AND id < $3\n                ORDER BY (CASE WHEN $4 = 'f' THEN id END), id DESC\n                LIMIT $5\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "redex_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "redex_id"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "change_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "change_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "format",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "format"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "metadata",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "metadata"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "status",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "handlers",
+        "type_info": "Jsonb",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "handlers"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "creator_id",
+        "type_info": "Uuid",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "creator_id"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "deleted_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "redex_deploy",
+            "name": "deleted_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "10906e1331d8dbf9aa4a42cc560126b9b72bf687ce30438f408fcd0ead511b97"
+}

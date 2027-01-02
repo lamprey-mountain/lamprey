@@ -1,7 +1,7 @@
 use common::{
     v1::types::{
         AuditLogEntry, Channel, Message, MessageAttachmentType, MessageType, Room, RoomMember,
-        User, search::Doctype, util::Time,
+        User, redex::Redex, search::Doctype, util::Time,
     },
     v2::types::{ChannelId, RoomId, media::Media},
 };
@@ -91,6 +91,10 @@ define_transformer! {
 
     pub struct SearchAuditLogEntry<'a> {
         pub ent: &'a AuditLogEntry,
+    }
+
+    pub struct SearchRedex<'a> {
+        pub redex: &'a Redex,
     }
 
     // TODO: fill out rest of SearchFoo structs
@@ -654,6 +658,74 @@ impl SearchDocument for SearchRoomMember<'_> {
     }
 }
 
+impl SearchDocument for SearchRedex<'_> {
+    fn to_tantivy(&self) -> TantivyDocument {
+        let s = &*SCHEMA;
+        let redex = self.redex;
+        let mut doc = TantivyDocument::new();
+        doc.add_text(s.id, redex.id.to_string());
+        doc.add_text(s.doctype, Doctype::Redex);
+        doc.add_text(s.author_id, redex.creator_id.to_string());
+        doc.add_text(s.channel_id, redex.channel_id.to_string());
+        doc.add_date(s.created_at, TantivyDT::from_utc(*redex.created_at));
+
+        if let Some(deleted_at) = redex.deleted_at {
+            doc.add_date(s.deleted_at, TantivyDT::from_utc(*deleted_at));
+        }
+
+        // TODO: extract name logic into method
+        let latest_deploy = redex.latest_deploy.as_ref();
+        let name = latest_deploy
+            .map(|deploy| deploy.metadata.name.as_str())
+            .filter(|name| !name.is_empty())
+            .unwrap_or(&redex.shortname);
+        doc.add_text(s.name, name);
+
+        let mut meta_text: BTreeMap<String, OwnedValue> = BTreeMap::new();
+        meta_text.insert("shortname".to_string(), redex.shortname.clone().into());
+        if let Some(description) =
+            latest_deploy.and_then(|deploy| deploy.metadata.description.as_deref())
+        {
+            meta_text.insert("description".to_string(), description.to_string().into());
+        }
+        doc.add_object(s.metadata_text, meta_text);
+
+        let status = latest_deploy.map_or("Draft", |deploy| (&deploy.status).into());
+
+        let mut input_types: Vec<&'static str> = Vec::new();
+        for handler in &redex.handlers {
+            let ty: &'static str = (&handler.ty).into();
+            if !input_types.contains(&ty) {
+                input_types.push(ty);
+            }
+        }
+
+        let activity_at = if let Some(deploy) = latest_deploy {
+            deploy.created_at
+        } else {
+            redex.created_at
+        };
+        doc.add_date(s.activity_at, TantivyDT::from_utc(*activity_at));
+
+        let mut meta_fast: BTreeMap<String, OwnedValue> = BTreeMap::new();
+        meta_fast.insert("status".to_string(), status.into());
+        if !input_types.is_empty() {
+            meta_fast.insert(
+                "input".to_string(),
+                OwnedValue::Array(
+                    input_types
+                        .into_iter()
+                        .map(|ty| OwnedValue::Str(ty.to_string()))
+                        .collect(),
+                ),
+            );
+        }
+        doc.add_object(s.metadata_fast, meta_fast);
+
+        doc
+    }
+}
+
 // TODO: split each resource apart into submodules?
 // pub mod message;
 // pub mod user;
@@ -717,3 +789,129 @@ impl SearchDocument for SearchRoomMember<'_> {
 //         todo!()
 //     }
 // }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::schema::SCHEMA;
+    use common::v1::types::{
+        BookmarkId, ChangeId, ChannelId, DeployId, RedexId, RepoId, UserId,
+        redex::{Deploy, RedexFormat, RedexHandler, RedexHandlerType, RedexMetadata, RedexStatus},
+        util::Time,
+    };
+    use tantivy::schema::{Field, OwnedValue};
+
+    fn sample_redex(status: Option<RedexStatus>, handlers: Vec<RedexHandler>) -> Redex {
+        let now = Time::now_utc();
+        let latest_deploy = status.map(|status| Deploy {
+            id: DeployId::new(),
+            redex_id: RedexId::new(),
+            change_id: ChangeId::new(),
+            format: RedexFormat::Javascript,
+            metadata: RedexMetadata {
+                name: "Weather Bot".to_string(),
+                description: Some("forecasts the weather".to_string()),
+                homepage_url: None,
+                authors: vec![],
+                version: None,
+                license: None,
+                origin: None,
+            },
+            status,
+            handlers: vec![],
+            creator_id: UserId::new(),
+            created_at: now,
+            deleted_at: None,
+        });
+
+        Redex {
+            id: RedexId::new(),
+            shortname: "abc123def456".to_string(),
+            channel_id: ChannelId::new(),
+            repo_id: RepoId::new(),
+            default_bookmark_id: BookmarkId::new(),
+            format: RedexFormat::Javascript,
+            creator_id: UserId::new(),
+            created_at: now,
+            deleted_at: None,
+            latest_deploy,
+            permissions: vec![],
+            handlers,
+        }
+    }
+
+    fn text_field(doc: &TantivyDocument, field: Field) -> String {
+        match OwnedValue::from(doc.get_first(field).unwrap()) {
+            OwnedValue::Str(s) => s,
+            other => panic!("expected text, got {other:?}"),
+        }
+    }
+
+    fn meta_fast(doc: &TantivyDocument) -> BTreeMap<String, OwnedValue> {
+        match OwnedValue::from(doc.get_first(SCHEMA.metadata_fast).unwrap()) {
+            OwnedValue::Object(entries) => entries.into_iter().collect(),
+            other => panic!("expected object, got {other:?}"),
+        }
+    }
+
+    fn meta_text(doc: &TantivyDocument) -> BTreeMap<String, OwnedValue> {
+        match OwnedValue::from(doc.get_first(SCHEMA.metadata_text).unwrap()) {
+            OwnedValue::Object(entries) => entries.into_iter().collect(),
+            other => panic!("expected object, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn failed_redeploy_keeps_active_http_input_and_actual_name() {
+        let active_handler = RedexHandler {
+            id: "serve".to_string(),
+            label: "Serve HTTP".to_string(),
+            ty: RedexHandlerType::Http,
+            capibilities: vec![],
+        };
+        let redex = sample_redex(
+            Some(RedexStatus::Invalid {
+                code: "BUILD_ERROR".to_string(),
+                message: "broken".to_string(),
+            }),
+            vec![active_handler],
+        );
+
+        let doc = SearchRedex::transform(&redex);
+        let name = text_field(&doc, SCHEMA.name);
+        let meta = meta_fast(&doc);
+        let text = meta_text(&doc);
+
+        assert_eq!(name, "Weather Bot");
+        assert!(doc.get_first(SCHEMA.content).is_none());
+        assert_eq!(
+            text.get("shortname"),
+            Some(&OwnedValue::Str("abc123def456".into()))
+        );
+        assert_eq!(
+            text.get("description"),
+            Some(&OwnedValue::Str("forecasts the weather".into()))
+        );
+        assert_eq!(meta.get("status"), Some(&OwnedValue::Str("Invalid".into())));
+        assert_eq!(
+            meta.get("input"),
+            Some(&OwnedValue::Array(vec![OwnedValue::Str("Http".into())]))
+        );
+    }
+
+    #[test]
+    fn draft_uses_shortname_as_name() {
+        let redex = sample_redex(None, vec![]);
+        let doc = SearchRedex::transform(&redex);
+
+        assert_eq!(text_field(&doc, SCHEMA.name), "abc123def456");
+        let meta = meta_fast(&doc);
+        let text = meta_text(&doc);
+        assert_eq!(meta.get("status"), Some(&OwnedValue::Str("Draft".into())));
+        assert_eq!(meta.get("input"), None);
+        assert_eq!(
+            text.get("shortname"),
+            Some(&OwnedValue::Str("abc123def456".into()))
+        );
+    }
+}

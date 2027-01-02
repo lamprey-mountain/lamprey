@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE redex_eval\n            SET outcome = $2, ended_at = (now() AT TIME ZONE 'UTC')\n            WHERE id = $1 AND ended_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ce430e65e97274648cd1b37c5a16c168f84545ffbcb8c1856a5c6910a79f7982"
+}

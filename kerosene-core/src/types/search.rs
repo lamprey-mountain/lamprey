@@ -53,6 +53,9 @@ pub enum SearchReindexQueueTarget {
 
     /// room members in a room
     RoomMembers(RoomId),
+
+    /// redexes on the server
+    Redexes,
 }
 
 impl Reindex {

@@ -37,7 +37,7 @@ pub struct Redex {
 /// validation and deployment status of a redex deploy
 #[record]
 #[serde(tag = "type")]
-#[derive(PartialEq, Eq)]
+#[derive(PartialEq, Eq, strum::IntoStaticStr)]
 pub enum RedexStatus {
     /// this deploy is being processed and validated
     Processing,
@@ -102,6 +102,7 @@ pub struct RedexHandler {
 
 #[record]
 #[serde(tag = "type")]
+#[derive(strum::IntoStaticStr)]
 pub enum RedexHandlerType {
     /// a manual trigger/button
     Manual,

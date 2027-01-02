@@ -11,6 +11,7 @@ use common::v1::types::{
     RepoId, UserId,
 };
 use lamprey_backend_core::data::DataRedex;
+use sqlx::{query, query_as, query_scalar};
 use time::PrimitiveDateTime;
 use tracing::warn;
 use uuid::Uuid;
@@ -209,18 +210,18 @@ impl DataRedex for Postgres {
     ) -> Result<()> {
         let mut conn = self.acquire().await?;
 
-        sqlx::query(
+        query!(
             r#"
             INSERT INTO redex (id, shortname, channel_id, repo_id, format, creator_id, created_at, deleted_at)
             VALUES ($1, $2, $3, $4, $5, $6, (now() AT TIME ZONE 'UTC'), NULL)
             "#,
+            *redex_id,
+            shortname,
+            *channel_id,
+            *repo_id,
+            format.as_str(),
+            *creator_id,
         )
-        .bind(*redex_id)
-        .bind(shortname)
-        .bind(*channel_id)
-        .bind(*repo_id)
-        .bind(format.as_str())
-        .bind(*creator_id)
         .execute(conn.ext())
         .await?;
 
@@ -230,11 +231,13 @@ impl DataRedex for Postgres {
     async fn redex_update_format(&mut self, redex_id: RedexId, format: RedexFormat) -> Result<()> {
         let mut conn = self.acquire().await?;
 
-        sqlx::query("UPDATE redex SET format = $2 WHERE id = $1 AND deleted_at IS NULL")
-            .bind(*redex_id)
-            .bind(format.as_str())
-            .execute(conn.ext())
-            .await?;
+        query!(
+            "UPDATE redex SET format = $2 WHERE id = $1 AND deleted_at IS NULL",
+            *redex_id,
+            format.as_str(),
+        )
+        .execute(conn.ext())
+        .await?;
 
         Ok(())
     }
@@ -242,34 +245,34 @@ impl DataRedex for Postgres {
     async fn redex_delete(&mut self, redex_id: RedexId) -> Result<()> {
         let mut tx = self.begin_tx().await?;
 
-        sqlx::query(
+        query!(
             "UPDATE redex SET deleted_at = (now() AT TIME ZONE 'UTC') WHERE id = $1 AND deleted_at IS NULL",
+            *redex_id,
         )
-        .bind(*redex_id)
         .execute(tx.ext())
         .await?;
 
-        sqlx::query(
+        query!(
             r#"
             UPDATE repo_bookmark
             SET deleted_at = (now() AT TIME ZONE 'UTC')
             WHERE repo_id = (SELECT repo_id FROM redex WHERE id = $1)
               AND deleted_at IS NULL
             "#,
+            *redex_id,
         )
-        .bind(*redex_id)
         .execute(tx.ext())
         .await?;
 
-        sqlx::query(
+        query!(
             r#"
             UPDATE document
             SET read_only = true
             WHERE repo_id = (SELECT repo_id FROM redex WHERE id = $1)
               AND NOT read_only
             "#,
+            *redex_id,
         )
-        .bind(*redex_id)
         .execute(tx.ext())
         .await?;
 
@@ -279,16 +282,17 @@ impl DataRedex for Postgres {
 
     async fn redex_get(&mut self, redex_id: RedexId) -> Result<Option<Redex>> {
         let mut conn = self.acquire().await?;
-        let row = sqlx::query_as::<_, DbRedexWithLatestDeploy>(
+        let row = query_as!(
+            DbRedexWithLatestDeploy,
             r#"
             SELECT
                 rx.id, rx.shortname, rx.channel_id, rx.repo_id,
                 r.default_bookmark_id, rx.format, rx.creator_id, rx.created_at, rx.deleted_at,
-                d.id AS deploy_id, d.change_id AS deploy_change_id, d.format AS deploy_format,
-                d.metadata AS deploy_metadata, d.status AS deploy_status, d.handlers AS deploy_handlers,
-                d.creator_id AS deploy_creator_id, d.created_at AS deploy_created_at,
-                d.deleted_at AS deploy_deleted_at,
-                vd.handlers AS active_handlers
+                d.id AS "deploy_id?", d.change_id AS "deploy_change_id?", d.format AS "deploy_format?",
+                d.metadata AS "deploy_metadata?", d.status AS "deploy_status?", d.handlers AS "deploy_handlers?",
+                d.creator_id AS "deploy_creator_id?", d.created_at AS "deploy_created_at?",
+                d.deleted_at AS "deploy_deleted_at?",
+                vd.handlers AS "active_handlers?"
             FROM redex rx
             JOIN repo r ON r.id = rx.repo_id
             LEFT JOIN LATERAL (
@@ -307,8 +311,8 @@ impl DataRedex for Postgres {
             ) vd ON true
             WHERE rx.id = $1 AND rx.deleted_at IS NULL
             "#,
+            *redex_id,
         )
-        .bind(*redex_id)
         .fetch_optional(conn.ext())
         .await?;
 
@@ -317,16 +321,17 @@ impl DataRedex for Postgres {
 
     async fn redex_get_by_shortname(&mut self, shortname: &str) -> Result<Option<Redex>> {
         let mut conn = self.acquire().await?;
-        let row = sqlx::query_as::<_, DbRedexWithLatestDeploy>(
+        let row = query_as!(
+            DbRedexWithLatestDeploy,
             r#"
             SELECT
                 rx.id, rx.shortname, rx.channel_id, rx.repo_id,
                 r.default_bookmark_id, rx.format, rx.creator_id, rx.created_at, rx.deleted_at,
-                d.id AS deploy_id, d.change_id AS deploy_change_id, d.format AS deploy_format,
-                d.metadata AS deploy_metadata, d.status AS deploy_status, d.handlers AS deploy_handlers,
-                d.creator_id AS deploy_creator_id, d.created_at AS deploy_created_at,
-                d.deleted_at AS deploy_deleted_at,
-                vd.handlers AS active_handlers
+                d.id AS "deploy_id?", d.change_id AS "deploy_change_id?", d.format AS "deploy_format?",
+                d.metadata AS "deploy_metadata?", d.status AS "deploy_status?", d.handlers AS "deploy_handlers?",
+                d.creator_id AS "deploy_creator_id?", d.created_at AS "deploy_created_at?",
+                d.deleted_at AS "deploy_deleted_at?",
+                vd.handlers AS "active_handlers?"
             FROM redex rx
             JOIN repo r ON r.id = rx.repo_id
             LEFT JOIN LATERAL (
@@ -345,8 +350,8 @@ impl DataRedex for Postgres {
             ) vd ON true
             WHERE rx.shortname = $1 AND rx.deleted_at IS NULL
             "#,
+            shortname,
         )
-        .bind(shortname)
         .fetch_optional(conn.ext())
         .await?;
 
@@ -362,16 +367,17 @@ impl DataRedex for Postgres {
         gen_paginate!(
             p,
             self,
-            sqlx::query_as::<_, DbRedexWithLatestDeploy>(
+            query_as!(
+                DbRedexWithLatestDeploy,
                 r#"
                 SELECT
                     rx.id, rx.shortname, rx.channel_id, rx.repo_id,
                     r.default_bookmark_id, rx.format, rx.creator_id, rx.created_at, rx.deleted_at,
-                    d.id AS deploy_id, d.change_id AS deploy_change_id, d.format AS deploy_format,
-                    d.metadata AS deploy_metadata, d.status AS deploy_status, d.handlers AS deploy_handlers,
-                    d.creator_id AS deploy_creator_id, d.created_at AS deploy_created_at,
-                    d.deleted_at AS deploy_deleted_at,
-                    vd.handlers AS active_handlers
+                    d.id AS "deploy_id?", d.change_id AS "deploy_change_id?", d.format AS "deploy_format?",
+                    d.metadata AS "deploy_metadata?", d.status AS "deploy_status?", d.handlers AS "deploy_handlers?",
+                    d.creator_id AS "deploy_creator_id?", d.created_at AS "deploy_created_at?",
+                    d.deleted_at AS "deploy_deleted_at?",
+                    vd.handlers AS "active_handlers?"
                 FROM redex rx
                 JOIN repo r ON r.id = rx.repo_id
                 LEFT JOIN LATERAL (
@@ -393,16 +399,69 @@ impl DataRedex for Postgres {
                 ORDER BY (CASE WHEN $4 = 'f' THEN rx.id END), rx.id DESC
                 LIMIT $5
                 "#,
-            )
-            .bind(*channel_id)
-            .bind(*p.after)
-            .bind(*p.before)
-            .bind(p.dir.to_string())
-            .bind((p.limit + 1) as i64),
-            sqlx::query_scalar::<_, Option<i64>>(
+                *channel_id,
+                *p.after,
+                *p.before,
+                p.dir.to_string(),
+                (p.limit + 1) as i64,
+            ),
+            query_scalar!(
                 "SELECT count(*) FROM redex WHERE channel_id = $1 AND deleted_at IS NULL",
-            )
-            .bind(*channel_id),
+                *channel_id,
+            ),
+            |row: DbRedexWithLatestDeploy| Redex::from(row),
+            |s: &Redex| s.id.to_string()
+        )
+    }
+
+    async fn redex_list_all(
+        &mut self,
+        pagination: PaginationQuery<RedexId>,
+    ) -> Result<PaginationResponse<Redex>> {
+        let p: Pagination<_> = pagination.try_into()?;
+        gen_paginate!(
+            p,
+            self,
+            query_as!(
+                DbRedexWithLatestDeploy,
+                r#"
+                SELECT
+                    rx.id, rx.shortname, rx.channel_id, rx.repo_id,
+                    r.default_bookmark_id, rx.format, rx.creator_id, rx.created_at, rx.deleted_at,
+                    d.id AS "deploy_id?", d.change_id AS "deploy_change_id?", d.format AS "deploy_format?",
+                    d.metadata AS "deploy_metadata?", d.status AS "deploy_status?", d.handlers AS "deploy_handlers?",
+                    d.creator_id AS "deploy_creator_id?", d.created_at AS "deploy_created_at?",
+                    d.deleted_at AS "deploy_deleted_at?",
+                    vd.handlers AS "active_handlers?"
+                FROM redex rx
+                JOIN repo r ON r.id = rx.repo_id
+                LEFT JOIN LATERAL (
+                    SELECT id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at
+                    FROM redex_deploy
+                    WHERE redex_id = rx.id AND deleted_at IS NULL
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 1
+                ) d ON true
+                LEFT JOIN LATERAL (
+                    SELECT handlers
+                    FROM redex_deploy
+                    WHERE redex_id = rx.id AND deleted_at IS NULL AND status->>'type' = 'Valid'
+                    ORDER BY created_at DESC, id DESC
+                    LIMIT 1
+                ) vd ON true
+                WHERE rx.deleted_at IS NULL
+                  AND rx.id > $1 AND rx.id < $2
+                ORDER BY (CASE WHEN $3 = 'f' THEN rx.id END), rx.id DESC
+                LIMIT $4
+                "#,
+                *p.after,
+                *p.before,
+                p.dir.to_string(),
+                (p.limit + 1) as i64,
+            ),
+            query_scalar!(
+                "SELECT count(*) FROM redex WHERE deleted_at IS NULL",
+            ),
             |row: DbRedexWithLatestDeploy| Redex::from(row),
             |s: &Redex| s.id.to_string()
         )
@@ -415,24 +474,24 @@ impl DataRedex for Postgres {
         let status_json = serde_json::to_value(&deploy.status)?;
         let handlers_json = serde_json::to_value(&deploy.handlers)?;
 
-        sqlx::query(
+        query!(
             r#"
             INSERT INTO redex_deploy (
                 id, redex_id, repo_id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at
             )
             VALUES ($1, $2, (SELECT repo_id FROM redex WHERE id = $2), $3, $4, $5, $6, $7, $8, $9, $10)
             "#,
+            *deploy.id,
+            *deploy.redex_id,
+            *deploy.change_id,
+            deploy.format.as_str(),
+            metadata_json,
+            status_json,
+            handlers_json,
+            *deploy.creator_id,
+            PrimitiveDateTime::from(deploy.created_at),
+            deploy.deleted_at.map(PrimitiveDateTime::from),
         )
-        .bind(*deploy.id)
-        .bind(*deploy.redex_id)
-        .bind(*deploy.change_id)
-        .bind(deploy.format.as_str())
-        .bind(metadata_json)
-        .bind(status_json)
-        .bind(handlers_json)
-        .bind(*deploy.creator_id)
-        .bind(PrimitiveDateTime::from(deploy.created_at))
-        .bind(deploy.deleted_at.map(PrimitiveDateTime::from))
         .execute(conn.ext())
         .await?;
 
@@ -452,13 +511,13 @@ impl DataRedex for Postgres {
         let metadata_json = serde_json::to_value(&metadata)?;
         let handlers_json = serde_json::to_value(handlers)?;
 
-        sqlx::query(
+        query!(
             "UPDATE redex_deploy SET status = $2, metadata = $3, handlers = $4 WHERE id = $1 AND deleted_at IS NULL",
+            *deploy_id,
+            status_json,
+            metadata_json,
+            handlers_json,
         )
-        .bind(*deploy_id)
-        .bind(status_json)
-        .bind(metadata_json)
-        .bind(handlers_json)
         .execute(conn.ext())
         .await?;
 
@@ -468,11 +527,11 @@ impl DataRedex for Postgres {
     async fn redex_deploy_delete(&mut self, redex_id: RedexId, deploy_id: DeployId) -> Result<()> {
         let mut conn = self.acquire().await?;
 
-        sqlx::query(
+        query!(
             "UPDATE redex_deploy SET deleted_at = (now() AT TIME ZONE 'UTC') WHERE id = $1 AND redex_id = $2 AND deleted_at IS NULL",
+            *deploy_id,
+            *redex_id,
         )
-        .bind(*deploy_id)
-        .bind(*redex_id)
         .execute(conn.ext())
         .await?;
 
@@ -485,15 +544,16 @@ impl DataRedex for Postgres {
         deploy_id: DeployId,
     ) -> Result<Option<Deploy>> {
         let mut conn = self.acquire().await?;
-        let row = sqlx::query_as::<_, DbRedexDeploy>(
+        let row = query_as!(
+            DbRedexDeploy,
             r#"
             SELECT id, redex_id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at
             FROM redex_deploy
             WHERE redex_id = $1 AND id = $2 AND deleted_at IS NULL
             "#,
+            *redex_id,
+            *deploy_id,
         )
-        .bind(*redex_id)
-        .bind(*deploy_id)
         .fetch_optional(conn.ext())
         .await?;
 
@@ -502,7 +562,8 @@ impl DataRedex for Postgres {
 
     async fn redex_deploy_get_latest_valid(&mut self, redex_id: RedexId) -> Result<Option<Deploy>> {
         let mut conn = self.acquire().await?;
-        let row = sqlx::query_as::<_, DbRedexDeploy>(
+        let row = query_as!(
+            DbRedexDeploy,
             r#"
             SELECT id, redex_id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at
             FROM redex_deploy
@@ -510,8 +571,8 @@ impl DataRedex for Postgres {
             ORDER BY created_at DESC, id DESC
             LIMIT 1
             "#,
+            *redex_id,
         )
-        .bind(*redex_id)
         .fetch_optional(conn.ext())
         .await?;
 
@@ -527,7 +588,8 @@ impl DataRedex for Postgres {
         gen_paginate!(
             p,
             self,
-            sqlx::query_as::<_, DbRedexDeploy>(
+            query_as!(
+                DbRedexDeploy,
                 r#"
                 SELECT id, redex_id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at
                 FROM redex_deploy
@@ -536,16 +598,16 @@ impl DataRedex for Postgres {
                 ORDER BY (CASE WHEN $4 = 'f' THEN id END), id DESC
                 LIMIT $5
                 "#,
-            )
-            .bind(*redex_id)
-            .bind(*p.after)
-            .bind(*p.before)
-            .bind(p.dir.to_string())
-            .bind((p.limit + 1) as i64),
-            sqlx::query_scalar::<_, Option<i64>>(
+                *redex_id,
+                *p.after,
+                *p.before,
+                p.dir.to_string(),
+                (p.limit + 1) as i64,
+            ),
+            query_scalar!(
                 "SELECT count(*) FROM redex_deploy WHERE redex_id = $1 AND deleted_at IS NULL",
-            )
-            .bind(*redex_id),
+                *redex_id,
+            ),
             |row: DbRedexDeploy| Deploy::from(row),
             |d: &Deploy| d.id.to_string()
         )
@@ -557,17 +619,17 @@ impl DataRedex for Postgres {
         let source_json = serde_json::to_value(&entry.source)?;
         let attrs = serde_json::to_value(&entry.attributes)?;
 
-        sqlx::query(
+        query!(
             r#"
             INSERT INTO redex_log (eval_id, line_id, created_at, level, source, content, attributes)
             VALUES ($1, (SELECT COALESCE(MAX(line_id), -1) + 1 FROM redex_log WHERE eval_id = $1), (now() AT TIME ZONE 'UTC'), $2, $3, $4, $5)
             "#,
+            *eval_id,
+            level_int,
+            source_json,
+            entry.content,
+            attrs,
         )
-        .bind(*eval_id)
-        .bind(level_int)
-        .bind(&source_json)
-        .bind(&entry.content)
-        .bind(attrs)
         .execute(conn.ext())
         .await?;
 
@@ -588,7 +650,7 @@ impl DataRedex for Postgres {
         let mut created_ats = Vec::with_capacity(entries.len());
         let mut levels = Vec::with_capacity(entries.len());
         let mut sources = Vec::with_capacity(entries.len());
-        let mut contents = Vec::with_capacity(entries.len());
+        let mut contents: Vec<String> = Vec::with_capacity(entries.len());
         let mut attributes = Vec::with_capacity(entries.len());
 
         for entry in entries {
@@ -598,11 +660,11 @@ impl DataRedex for Postgres {
             created_ats.push(PrimitiveDateTime::from(entry.created_at));
             levels.push(i16::from(entry.level));
             sources.push(serde_json::to_value(&entry.source)?);
-            contents.push(entry.content.as_str());
+            contents.push(entry.content.clone());
             attributes.push(serde_json::to_value(&entry.attributes)?);
         }
 
-        sqlx::query(
+        query!(
             r#"
             INSERT INTO redex_log (eval_id, line_id, created_at, level, source, content, attributes)
             SELECT
@@ -616,14 +678,14 @@ impl DataRedex for Postgres {
             FROM UNNEST($2::bigint[], $3::timestamp[], $4::smallint[], $5::jsonb[], $6::text[], $7::jsonb[])
                 AS t(line_id, created_at, level, source, content, attributes)
             "#,
+            *eval_id,
+            &line_ids,
+            &created_ats,
+            &levels,
+            &sources,
+            &contents,
+            &attributes,
         )
-        .bind(*eval_id)
-        .bind(&line_ids)
-        .bind(&created_ats)
-        .bind(&levels)
-        .bind(&sources)
-        .bind(&contents)
-        .bind(&attributes)
         .execute(conn.ext())
         .await?;
 
@@ -641,7 +703,8 @@ impl DataRedex for Postgres {
         gen_paginate!(
             p,
             self,
-            sqlx::query_as::<_, DbEvalLog>(
+            query_as!(
+                DbEvalLog,
                 r#"
                 SELECT line_id, created_at, level, source, content, attributes
                 FROM redex_log
@@ -651,16 +714,16 @@ impl DataRedex for Postgres {
                 ORDER BY (CASE WHEN $4 = 'f' THEN line_id END), line_id DESC
                 LIMIT $5
                 "#,
-            )
-            .bind(eval_id_uuid)
-            .bind(p.after as i64)
-            .bind(p.before.min(i64::MAX as u64) as i64)
-            .bind(p.dir.to_string())
-            .bind((p.limit + 1) as i32),
-            sqlx::query_scalar::<_, Option<i64>>(
+                eval_id_uuid,
+                p.after as i64,
+                p.before.min(i64::MAX as u64) as i64,
+                p.dir.to_string(),
+                (p.limit + 1) as i32,
+            ),
+            query_scalar!(
                 "SELECT COUNT(*) FROM redex_log WHERE eval_id = $1",
-            )
-            .bind(eval_id_uuid),
+                eval_id_uuid,
+            ),
             |row: DbEvalLog| {
                 let level = EvalLogLevel::try_from(row.level).unwrap_or(EvalLogLevel::Info);
                 EvalLogEntry {
@@ -680,20 +743,20 @@ impl DataRedex for Postgres {
         let mut conn = self.acquire().await?;
         let input_json = serde_json::to_value(&eval.input).unwrap_or(serde_json::Value::Null);
 
-        sqlx::query(
+        query!(
             r#"
             INSERT INTO redex_eval (id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
             "#,
+            *eval.id,
+            *eval.redex_id,
+            *eval.deploy_id,
+            PrimitiveDateTime::from(eval.created_at),
+            eval.started_at.map(PrimitiveDateTime::from),
+            eval.result.map(|r| PrimitiveDateTime::from(r.ended_at)),
+            eval.result.map(|r| eval_outcome_to_i16(r.outcome)),
+            input_json,
         )
-        .bind(*eval.id)
-        .bind(*eval.redex_id)
-        .bind(*eval.deploy_id)
-        .bind(PrimitiveDateTime::from(eval.created_at))
-        .bind(eval.started_at.map(PrimitiveDateTime::from))
-        .bind(eval.result.map(|r| PrimitiveDateTime::from(r.ended_at)))
-        .bind(eval.result.map(|r| eval_outcome_to_i16(r.outcome)))
-        .bind(input_json)
         .execute(conn.ext())
         .await?;
 
@@ -702,10 +765,11 @@ impl DataRedex for Postgres {
 
     async fn redex_eval_get(&mut self, eval_id: EvalId) -> Result<Option<Eval>> {
         let mut conn = self.acquire().await?;
-        let row = sqlx::query_as::<_, DbEval>(
+        let row = query_as!(
+            DbEval,
             "SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input FROM redex_eval WHERE id = $1",
+            *eval_id,
         )
-        .bind(*eval_id)
         .fetch_optional(conn.ext())
         .await?;
 
@@ -721,7 +785,8 @@ impl DataRedex for Postgres {
         gen_paginate!(
             p,
             self,
-            sqlx::query_as::<_, DbEval>(
+            query_as!(
+                DbEval,
                 r#"
                 SELECT id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input
                 FROM redex_eval
@@ -730,16 +795,16 @@ impl DataRedex for Postgres {
                 ORDER BY (CASE WHEN $4 = 'f' THEN id END), id DESC
                 LIMIT $5
                 "#,
-            )
-            .bind(*redex_id)
-            .bind(*p.after)
-            .bind(*p.before)
-            .bind(p.dir.to_string())
-            .bind((p.limit + 1) as i64),
-            sqlx::query_scalar::<_, Option<i64>>(
+                *redex_id,
+                *p.after,
+                *p.before,
+                p.dir.to_string(),
+                (p.limit + 1) as i64,
+            ),
+            query_scalar!(
                 "SELECT COUNT(*) FROM redex_eval WHERE redex_id = $1",
-            )
-            .bind(*redex_id),
+                *redex_id,
+            ),
             |row: DbEval| Eval::from(row),
             |r: &Eval| r.id.to_string()
         )
@@ -747,17 +812,18 @@ impl DataRedex for Postgres {
 
     async fn redex_eval_mark_started(&mut self, eval_id: EvalId) -> Result<Option<Time>> {
         let mut conn = self.acquire().await?;
-        let started_at = sqlx::query_scalar::<_, PrimitiveDateTime>(
+        let started_at = query_scalar!(
             r#"
             UPDATE redex_eval
             SET started_at = (now() AT TIME ZONE 'UTC')
             WHERE id = $1 AND started_at IS NULL AND ended_at IS NULL
             RETURNING started_at
             "#,
+            *eval_id,
         )
-        .bind(*eval_id)
         .fetch_optional(conn.ext())
-        .await?;
+        .await?
+        .flatten();
 
         Ok(started_at.map(Into::into))
     }
@@ -766,15 +832,15 @@ impl DataRedex for Postgres {
         let mut conn = self.acquire().await?;
         let outcome_int = eval_outcome_to_i16(outcome);
 
-        let res = sqlx::query(
+        let res = query!(
             r#"
             UPDATE redex_eval
             SET outcome = $2, ended_at = (now() AT TIME ZONE 'UTC')
             WHERE id = $1 AND ended_at IS NULL
             "#,
+            *eval_id,
+            outcome_int,
         )
-        .bind(*eval_id)
-        .bind(outcome_int)
         .execute(conn.ext())
         .await?;
 
@@ -789,11 +855,13 @@ impl DataRedex for Postgres {
         let mut conn = self.acquire().await?;
         let input_json = serde_json::to_value(input).unwrap_or(serde_json::Value::Null);
 
-        sqlx::query("UPDATE redex_eval SET input = $2 WHERE id = $1")
-            .bind(*eval_id)
-            .bind(input_json)
-            .execute(conn.ext())
-            .await?;
+        query!(
+            "UPDATE redex_eval SET input = $2 WHERE id = $1",
+            *eval_id,
+            input_json,
+        )
+        .execute(conn.ext())
+        .await?;
 
         Ok(())
     }

@@ -2,13 +2,13 @@ use std::collections::HashMap;
 use std::{sync::Arc, time::Duration};
 
 use common::v1::types::{
-    AuditLogFilter, ChannelId, MediaVerId, MessageId, PaginationDirection, PaginationQuery, RoomId,
-    User, UserId, error::ErrorCode,
+    AuditLogFilter, ChannelId, MediaVerId, MessageId, PaginationDirection, PaginationQuery, RedexId,
+    RoomId, User, UserId, error::ErrorCode,
 };
 use dashmap::DashSet;
 use kerosene_search::transform::{
-    SearchAuditLogEntry, SearchChannel, SearchMedia, SearchMessage, SearchRoom, SearchRoomMember,
-    SearchUser,
+    SearchAuditLogEntry, SearchChannel, SearchMedia, SearchMessage, SearchRedex, SearchRoom,
+    SearchRoomMember, SearchUser,
 };
 use lamprey_backend_core::types::data::{SearchReindexQueue, SearchReindexQueueTarget};
 use tantivy::Term;
@@ -116,6 +116,7 @@ impl BackfillEtlInner {
             SearchReindexQueueTarget::Media => self.spawn_media().await,
             SearchReindexQueueTarget::AuditLogEntries(id) => self.spawn_audit_logs(*id).await,
             SearchReindexQueueTarget::RoomMembers(id) => self.spawn_room_members(*id).await,
+            SearchReindexQueueTarget::Redexes => self.spawn_redexes().await,
         };
 
         if let Err(err) = res {
@@ -409,6 +410,50 @@ impl BackfillEtlInner {
             for room in &res.items {
                 let doc = SearchRoom::transform(room);
                 let term = Term::from_field_text(SCHEMA.id, &room.id.to_string());
+                batch.push((term, doc));
+            }
+
+            if !batch.is_empty() {
+                self.index.update_documents(batch).await?;
+            }
+
+            if let Some(last) = res.items.last() {
+                last_id = Some(last.id);
+            }
+
+            if !res.has_more {
+                break;
+            }
+
+            tokio::task::yield_now().await;
+        }
+
+        let _ = self.index.lazy_commit().await;
+        Ok(())
+    }
+
+    async fn spawn_redexes(&self) -> Result<()> {
+        let mut data = self.s.begin_read().await?;
+        let mut last_id: Option<RedexId> = None;
+
+        loop {
+            let res = data
+                .redex_list_all(PaginationQuery {
+                    from: last_id,
+                    to: None,
+                    dir: None,
+                    limit: Some(BATCH_SIZE as u16),
+                })
+                .await?;
+
+            if res.items.is_empty() {
+                break;
+            }
+
+            let mut batch = Vec::with_capacity(res.items.len());
+            for redex in &res.items {
+                let doc = SearchRedex::transform(redex);
+                let term = Term::from_field_text(SCHEMA.id, &redex.id.to_string());
                 batch.push((term, doc));
             }
 

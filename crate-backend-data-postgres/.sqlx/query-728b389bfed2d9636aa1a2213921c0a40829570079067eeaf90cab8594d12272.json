@@ -1,0 +1,21 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO redex_eval (id, redex_id, deploy_id, created_at, started_at, ended_at, outcome, input)\n            VALUES ($1, $2, $3, $4, $5, $6, $7, $8)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Timestamp",
+        "Timestamp",
+        "Timestamp",
+        "Int2",
+        "Jsonb"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "728b389bfed2d9636aa1a2213921c0a40829570079067eeaf90cab8594d12272"
+}

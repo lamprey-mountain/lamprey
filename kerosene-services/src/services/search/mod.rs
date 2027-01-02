@@ -76,6 +76,7 @@ impl ServiceSearch {
                         Doctype::User,
                         Doctype::Media,
                         Doctype::RoomMember,
+                        Doctype::Redex,
                     ],
                     room_ids: Vec::new(),
                     channel_ids: Vec::new(),

@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE document\n            SET read_only = true\n            WHERE repo_id = (SELECT repo_id FROM redex WHERE id = $1)\n              AND NOT read_only\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "57a953ae1dabdb076efd466ec29d51d283b6e65a3d9fcd842de8d684788f991e"
+}

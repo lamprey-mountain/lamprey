@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE redex_eval\n            SET started_at = (now() AT TIME ZONE 'UTC')\n            WHERE id = $1 AND started_at IS NULL AND ended_at IS NULL\n            RETURNING started_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "started_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "redex_eval",
+            "name": "started_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "bd74f54148cb5652805ca66b52c170aec019c3142ee2bffc1fb1bb1c5255a5c2"
+}

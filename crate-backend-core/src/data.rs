@@ -1124,6 +1124,10 @@ pub trait DataRedex {
         channel_id: ChannelId,
         pagination: PaginationQuery<RedexId>,
     ) -> Result<PaginationResponse<Redex>>;
+    async fn redex_list_all(
+        &mut self,
+        pagination: PaginationQuery<RedexId>,
+    ) -> Result<PaginationResponse<Redex>>;
 
     async fn redex_deploy_create(&mut self, deploy: &Deploy) -> Result<()>;
     async fn redex_deploy_update(

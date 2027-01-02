@@ -28,6 +28,7 @@ impl DataSearchQueue for Postgres {
             SearchReindexQueueTarget::Users => (Uuid::nil(), "users"),
             SearchReindexQueueTarget::AuditLogEntries(id) => (*id, "audit_log_entries"),
             SearchReindexQueueTarget::RoomMembers(id) => (*id, "room_members"),
+            SearchReindexQueueTarget::Redexes => (Uuid::nil(), "redexes"),
         };
         let mut conn = self.acquire().await?;
         query!(
@@ -53,6 +54,7 @@ impl DataSearchQueue for Postgres {
             SearchReindexQueueTarget::Users => (Uuid::nil(), "users"),
             SearchReindexQueueTarget::AuditLogEntries(id) => (*id, "audit_log_entries"),
             SearchReindexQueueTarget::RoomMembers(id) => (*id, "room_members"),
+            SearchReindexQueueTarget::Redexes => (Uuid::nil(), "redexes"),
         };
         let mut conn = self.acquire().await?;
         query!(
@@ -86,6 +88,7 @@ impl DataSearchQueue for Postgres {
                         SearchReindexQueueTarget::AuditLogEntries(r.target_id.into())
                     }
                     "room_members" => SearchReindexQueueTarget::RoomMembers(r.target_id.into()),
+                    "redexes" => SearchReindexQueueTarget::Redexes,
                     _ => unreachable!("unknown target type: {}", r.target_type),
                 };
                 SearchReindexQueue {

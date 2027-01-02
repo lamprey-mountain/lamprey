@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO redex_deploy (\n                id, redex_id, repo_id, change_id, format, metadata, status, handlers, creator_id, created_at, deleted_at\n            )\n            VALUES ($1, $2, (SELECT repo_id FROM redex WHERE id = $2), $3, $4, $5, $6, $7, $8, $9, $10)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Jsonb",
+        "Uuid",
+        "Timestamp",
+        "Timestamp"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9b67924b407a691ed2e596885c31049312d0c17504c8e5bb1687db51fa96eba4"
+}
