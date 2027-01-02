@@ -492,15 +492,12 @@ const DocumentSidebar = (props: { thread_id: string }) => {
 	};
 
 	return (
-		<div class="thread-chat-sidebar">
+		<div class="thread-chat-sidebar notification-sidebar document-sidebar">
 			<Show when={thread()}>
 				{(t) => (
 					<Show when={channelCtx()}>
 						{(cc) => (
 							<ChannelContext.Provider value={cc()}>
-								<button type="button" class="close" onClick={onClose}>
-									<Icon src={icX} />
-								</button>
 								<Show when={t().document}>
 									{(docMeta) => (
 										<DocumentProvider
@@ -508,7 +505,7 @@ const DocumentSidebar = (props: { thread_id: string }) => {
 											defaultBookmarkId={docMeta().default_bookmark_id}
 											defaultDocumentId={docMeta().default_document_id}
 										>
-											<Document channel={t()} />
+											<Document channel={t()} onClose={onClose} />
 										</DocumentProvider>
 									)}
 								</Show>
@@ -557,7 +554,8 @@ const ChannelSidebar = (props: { channel: Channel }) => {
 					storageKey="document-sidebar-width"
 					initialWidth={400}
 					minWidth={300}
-					maxWidth={600}
+					maxWidth={1200}
+					classList={{ "thread-chat-sidebar-shell": true }}
 				>
 					<DocumentSidebar thread_id={ch.sidebar_document_id!} />
 				</Resizable>

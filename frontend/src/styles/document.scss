@@ -193,6 +193,27 @@
 	position: relative;
 }
 
+.document-sidebar > .document-header {
+	box-shadow: none;
+
+	.menu > .icon-button {
+		height: 32px;
+		width: 32px;
+	}
+}
+
+.thread-chat-sidebar.notification-sidebar.document-sidebar
+	> .document-header.chat-header
+	> .name
+	> .name-text {
+	translate: none;
+}
+
+.document-sidebar > .document-wrapper {
+	flex: 1;
+	min-height: 0;
+}
+
 .document-main {
 	flex: 1;
 	padding: 8px;

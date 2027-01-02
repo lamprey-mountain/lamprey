@@ -19,7 +19,9 @@ import {
 } from "@/components/shared/BookmarkSwitcher";
 import { ChannelIcon } from "@/components/shared/User";
 import { useCurrentUser } from "@/contexts/currentUser";
+import { useMenu } from "@/contexts/menu";
 import { useChannel, useModals } from "@/contexts/mod";
+import { useNavigate } from "@/contexts/router";
 import { usePermissions } from "@/hooks/usePermissions";
 import { flags } from "@/lib/flags";
 import type { ChannelT } from "@/types";
@@ -27,14 +29,17 @@ import type { TocHeading } from "@/types/chat";
 import { channelDisplayName } from "@/utils/channel";
 import {
 	icComments,
+	icEdit,
 	icFormatBold,
 	icFormatCode,
 	icFormatItalic,
 	icFormatStrikethrough,
 	icFormatUrl,
 	icMembers,
+	icMore,
 	icTableOfContents,
 	icThread,
+	icX1 as icX,
 } from "@/utils/icons";
 import {
 	buildTextAndSegments,
@@ -45,12 +50,15 @@ import { exportAsHtml, exportAsMarkdown, generateFilename } from "./export";
 
 export type DocumentHeaderProps = {
 	channel: ChannelT;
+	onClose?: () => void;
 };
 
 export const DocumentHeader = (props: DocumentHeaderProps) => {
 	const ctx = useCtx();
 	const doc = useDocument();
 	const [, modalCtl] = useModals();
+	const { menu, setMenu } = useMenu();
+	const nav = useNavigate();
 	const [ch, setCh] = useChannel()!;
 
 	const channels = useChannels();
@@ -102,6 +110,45 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 			setEditingName(undefined);
 		}
 	};
+
+	const nameField = () => (
+		<div
+			class="name"
+			classList={{
+				editable: canEditName(),
+				editing: editingName() !== undefined,
+			}}
+			tabindex="0"
+			onClick={startEditingName}
+			onKeyDown={(e) => {
+				if (e.key === "Enter") {
+					e.preventDefault();
+					startEditingName();
+				}
+			}}
+		>
+			<Switch>
+				<Match when={isSavingName()}>
+					<h3 class="name-text local">{editingName()}</h3>
+				</Match>
+				<Match when={editingName() !== undefined}>
+					<input
+						ref={nameInputRef}
+						placeholder="awesome-document"
+						class="name-input"
+						type="text"
+						value={editingName()}
+						onInput={(e) => setEditingName(e.currentTarget.value)}
+						onBlur={saveName}
+						onKeyDown={handleNameKeyDown}
+					/>
+				</Match>
+				<Match when={true}>
+					<h3 class="name-text">{channelDisplayName(props.channel)}</h3>
+				</Match>
+			</Switch>
+		</div>
+	);
 
 	const toggleMembers = () => {
 		const c = ctx.preferences();
@@ -221,47 +268,86 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 		ctx.setDocumentTocView(null);
 	};
 
+	const openChannelMenu = (e: MouseEvent) => {
+		e.preventDefault();
+		e.stopPropagation();
+
+		const current = menu();
+		if (current?.type === "channel" && current.channel_id === props.channel.id) {
+			setMenu(null);
+			return;
+		}
+
+		const target = e.currentTarget;
+		if (!(target instanceof HTMLElement)) return;
+
+		const rect = target.getBoundingClientRect();
+		queueMicrotask(() => {
+			setMenu({
+				x: rect.left,
+				y: rect.bottom,
+				type: "channel",
+				channel_id: props.channel.id,
+			});
+		});
+	};
+
+	if (props.onClose) {
+		return (
+			<header class="document-header chat-header">
+				<div class="channel-icon">
+					<ChannelIcon channel={props.channel} />
+				</div>
+				{nameField()}
+				<BookmarkSwitcher
+					repoId={doc.repoId()}
+					bookmarkId={doc.bookmarkId()}
+					defaultBookmarkId={doc.defaultBookmarkId()}
+					onSelectBookmark={doc.setBookmarkId}
+					suggestedRenames={suggestedRenames}
+					canEdit={hasPermission("DocumentEdit")}
+					canManage={hasPermission("ThreadManage")}
+				/>
+				<div class="spacer" />
+				<menu class="menu">
+					<button
+						type="button"
+						class="button icon-button"
+						data-tooltip="Edit"
+						onClick={() => {
+							props.onClose?.();
+							nav(`/thread/${props.channel.id}`);
+						}}
+					>
+						<Icon src={icEdit} color={null} />
+					</button>
+					<button
+						type="button"
+						class="button icon-button"
+						data-tooltip="More"
+						onClick={openChannelMenu}
+					>
+						<Icon src={icMore} color={null} />
+					</button>
+					<button
+						type="button"
+						class="button icon-button"
+						data-tooltip="Close"
+						onClick={() => props.onClose?.()}
+					>
+						<Icon src={icX} color={null} />
+					</button>
+				</menu>
+			</header>
+		);
+	}
+
 	return (
 		<header class="document-header chat-header">
 			<div class="channel-icon">
 				<ChannelIcon channel={props.channel} />
 			</div>
-			<div
-				class="name"
-				classList={{
-					editable: canEditName(),
-					editing: editingName() !== undefined,
-				}}
-				tabindex="0"
-				onClick={startEditingName}
-				onKeyDown={(e) => {
-					if (e.key === "Enter") {
-						e.preventDefault();
-						startEditingName();
-					}
-				}}
-			>
-				<Switch>
-					<Match when={isSavingName()}>
-						<h3 class="name-text local">{editingName()}</h3>
-					</Match>
-					<Match when={editingName() !== undefined}>
-						<input
-							ref={nameInputRef}
-							placeholder="awesome-document"
-							class="name-input"
-							type="text"
-							value={editingName()}
-							onInput={(e) => setEditingName(e.currentTarget.value)}
-							onBlur={saveName}
-							onKeyDown={handleNameKeyDown}
-						/>
-					</Match>
-					<Match when={true}>
-						<h3 class="name-text">{channelDisplayName(props.channel)}</h3>
-					</Match>
-				</Switch>
-			</div>
+			{nameField()}
 			<BookmarkSwitcher
 				repoId={doc.repoId()}
 				bookmarkId={doc.bookmarkId()}

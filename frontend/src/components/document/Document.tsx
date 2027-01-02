@@ -11,6 +11,7 @@ import type { ChangeSelection } from "./types";
 
 export type DocumentProps = {
 	channel: ChannelT;
+	onClose?: () => void;
 };
 
 export const Document = (props: DocumentProps) => {
@@ -68,7 +69,7 @@ export const Document = (props: DocumentProps) => {
 
 	return (
 		<>
-			<DocumentHeader channel={props.channel} />
+			<DocumentHeader channel={props.channel} onClose={props.onClose} />
 			<div class="document-wrapper">
 				<main class="document-main">
 					<Switch>
