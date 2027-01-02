@@ -248,12 +248,20 @@ export function ChannelMenu(props: { channel_id: string }) {
 		}
 	};
 
+	const canHaveTags = () => {
+		const c = channel();
+		const p = parentChan();
+		if (!c || !p) return false;
+		if (isThread()) return p.type === "Forum" || p.type === "Forum2";
+		return c.type === "Document" && p.type === "Wiki";
+	};
+
 	const [tagsResource] = createResource(
 		() => {
 			const c = channel();
 			const p = parentChan();
 			if (!c || !p || !c.room_id) return null;
-			if (!p.type.includes("Forum")) return null;
+			if (!canHaveTags()) return null;
 			return p.id;
 		},
 		async (forumId) => {
@@ -369,7 +377,9 @@ export function ChannelMenu(props: { channel_id: string }) {
 					<Show
 						when={
 							hasPermission("RoleManage") &&
-							(channel()?.type === "Forum" || channel()?.type === "Forum2")
+							(channel()?.type === "Forum" ||
+								channel()?.type === "Forum2" ||
+								channel()?.type === "Wiki")
 						}
 					>
 						<Item onClick={settings("/tags")}>tags</Item>
@@ -384,14 +394,7 @@ export function ChannelMenu(props: { channel_id: string }) {
 					</Show>
 				</Submenu>
 			</Show>
-			<Show
-				when={
-					channel() &&
-					isThread() &&
-					(parentChan()?.type === "Forum" || parentChan()?.type === "Forum2")
-					// TODO: only show when tag_count > 0
-				}
-			>
+			<Show when={canHaveTags()}>
 				<Submenu content={"tags"} onOpen={() => tagSearchEl.focus()}>
 					<div class="channel-menu-tags" onClick={(e) => e.stopPropagation()}>
 						<Search

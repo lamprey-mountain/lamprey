@@ -8,6 +8,7 @@ import { useChannel } from "@/contexts/mod";
 import { useNavigate } from "@/contexts/router";
 import type { ChannelT } from "@/types";
 import { channelDescription, isAutoDescription } from "@/utils/channel";
+import { ThreadTags } from "../features/forum/ThreadTags";
 
 export type DocumentCardProps = {
 	thread: ChannelT;
@@ -59,6 +60,9 @@ export const DocumentCard = (props: DocumentCardProps) => {
 						)}
 					/>
 				</div>
+				<Show when={props.thread.tags?.length}>
+					<ThreadTags thread={props.thread} />
+				</Show>
 				<Show when={channelDescription(props.thread)}>
 					{(desc) => (
 						<Markdown

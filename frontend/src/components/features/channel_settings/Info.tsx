@@ -152,7 +152,6 @@ export function Info(props: VoidProps<{ channel: Channel }>) {
 			props.channel.type === "Forum2" ||
 			props.channel.type === "Ticket" ||
 			props.channel.type === "Announcement" ||
-			props.channel.type === "Wiki" ||
 			props.channel.type === "Text"
 		);
 		// TODO: (props.channel.type === "Document" || props.channel.parent.type !== "Wiki")
@@ -183,7 +182,6 @@ export function Info(props: VoidProps<{ channel: Channel }>) {
 			props.channel.type === "Forum2" ||
 			props.channel.type === "Ticket" ||
 			props.channel.type === "Announcement" ||
-			props.channel.type === "Wiki" ||
 			props.channel.type === "Text"
 		);
 		// TODO: (props.channel.type === "Document" || props.channel.parent.type !== "Wiki")

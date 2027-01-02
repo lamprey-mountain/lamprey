@@ -49,7 +49,7 @@ const tabs: Array<{
 		path: "tags",
 		component: Tags,
 		permissionCheck: (p) => p.has("RoleManage"),
-		channelTypes: ["Forum", "Forum2"],
+		channelTypes: ["Forum", "Forum2", "Wiki"],
 		// permissionCheck: (p) => p.has("RoleManage") || p.has("ChannelManage"),
 	},
 	{

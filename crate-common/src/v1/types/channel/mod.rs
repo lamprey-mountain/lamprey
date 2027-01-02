@@ -97,11 +97,11 @@ pub struct Channel {
     /// number of people who are online in this room
     pub online_count: u64,
 
-    /// number of tags in this Forum, Forum2, or Ticket channel
+    /// number of tags in this Forum, Forum2, Ticket, or Wiki channel
     #[cfg_attr(feature = "serde", serde(default))]
     pub tag_count: u64,
 
-    /// tags that are applied to this thread
+    /// tags that are applied to this thread or document
     #[cfg_attr(feature = "validator", validate(length(min = 1, max = 256)))]
     pub tags: Option<Vec<TagId>>,
 
@@ -1451,18 +1451,21 @@ impl ChannelType {
         }
     }
 
-    /// for a thread to be taggable, it must be in a channel with has_tags
+    /// for a thread or document to be taggable, it must be in a channel with has_tags
     pub fn is_taggable(&self) -> bool {
         matches!(
             self,
-            ChannelType::ThreadPublic | ChannelType::ThreadPrivate | ChannelType::ThreadForum2
+            ChannelType::ThreadPublic
+                | ChannelType::ThreadPrivate
+                | ChannelType::ThreadForum2
+                | ChannelType::Document
         )
     }
 
     pub fn has_tags(&self) -> bool {
         matches!(
             self,
-            ChannelType::Forum | ChannelType::Forum2 | ChannelType::Ticket
+            ChannelType::Forum | ChannelType::Forum2 | ChannelType::Ticket | ChannelType::Wiki
         )
     }
 
