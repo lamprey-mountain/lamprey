@@ -334,6 +334,7 @@ const SidebarChatHeader = (props: {
 			</div>
 			<div
 				class="name"
+				data-focus-ring-target
 				classList={{
 					editable: canEditChannelName(),
 					editing: editingName() !== undefined,

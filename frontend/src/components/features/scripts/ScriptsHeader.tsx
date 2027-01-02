@@ -237,6 +237,7 @@ export const ScriptsHeader = (props: ScriptsHeaderProps) => {
 					<>
 						<div
 							class="name"
+							data-focus-ring-target
 							classList={{
 								editable: canEditChannelName(),
 								editing: editingName() !== undefined,

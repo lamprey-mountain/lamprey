@@ -255,6 +255,7 @@ export const ChatHeader = (props: ChatHeaderProps) => {
 
 			<div
 				class="name"
+				data-focus-ring-target
 				classList={{
 					editable: !isSelecting() && canEditChannelName(),
 					editing: editingName() !== undefined,

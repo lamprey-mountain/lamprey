@@ -228,6 +228,7 @@ export const DocumentHeader = (props: DocumentHeaderProps) => {
 			</div>
 			<div
 				class="name"
+				data-focus-ring-target
 				classList={{
 					editable: canEditName(),
 					editing: editingName() !== undefined,

@@ -5250,6 +5250,7 @@ button.round {
 		&.editing:focus-within {
 			background-color: $bg-150;
 			border: solid 1px $link-500;
+			border-radius: 4px; // match .focus-ring
 		}
 
 		& > .name-input {
