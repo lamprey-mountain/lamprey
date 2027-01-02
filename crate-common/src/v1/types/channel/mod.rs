@@ -487,7 +487,7 @@ impl Serialize for Channel {
             } else {
                 None
             },
-            invitable: if self.is_thread() {
+            invitable: if self.is_thread() || self.ty == ChannelType::Gdm {
                 self.invitable
             } else {
                 false
@@ -708,8 +708,10 @@ pub struct ChannelCreate {
     #[cfg_attr(feature = "serde", serde(default))]
     pub permission_overwrites: Vec<PermissionOverwrite>,
 
-    /// whether users without ThreadManage can add other members to this thread
-    #[cfg_attr(feature = "serde", serde(default))]
+    /// whether users without ThreadManage can add other members to this thread or gdm
+    ///
+    /// defaults to `true`
+    #[cfg_attr(feature = "serde", serde(default = "default_invitable"))]
     pub invitable: bool,
 
     pub auto_archive_duration: Option<u64>,
@@ -1609,3 +1611,8 @@ export_models!(
     ChannelListRemovedQuery,
     use components,
 );
+
+#[cfg(feature = "serde")]
+fn default_invitable() -> bool {
+    true
+}

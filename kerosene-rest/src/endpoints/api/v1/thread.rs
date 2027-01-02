@@ -90,7 +90,13 @@ pub async fn member_add(
     thread.ensure_unarchived()?;
     thread.ensure_unremoved()?;
     if target_user_id != user.id && !thread.invitable {
-        perms.needs(Permission::MemberKick);
+        if thread.ty == ChannelType::Gdm {
+            if thread.owner_id != Some(user.id) {
+                return Err(ApiError::from_code(ErrorCode::NotThreadOwner).into());
+            }
+        } else {
+            perms.needs(Permission::MemberKick);
+        }
     }
     if !thread.ty.has_members() {
         return Err(ApiError::from_code(ErrorCode::CannotEditThreadMemberList).into());

@@ -576,6 +576,14 @@ async fn invite_use(request: Req<routes::invite_use::Endpoint>) -> Result<impl I
                 .cast_internal()?;
         }
         InviteTarget::Gdm { channel } => {
+            if !channel.invitable && Some(invite.invite.creator_id) != channel.owner_id {
+                return Err(ApiError::with_message(
+                    ErrorCode::NotThreadOwner,
+                    "Only the gdm owner can invite people!".to_owned(),
+                )
+                .into());
+            }
+
             let mut perms: Permissions2<CheckPermissions> = srv
                 .perms
                 .for_room3(Some(actor_id), SERVER_ROOM_ID)
@@ -903,7 +911,9 @@ async fn invite_channel_create(
     let channel = d.channel_get(req.channel_id).await.cast_internal()?;
 
     let room_id = if channel.ty == ChannelType::Gdm {
-        // anyone can create invites for a gdm
+        if !channel.invitable && channel.owner_id != Some(actor_id) {
+            return Err(ApiError::from_code(ErrorCode::NotThreadOwner).into());
+        }
         None
     } else if let Some(room_id) = channel.room_id {
         let mut perms: Permissions2<CheckPermissions> = srv
